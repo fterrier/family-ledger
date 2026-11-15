@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Generator
 from datetime import date
 from decimal import Decimal
@@ -488,6 +489,53 @@ def test_execute_deduplication_skips_second_import(session: Session) -> None:
 
     assert result.entities["transaction"].created == 0
     assert result.entities["transaction"].duplicate == 1
+
+
+def test_execute_imports_identical_lines_in_one_statement_separately(session: Session) -> None:
+    # Regression: two identical refunds on the same day (same date, amount and merchant)
+    # got the same source id, so the second was dropped as a duplicate.
+    entries = [
+        ParsedVisecaEntry("15.10.26", "120.00 -", "ZALANDO PAYMENTS GMBH, BERLIN DE"),
+        ParsedVisecaEntry("15.10.26", "418.00 -", "ZALANDO PAYMENTS GMBH, BERLIN DE"),
+        ParsedVisecaEntry("15.10.26", "120.00 -", "ZALANDO PAYMENTS GMBH, BERLIN DE"),
+    ]
+
+    _run(session, entries)
+
+    assert session.scalar(select(func.count()).select_from(Transaction)) == 3
+
+
+def test_execute_reimport_with_identical_lines_creates_no_duplicates(session: Session) -> None:
+    entries = [
+        ParsedVisecaEntry("15.10.26", "120.00 -", "ZALANDO"),
+        ParsedVisecaEntry("15.10.26", "120.00 -", "ZALANDO"),
+    ]
+    _run(session, entries)
+    stmt = _make_stmt(entries)
+    with patch.object(viseca_module, "_parse_pdf_bytes", return_value=stmt):
+        result = VisecaImporter().execute(
+            ImportContext(session),
+            {"file": b"fake-pdf", "__filename__file__": FILENAME},
+            VISECA_CONFIG,
+        )
+
+    assert result.entities["transaction"].created == 0
+    assert result.entities["transaction"].duplicate == 2
+
+
+def test_execute_first_occurrence_keeps_its_existing_source_id(session: Session) -> None:
+    # Transactions imported before identical lines were told apart must still match.
+    entries = [
+        ParsedVisecaEntry("15.10.26", "120.00 -", "ZALANDO"),
+        ParsedVisecaEntry("15.10.26", "120.00 -", "ZALANDO"),
+    ]
+
+    _run(session, entries)
+
+    ids = sorted(txn.source_native_ids[0] for txn in session.scalars(select(Transaction)))
+    legacy = "viseca:" + hashlib.sha256(b"15.10.26:120.00 -:ZALANDO").hexdigest()[:16]
+    assert legacy in ids
+    assert len(set(ids)) == 2
 
 
 def test_execute_creates_attachment_when_settings_provided(session: Session) -> None:

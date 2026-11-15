@@ -5,6 +5,7 @@ import itertools
 import os
 import re
 import tempfile
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -248,12 +249,18 @@ def _compute_amount(amount_str: str) -> Decimal:
     return -Decimal(normalized)
 
 
-def _build_transaction(entry: ParsedVisecaEntry, account_name: str) -> TransactionNormalizeData:
+def _build_transaction(
+    entry: ParsedVisecaEntry, account_name: str, occurrence: int = 0
+) -> TransactionNormalizeData:
+    """occurrence: how many identical lines (same date, amount and details) came before this
+    one in the statement. The first keeps the id it always had, so earlier imports still
+    match; later ones get the occurrence in their id instead of being taken for duplicates."""
     txn_date = datetime.strptime(entry.value_date, _VALUE_DATE_FMT).date()
     amount = _compute_amount(entry.amount_str)
-    source_id_hash = hashlib.sha256(
-        f"{entry.value_date}:{entry.amount_str}:{entry.details}".encode()
-    ).hexdigest()[:16]
+    source_key = f"{entry.value_date}:{entry.amount_str}:{entry.details}"
+    if occurrence:
+        source_key += f":{occurrence}"
+    source_id_hash = hashlib.sha256(source_key.encode()).hexdigest()[:16]
 
     return TransactionNormalizeData(
         transaction_date=txn_date,
@@ -354,14 +361,20 @@ class VisecaImporter(BaseImporter):
                 file_data=file_data,
             )
 
+        occurrences: Counter[ParsedVisecaEntry] = Counter()
+
+        def create(entry: ParsedVisecaEntry, account: str) -> None:
+            ctx.create_transaction(_build_transaction(entry, account, occurrences[entry]))
+            occurrences[entry] += 1
+
         if first_account is not None:
             for entry in stmt.preamble_entries:
-                ctx.create_transaction(_build_transaction(entry, first_account))
+                create(entry, first_account)
 
         for section in stmt.sections:
             card_account = cards_config[section.card_last4]
             for entry in section.entries:
-                ctx.create_transaction(_build_transaction(entry, card_account))
+                create(entry, card_account)
 
         if first_account is not None:
             if len(unique_accounts) == 1:

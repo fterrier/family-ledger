@@ -1,7 +1,15 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { FILTER_KEYS, type Filters, useTransactionRows } from "./api";
+import {
+  FILTER_KEYS,
+  type Filters,
+  rowsOf,
+  useAccounts,
+  useSaveTransaction,
+  useTransactionPages,
+} from "./api";
+import { type Account, applyEdit, type Edit, isActiveOn } from "./edit";
 import type { Row } from "./rows";
 import styles from "./transactions.module.css";
 
@@ -10,6 +18,9 @@ const amountFormat = new Intl.NumberFormat(undefined, {
   minimumFractionDigits: 2,
   maximumFractionDigits: 8,
 });
+
+type Column = "payee" | "narration" | "account" | "amount";
+type Editing = { key: string; column: Column } | null;
 
 function useFilters(): [Filters, (key: keyof Filters, value: string) => void] {
   const [params, setParams] = useSearchParams();
@@ -58,37 +69,157 @@ function FilterBar({
   );
 }
 
-function GridRow({ row, top }: { row: Row; top: number }) {
+/** Which cells of a row can be edited inline. */
+function editable(row: Row, column: Column): boolean {
+  if (column === "payee") return row.first;
+  if (column === "narration") return true;
+  return row.postingIndex !== null && !row.hasCostPrice;
+}
+
+/** Turns a committed cell value into an edit, or an error message. */
+function toEdit(
+  row: Row,
+  column: Column,
+  value: string,
+  accounts: Account[],
+): Edit | string | null {
+  const postingIndex = row.postingIndex ?? -1;
+  switch (column) {
+    case "payee":
+      return value === row.payee ? null : { kind: "payee", value };
+    case "narration":
+      return value === row.narration ? null : { kind: "narration", value };
+    case "amount":
+      if (value === row.amount) return null;
+      return /^-?(\d+\.?\d*|\.\d+)$/.test(value)
+        ? { kind: "amount", postingIndex, amount: value }
+        : `Not a valid amount: ${value}`;
+    case "account": {
+      if (value === (row.destination ?? "")) return null;
+      const account = accounts.find((a) => a.account_name === value);
+      if (!account) return `Unknown account: ${value}`;
+      if (!isActiveOn(account, row.date)) {
+        return `${value} is not open on ${row.date}`;
+      }
+      return { kind: "account", postingIndex, account };
+    }
+  }
+}
+
+function CellInput({
+  label,
+  initial,
+  list,
+  onDone,
+}: {
+  label: string;
+  initial: string;
+  list?: string;
+  /** Called once with the value, or null when cancelled. */
+  onDone: (value: string | null) => void;
+}) {
+  const cancelled = useRef(false);
+  return (
+    <input
+      aria-label={label}
+      defaultValue={initial}
+      list={list}
+      autoFocus
+      onKeyDown={(e) => {
+        if (e.key === "Escape") cancelled.current = true;
+        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+      }}
+      onBlur={(e) => {
+        onDone(cancelled.current ? null : e.currentTarget.value.trim());
+      }}
+    />
+  );
+}
+
+function GridRow({
+  row,
+  top,
+  editing,
+  onEdit,
+  onDone,
+}: {
+  row: Row;
+  top: number;
+  editing: Column | null;
+  onEdit: (column: Column) => void;
+  onDone: (column: Column, value: string | null) => void;
+}) {
+  const cell = (
+    column: Column | null,
+    display: ReactNode,
+    initial = "",
+    className = "",
+  ) => (
+    <span
+      role="cell"
+      className={className}
+      onClick={
+        column && editable(row, column)
+          ? () => {
+              onEdit(column);
+            }
+          : undefined
+      }
+    >
+      {column && editing === column ? (
+        <CellInput
+          label={`Edit ${column}`}
+          initial={initial}
+          {...(column === "account" && { list: "account-options" })}
+          onDone={(value) => {
+            onDone(column, value);
+          }}
+        />
+      ) : (
+        display
+      )}
+    </span>
+  );
+
   return (
     <div
       role="row"
       className={`${styles.row ?? ""} ${row.first ? (styles.newTransaction ?? "") : ""}`}
       style={{ transform: `translateY(${String(top)}px)` }}
     >
-      <span role="cell">{row.first ? row.date : ""}</span>
-      <span role="cell">{row.first ? row.payee : ""}</span>
-      <span role="cell">{row.narration}</span>
-      <span role="cell">{row.source}</span>
-      <span role="cell">
-        {row.destination ??
+      {cell(null, row.first ? row.date : "")}
+      {cell("payee", row.first ? row.payee : "", row.payee)}
+      {cell("narration", row.narration, row.narration)}
+      {cell(null, row.source)}
+      {cell(
+        "account",
+        row.destination ??
           (row.amount !== null && (
             <span className={styles.uncategorized}>Uncategorized</span>
-          ))}
-      </span>
-      <span role="cell" className={styles.amount}>
-        {row.amount !== null &&
-          `${amountFormat.format(Number(row.amount))} ${row.symbol ?? ""}`}
-      </span>
+          )),
+        row.destination ?? "",
+      )}
+      {cell(
+        "amount",
+        row.amount !== null &&
+          `${amountFormat.format(Number(row.amount))} ${row.symbol ?? ""}`,
+        row.amount ?? "",
+        styles.amount,
+      )}
     </div>
   );
 }
 
 export function TransactionsPage() {
   const [filters, setFilter] = useFilters();
-  const query = useTransactionRows(filters);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [error, setError] = useState<string | null>(null);
+  const query = useTransactionPages(filters);
+  const accounts = useAccounts().data ?? [];
+  const save = useSaveTransaction(setError);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
   const rows = useMemo(
-    () => query.data?.pages.flatMap((p) => p.rows) ?? [],
+    () => query.data?.pages.flatMap(rowsOf) ?? [],
     [query.data],
   );
 
@@ -109,13 +240,38 @@ export function TransactionsPage() {
     }
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, lastIndex, rows.length]);
 
+  const editingRow = editing && rows.find((r) => r.key === editing.key);
+
+  const finishEdit = (row: Row, column: Column, value: string | null) => {
+    setEditing(null);
+    if (value === null) return;
+    const edit = toEdit(row, column, value, accounts);
+    if (typeof edit === "string") {
+      setError(edit);
+    } else if (edit) {
+      setError(null);
+      save.mutate(applyEdit(row.transaction, edit));
+    }
+  };
+
   return (
     <section>
       <h1>Transactions</h1>
       <FilterBar filters={filters} setFilter={setFilter} />
-      {query.isError && <p role="alert">Could not load transactions.</p>}
+      {(error ?? query.isError) && (
+        <p role="alert">{error ?? "Could not load transactions."}</p>
+      )}
       {query.isSuccess && rows.length === 0 && (
         <p>No transactions match these filters.</p>
+      )}
+      {editingRow && editing.column === "account" && (
+        <datalist id="account-options">
+          {accounts
+            .filter((a) => isActiveOn(a, editingRow.date))
+            .map((a) => (
+              <option key={a.name} value={a.account_name} />
+            ))}
+        </datalist>
       )}
       <div
         ref={scrollRef}
@@ -139,7 +295,22 @@ export function TransactionsPage() {
         >
           {items.map((item) => {
             const row = rows[item.index];
-            return row && <GridRow key={row.key} row={row} top={item.start} />;
+            return (
+              row && (
+                <GridRow
+                  key={row.key}
+                  row={row}
+                  top={item.start}
+                  editing={editing?.key === row.key ? editing.column : null}
+                  onEdit={(column) => {
+                    setEditing({ key: row.key, column });
+                  }}
+                  onDone={(column, value) => {
+                    finishEdit(row, column, value);
+                  }}
+                />
+              )
+            );
           })}
         </div>
       </div>

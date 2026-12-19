@@ -6,6 +6,7 @@ export const TEST_TOKEN = "test-token";
 
 type Schemas = components["schemas"];
 type Posting = Schemas["PostingPayload"];
+type Transaction = Schemas["TransactionResource"];
 
 const unauthenticated = () =>
   HttpResponse.json(
@@ -47,6 +48,50 @@ function postingMatches(posting: Posting, params: URLSearchParams): boolean {
   return !currency || posting.units.symbol === currency;
 }
 
+const notFound = () =>
+  HttpResponse.json(
+    { detail: { code: "not_found", message: "Not found" } },
+    { status: 404 },
+  );
+
+/** Stores input postings and, like the server, appends one unassigned posting
+ * per currency whose postings do not sum to zero. */
+function storePostings(input: Schemas["PostingNormalizePayload"][]): Posting[] {
+  const postings: Posting[] = input.map((p) => {
+    const units = {
+      amount: String(p.units?.amount),
+      symbol: p.units?.symbol ?? "CHF",
+    };
+    return {
+      ...p,
+      account: p.account ?? null,
+      account_name:
+        ledger.accounts.find((a) => a.name === p.account)?.account_name ?? null,
+      units,
+      weight: units,
+    } as Posting;
+  });
+  const sums = new Map<string, number>();
+  for (const { units } of postings) {
+    sums.set(
+      units.symbol,
+      (sums.get(units.symbol) ?? 0) + Number(units.amount),
+    );
+  }
+  for (const [symbol, sum] of sums) {
+    if (Math.abs(sum) > 1e-9) {
+      const units = { amount: String(Number((-sum).toFixed(8))), symbol };
+      postings.push({
+        account: null,
+        account_name: null,
+        units,
+        weight: units,
+      });
+    }
+  }
+  return postings;
+}
+
 export const handlers = [
   http.get("/api/accounts", ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();
@@ -79,5 +124,30 @@ export const handlers = [
       transactions: items,
       next_page_token,
     });
+  }),
+
+  http.patch("/api/transactions/:id", async ({ request, params }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const index = ledger.transactions.findIndex(
+      (t) => t.name === `transactions/${String(params.id)}`,
+    );
+    const stored = ledger.transactions[index];
+    if (!stored) return notFound();
+    const body = (await request.json()) as Schemas["UpdateTransactionRequest"];
+    const next: Transaction = {
+      ...stored,
+      update_time: stored.update_time + 1,
+    };
+    for (const field of body.update_mask.split(",")) {
+      if (field === "postings") {
+        next.postings = storePostings(body.transaction.postings);
+      } else {
+        Object.assign(next, {
+          [field]: body.transaction[field as keyof typeof body.transaction],
+        });
+      }
+    }
+    ledger.transactions[index] = next;
+    return HttpResponse.json<Transaction>(next);
   }),
 ];

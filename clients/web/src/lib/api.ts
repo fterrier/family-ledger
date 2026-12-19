@@ -14,3 +14,17 @@ api.use({
     return request;
   },
 });
+
+/** An API error response, carrying the server's `detail.message` when present. */
+export class ApiError extends Error {
+  constructor(body: unknown) {
+    const detail = (body as { detail?: { message?: unknown } } | undefined)
+      ?.detail;
+    super(
+      typeof detail?.message === "string" ? detail.message : "Unexpected error",
+    );
+  }
+}
+
+export const errorMessage = (error: unknown): string =>
+  error instanceof ApiError ? error.message : "Cannot reach the API";

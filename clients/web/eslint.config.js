@@ -31,7 +31,16 @@ export default tseslint.config(
   },
   reactHooks.configs.flat.recommended,
   // Only relevant to React Compiler, which this app does not use.
-  { rules: { "react-hooks/incompatible-library": "off" } },
+  {
+    rules: {
+      "react-hooks/incompatible-library": "off",
+      // `const { dropped, ...rest } = x` is how fields are left out of payloads.
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { ignoreRestSiblings: true },
+      ],
+    },
+  },
   { files: ["src/**/*.test.{ts,tsx}"], ...vitest.configs.recommended },
   { files: ["e2e/**"], ...playwright.configs["flat/recommended"] },
 );

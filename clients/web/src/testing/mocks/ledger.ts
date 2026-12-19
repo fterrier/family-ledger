@@ -14,16 +14,24 @@ export function resetLedger(): void {
   ledger.transactions = [];
 }
 
+/** Adds an account (open from 2000-01-01 unless given) and returns it. */
+export function addAccount(
+  accountName: string,
+  dates: { start?: string; end?: string } = {},
+): Account {
+  const account: Account = {
+    name: `accounts/acc-${String(ledger.accounts.length + 1)}`,
+    account_name: accountName,
+    effective_start_date: dates.start ?? "2000-01-01",
+    effective_end_date: dates.end ?? null,
+  };
+  ledger.accounts.push(account);
+  return account;
+}
+
 function accountResource(accountName: string): string {
   const existing = ledger.accounts.find((a) => a.account_name === accountName);
-  if (existing) return existing.name;
-  const name = `accounts/acc-${String(ledger.accounts.length + 1)}`;
-  ledger.accounts.push({
-    name,
-    account_name: accountName,
-    effective_start_date: "2000-01-01",
-  });
-  return name;
+  return (existing ?? addAccount(accountName)).name;
 }
 
 /** A posting as `[account name or null (unassigned), amount, symbol]`. */

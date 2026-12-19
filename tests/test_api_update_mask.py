@@ -32,8 +32,8 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 
 def _path(name: str) -> str:
-    # Resource names are camelCase ("balanceAssertions/bal_x"); URLs are kebab-case.
-    return "/" + name.replace("balanceAssertions/", "balance-assertions/")
+    # A resource name is its URL path (AIP-122).
+    return "/" + name
 
 
 def _post(client: TestClient, path: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -92,7 +92,7 @@ def _make_balance_assertion(client: TestClient) -> tuple[str, str, dict[str, Any
         "amount": {"amount": "100.00", "symbol": "CHF"},
         "entity_metadata": {"source": "bank"},
     }
-    name = _post(client, "/balance-assertions", {"balance_assertion": body})["name"]
+    name = _post(client, "/balanceAssertions", {"balance_assertion": body})["name"]
     return name, "balance_assertion", body
 
 

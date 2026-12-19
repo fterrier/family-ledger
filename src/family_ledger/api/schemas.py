@@ -197,11 +197,10 @@ class TransactionData(BaseModel):
 
 class TransactionResource(TransactionData):
     name: str
-    # Opaque version token (Unix epoch seconds, UTC) — output-only. Clients
-    # echo it back verbatim as the optimistic-concurrency precondition on
-    # :split/:unsplit; no parsing, formatting, or timezone handling is ever
-    # required on either side.
-    update_time: int
+    # Opaque version token (AIP-154), output-only; changes on every write.
+    # Clients echo it back as the optimistic-concurrency precondition on
+    # PATCH (optional) and :split/:unsplit (required).
+    etag: str
 
 
 class TransactionCreate(TransactionData):
@@ -280,8 +279,14 @@ class CreateTransactionRequest(BaseModel):
     transaction: TransactionNormalizeData
 
 
+class TransactionUpdateData(TransactionNormalizeData):
+    # When set, the update is rejected with 409 unless it matches the
+    # transaction's current etag; when omitted, the update is unconditional.
+    etag: str | None = None
+
+
 class UpdateTransactionRequest(BaseModel):
-    transaction: TransactionNormalizeData
+    transaction: TransactionUpdateData
     update_mask: str
 
 
@@ -367,9 +372,9 @@ class SplitTransactionRequest(BaseModel):
     # target a different existing account from :split. There is no "set
     # this posting's amount to X" mode either, only "split this much off".
     # Both could be added later if needed.
-    # Opaque version token — echoed back verbatim from the TransactionResource
-    # this edit was based on. See TransactionResource.update_time.
-    update_time: int
+    # The etag of the TransactionResource this edit was based on. Required:
+    # posting_index is only meaningful for a known version.
+    etag: str
 
 
 class UnsplitTransactionRequest(BaseModel):
@@ -382,11 +387,11 @@ class UnsplitTransactionRequest(BaseModel):
     # unassigned posting with no match just reopens the balance gap it was
     # covering — the next persist re-synthesizes an equivalent balancing
     # posting, so the *resulting postings* are unchanged (same accounts,
-    # same amounts) — update_time still bumps as usual, and any
+    # same amounts) — the etag still changes as usual, and any
     # entity_metadata on that specific posting is not carried over.
-    # Opaque version token — echoed back verbatim from the TransactionResource
-    # this edit was based on. See TransactionResource.update_time.
-    update_time: int
+    # The etag of the TransactionResource this edit was based on. Required:
+    # posting_index is only meaningful for a known version.
+    etag: str
 
 
 class QueryLedgerRequest(BaseModel):

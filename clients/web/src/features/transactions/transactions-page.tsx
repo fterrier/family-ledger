@@ -120,17 +120,24 @@ function FilterBar({
         className: styles.currency,
         placeholder: "Any",
       })}
+      <div className={styles.pills}>
+        <button
+          type="button"
+          aria-pressed={Boolean(filters.unassigned)}
+          title="Transactions with postings that still need an account"
+          onClick={() => {
+            setFilters({ unassigned: filters.unassigned ? "" : "1" });
+          }}
+        >
+          Unassigned
+        </button>
+      </div>
       {Object.keys(filters).length > 0 && (
         <button
           type="button"
           className="ghost"
           onClick={() => {
-            setFilters({
-              from_date: "",
-              to_date: "",
-              account_name: "",
-              currency: "",
-            });
+            setFilters(Object.fromEntries(FILTER_KEYS.map((key) => [key, ""])));
           }}
         >
           Clear

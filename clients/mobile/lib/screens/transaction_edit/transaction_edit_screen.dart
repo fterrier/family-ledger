@@ -291,6 +291,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       payee: payeeText.isEmpty ? null : payeeText,
       narration: narrationText.isEmpty ? null : narrationText,
       postings: _postings.map(_toPostingPayload).toList(),
+      etag: widget.transaction.etag,
     );
   }
 

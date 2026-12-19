@@ -97,7 +97,12 @@ def test_list_transactions_supports_filters_and_pagination() -> None:
     assert [tx["name"] for tx in body["transactions"]] == created_names[:2]
     assert body["next_page_token"] is not None
 
-    filtered = client.get(f"/transactions?account={checking['name']}&from_date=2026-04-02")
+    filtered = client.get(
+        "/transactions",
+        params={
+            "filter": f'postings.account:"{checking["name"]}" AND transaction_date >= "2026-04-02"'
+        },
+    )
 
     assert filtered.status_code == 200
     assert [tx["name"] for tx in filtered.json()["transactions"]] == created_names[1:]
@@ -1646,7 +1651,7 @@ def test_list_transactions_ordered_by_date_descending() -> None:
     post_tx("2026-01-01", "10.00")
     post_tx("2026-02-01", "20.00")
 
-    response = client.get("/transactions?order=desc")
+    response = client.get("/transactions", params={"order_by": "transaction_date desc"})
 
     assert response.status_code == 200
     dates = [tx["transaction_date"] for tx in response.json()["transactions"]]
@@ -1669,7 +1674,9 @@ def test_list_transactions_account_filter_no_duplicates_when_multiple_postings()
         ],
     )
 
-    response = client.get(f"/transactions?account={checking['name']}")
+    response = client.get(
+        "/transactions", params={"filter": f'postings.account:"{checking["name"]}"'}
+    )
 
     assert response.status_code == 200
     names = [t["name"] for t in response.json()["transactions"]]
@@ -1700,7 +1707,9 @@ def test_list_transactions_account_name_exact_match() -> None:
         ],
     )
 
-    response = client.get("/transactions?account_name=Assets:Bank:Checking")
+    response = client.get(
+        "/transactions", params={"filter": 'postings.account_name:"Assets:Bank:Checking"'}
+    )
 
     assert response.status_code == 200
     names = [t["name"] for t in response.json()["transactions"]]
@@ -1739,7 +1748,13 @@ def test_list_transactions_account_name_prefix_match() -> None:
         ],
     )
 
-    response = client.get("/transactions?account_name=Assets:Bank&order=asc")
+    response = client.get(
+        "/transactions",
+        params={
+            "filter": 'postings.account_name:"Assets:Bank"',
+            "order_by": "transaction_date",
+        },
+    )
 
     assert response.status_code == 200
     names = [t["name"] for t in response.json()["transactions"]]
@@ -1763,7 +1778,7 @@ def test_list_transactions_account_name_no_duplicates() -> None:
         ],
     )
 
-    response = client.get("/transactions?account_name=Assets:Bank")
+    response = client.get("/transactions", params={"filter": 'postings.account_name:"Assets:Bank"'})
 
     assert response.status_code == 200
     names = [t["name"] for t in response.json()["transactions"]]
@@ -1795,7 +1810,7 @@ def test_list_transactions_currency_filter() -> None:
         ],
     )
 
-    response = client.get("/transactions?currency=CHF")
+    response = client.get("/transactions", params={"filter": 'postings.units.symbol:"CHF"'})
 
     assert response.status_code == 200
     names = [t["name"] for t in response.json()["transactions"]]
@@ -1836,7 +1851,10 @@ def test_list_transactions_currency_filter_combines_with_account_name() -> None:
     )
 
     # AND semantics: only the brokerage transaction that is also in USD.
-    response = client.get("/transactions?account_name=Assets:Broker&currency=USD")
+    response = client.get(
+        "/transactions",
+        params={"filter": 'postings:(account_name:"Assets:Broker" AND units.symbol = "USD")'},
+    )
 
     assert response.status_code == 200
     names = [t["name"] for t in response.json()["transactions"]]
@@ -1866,7 +1884,10 @@ def test_list_transactions_account_name_and_currency_require_same_posting() -> N
         ],
     )
 
-    response = client.get("/transactions?account_name=Assets:Broker&currency=USD")
+    response = client.get(
+        "/transactions",
+        params={"filter": 'postings:(account_name:"Assets:Broker" AND units.symbol = "USD")'},
+    )
 
     assert response.status_code == 200
     assert response.json()["transactions"] == []
@@ -1887,20 +1908,78 @@ def test_list_transactions_currency_filter_no_match_returns_empty() -> None:
         ],
     )
 
-    response = client.get("/transactions?currency=USD")
+    response = client.get("/transactions", params={"filter": 'postings.units.symbol:"USD"'})
 
     assert response.status_code == 200
     assert response.json()["transactions"] == []
 
 
-def test_list_transactions_rejects_account_and_account_name_together() -> None:
+def test_list_transactions_rejects_invalid_filter_and_order_by() -> None:
     client = make_client()
-    checking = create_account(client, "Assets:Bank:Checking")
 
-    response = client.get(f"/transactions?account={checking['name']}&account_name=Assets:Bank")
+    for params, code in [
+        ({"filter": 'payee = "x" OR payee = "y"'}, "invalid_filter"),
+        ({"filter": 'payee = "x"'}, "invalid_filter"),  # not a filterable field
+        ({"filter": 'postings.account_name = "Assets"'}, "invalid_filter"),  # `=` on repeated
+        ({"filter": "transaction_date >= tomorrow"}, "invalid_filter"),
+        ({"filter": "no_such_function()"}, "invalid_filter"),
+        ({"order_by": "payee"}, "invalid_order_by"),
+    ]:
+        response = client.get("/transactions", params=params)
+        assert response.status_code == 400, params
+        assert response.json()["detail"]["code"] == code, params
 
-    assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "conflicting_account_filters"
+
+def test_list_transactions_filters_dates_with_all_comparators() -> None:
+    client = make_client()
+    checking = create_account(client, "Assets:Checking")
+    equity = create_account(client, "Equity:Opening")
+    create_commodity(client, "CHF")
+    postings = [
+        {"account": checking["name"], "units": {"amount": "1", "symbol": "CHF"}},
+        {"account": equity["name"], "units": {"amount": "-1", "symbol": "CHF"}},
+    ]
+    for day in ("2026-01-01", "2026-01-02", "2026-01-03"):
+        create_transaction(client, day, postings)
+
+    def dates(text: str) -> list[str]:
+        response = client.get("/transactions", params={"filter": text})
+        assert response.status_code == 200, response.json()
+        return [t["transaction_date"] for t in response.json()["transactions"]]
+
+    assert dates('transaction_date = "2026-01-02"') == ["2026-01-02"]
+    assert dates('transaction_date != "2026-01-02"') == ["2026-01-01", "2026-01-03"]
+    assert dates('transaction_date > "2026-01-02"') == ["2026-01-03"]
+    assert dates("transaction_date <= 2026-01-02") == ["2026-01-01", "2026-01-02"]
+    assert dates("transaction_date < 2026-01-02") == ["2026-01-01"]
+
+
+def test_list_transactions_filters_unassigned_postings() -> None:
+    client = make_client()
+    checking = create_account(client, "Assets:Checking")
+    food = create_account(client, "Expenses:Food")
+    create_commodity(client, "CHF")
+    create_transaction(
+        client,
+        "2026-01-01",
+        [
+            {"account": checking["name"], "units": {"amount": "-10", "symbol": "CHF"}},
+            {"account": food["name"], "units": {"amount": "10", "symbol": "CHF"}},
+        ],
+    )
+    unassigned = create_transaction(
+        client,
+        "2026-01-02",
+        [{"account": checking["name"], "units": {"amount": "-20", "symbol": "CHF"}}],
+    )
+
+    response = client.get(
+        "/transactions",
+        params={"filter": 'has_unassigned_postings() AND postings.account_name:"Assets"'},
+    )
+
+    assert response.status_code == 200
+    assert [t["name"] for t in response.json()["transactions"]] == [unassigned["name"]]
 
 
 # ---------------------------------------------------------------------------
@@ -2290,7 +2369,7 @@ def test_list_transactions_last_import() -> None:
     create_transaction(client, "2026-01-01", postings, import_timestamp="2026-01-01T10:00:00")
     b = create_transaction(client, "2026-01-02", postings, import_timestamp="2026-01-02T10:00:00")
 
-    resp = client.get("/transactions?last_import=true")
+    resp = client.get("/transactions", params={"filter": "in_last_import()"})
     assert resp.status_code == 200
     names = [t["name"] for t in resp.json()["transactions"]]
     assert names == [b["name"]]
@@ -2311,7 +2390,7 @@ def test_list_transactions_last_import_no_imports() -> None:
         ],
     )
 
-    resp = client.get("/transactions?last_import=true")
+    resp = client.get("/transactions", params={"filter": "in_last_import()"})
     assert resp.status_code == 200
     assert resp.json()["transactions"] == []
 
@@ -2388,14 +2467,17 @@ def test_list_transactions_last_import_combined_with_account() -> None:
     )
 
     # last_import + account_name filter → only checking from batch 2
-    resp = client.get("/transactions?last_import=true&account_name=Assets:Checking:LICA")
+    resp = client.get(
+        "/transactions",
+        params={"filter": 'in_last_import() AND postings.account_name:"Assets:Checking:LICA"'},
+    )
     assert resp.status_code == 200
     names = [t["name"] for t in resp.json()["transactions"]]
     assert names == [checking_b2["name"]]
 
 
 # ---------------------------------------------------------------------------
-# Accountless postings + update_time (Phase 1: nullable posting account)
+# Accountless postings + etag (Phase 1: nullable posting account)
 # ---------------------------------------------------------------------------
 
 
@@ -2524,58 +2606,90 @@ def test_merge_transactions_with_accountless_postings() -> None:
     assert sum(Decimal(p["units"]["amount"]) for p in postings) == 0
 
 
-def test_transaction_responses_include_update_time() -> None:
-    client = make_client()
+def _food_transaction(client) -> tuple[dict, dict, dict]:
     checking = create_account(client, "Assets:Bank:Checking:Family")
     food = create_account(client, "Expenses:Food")
     create_commodity(client, "CHF")
+    created = create_transaction(
+        client,
+        "2026-04-19",
+        [
+            {"account": checking["name"], "units": {"amount": "-84.25", "symbol": "CHF"}},
+            {"account": food["name"], "units": {"amount": "84.25", "symbol": "CHF"}},
+        ],
+    )
+    return created, checking, food
 
-    created = client.post(
-        "/transactions",
+
+def _patch_payee(client, created: dict, payee: str, **extra: str):
+    return client.patch(
+        f"/{created['name']}",
         json={
             "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                    },
-                ],
+                "transaction_date": created["transaction_date"],
+                "postings": created["postings"],
+                "payee": payee,
             }
+            | extra,
+            "update_mask": "payee",
         },
     )
-    assert created.status_code == 201
-    created_body = created.json()
-    assert created_body["update_time"]
 
-    fetched = client.get(f"/{created_body['name']}")
-    assert fetched.json()["update_time"] == created_body["update_time"]
 
+def test_transaction_responses_include_etag() -> None:
+    client = make_client()
+    created, _, _ = _food_transaction(client)
+
+    assert isinstance(created["etag"], str) and created["etag"]
+    assert "update_time" not in created
+    fetched = client.get(f"/{created['name']}")
+    assert fetched.json()["etag"] == created["etag"]
     listed = client.get("/transactions")
-    assert all("update_time" in t for t in listed.json()["transactions"])
+    assert [t["etag"] for t in listed.json()["transactions"]] == [created["etag"]]
 
-    patched = client.patch(
-        f"/{created_body['name']}",
-        json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "80.00", "symbol": "CHF"},
-                    },
-                ],
-            },
-            "update_mask": FULL_UPDATE_MASK,
-        },
-    )
-    assert patched.status_code == 200
-    assert patched.json()["update_time"] is not None
+
+def test_every_write_changes_the_etag_even_within_the_same_second() -> None:
+    client = make_client()
+    created, _, _ = _food_transaction(client)
+
+    etags = [created["etag"]]
+    for payee in ("A", "B", "C"):
+        response = _patch_payee(client, created, payee)
+        assert response.status_code == 200
+        etags.append(response.json()["etag"])
+
+    assert len(set(etags)) == len(etags)
+
+
+def test_update_with_current_etag_succeeds() -> None:
+    client = make_client()
+    created, _, _ = _food_transaction(client)
+
+    response = _patch_payee(client, created, "Migros", etag=created["etag"])
+
+    assert response.status_code == 200
+    assert response.json()["payee"] == "Migros"
+
+
+def test_update_with_stale_etag_is_rejected_and_changes_nothing() -> None:
+    client = make_client()
+    created, _, _ = _food_transaction(client)
+    first = _patch_payee(client, created, "Migros", etag=created["etag"])
+    assert first.status_code == 200
+
+    stale = _patch_payee(client, created, "Coop", etag=created["etag"])
+
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["code"] == "transaction_version_mismatch"
+    assert client.get(f"/{created['name']}").json()["payee"] == "Migros"
+
+
+def test_update_without_etag_is_unconditional() -> None:
+    client = make_client()
+    created, _, _ = _food_transaction(client)
+    assert _patch_payee(client, created, "Migros").status_code == 200
+
+    response = _patch_payee(client, created, "Coop")
+
+    assert response.status_code == 200
+    assert response.json()["payee"] == "Coop"

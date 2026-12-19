@@ -26,14 +26,13 @@ json_type = JSON().with_variant(JSONB, "postgresql")
 id_type = BigInteger().with_variant(Integer, "sqlite")
 
 
-def current_update_time() -> int:
-    # The one place that reads the clock for Transaction.updated_at — every
-    # other call site (services/transactions.py, and this column's own
-    # Python-side default for any insert that doesn't go through
-    # persist_transaction) reuses this instead of touching time/datetime
-    # directly, so there's a single definition of "now" as a
-    # second-precision opaque epoch value.
-    return int(time.time())
+def next_version(previous: int | None = None) -> int:
+    """The next value of Transaction.updated_at: the current time in epoch
+    milliseconds, but always strictly greater than the previous version, so
+    two writes within the same millisecond (or after a clock step back) still
+    produce different etags. Older rows hold epoch seconds, which are smaller
+    than any millisecond value, so the sequence stays increasing."""
+    return max(time.time_ns() // 1_000_000, (previous or 0) + 1)
 
 
 class Account(Base):
@@ -79,15 +78,11 @@ class Transaction(Base):
     source_native_ids: Mapped[list[str]] = mapped_column(json_type, default=list)
     import_timestamp: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     tags: Mapped[list[str]] = mapped_column(json_type, default=list)
-    # Opaque version token (Unix epoch seconds) — always set explicitly by
-    # services/transactions.py on every create/mutation via
-    # current_update_time() (never relying on the Python-side default below
-    # at runtime; that default only exists as a safety net for any insert
-    # that bypasses persist_transaction). Used as the optimistic-concurrency
-    # precondition for :split/:unsplit: a plain BigInteger, not a DateTime,
-    # specifically so no code anywhere has to reason about timezones or
-    # naive-vs-aware datetimes to compare it for exact equality.
-    updated_at: Mapped[int] = mapped_column(BigInteger, default=current_update_time)
+    # Version counter behind the transaction's etag (AIP-154), bumped by
+    # services/transactions.py on every create/mutation via next_version().
+    # The Python-side default is only a safety net for inserts that bypass
+    # persist_transaction.
+    updated_at: Mapped[int] = mapped_column(BigInteger, default=next_version)
 
     postings: Mapped[list[Posting]] = relationship(
         back_populates="transaction",

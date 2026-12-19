@@ -171,6 +171,27 @@ describe("Transactions grid", () => {
       .toHaveValue(`${String(year)}-01-01`);
   });
 
+  test("Unassigned shows only transactions with unassigned postings", async () => {
+    addTransaction("2026-03-02", "Migros", [
+      ["Assets:Bank", "-10"],
+      ["Expenses:Food", "10"],
+    ]);
+    addTransaction("2026-03-01", "Coop", [
+      ["Assets:Bank", "-20"],
+      [null, "20"],
+    ]);
+    const screen = await renderApp();
+    await expect.element(screen.getByText("Migros")).toBeVisible();
+
+    await screen.getByRole("button", { name: "Unassigned" }).click();
+
+    await expect.element(screen.getByText("Migros")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Coop")).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Unassigned" }))
+      .toHaveAttribute("aria-pressed", "true");
+  });
+
   test("Clear removes all filters", async () => {
     addTransaction("2026-01-05", "January", [
       ["Assets:Bank", "-1"],

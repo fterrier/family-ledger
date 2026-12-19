@@ -15,7 +15,7 @@ from family_ledger.services import balance_assertions as balance_assertions_serv
 router = APIRouter(dependencies=[Depends(require_api_token)])
 
 
-@router.get("/balance-assertions", response_model=ListBalanceAssertionsResponse)
+@router.get("/balanceAssertions", response_model=ListBalanceAssertionsResponse)
 def list_balance_assertions(
     session: DbSession,
     page_size: int | None = None,
@@ -30,7 +30,7 @@ def list_balance_assertions(
 
 
 @router.post(
-    "/balance-assertions",
+    "/balanceAssertions",
     response_model=BalanceAssertionResource,
     status_code=status.HTTP_201_CREATED,
 )
@@ -46,7 +46,7 @@ def create_balance_assertion(
 
 
 @router.get(
-    "/balance-assertions/{balance_assertion:path}",
+    "/balanceAssertions/{balance_assertion:path}",
     response_model=BalanceAssertionResource,
 )
 def get_balance_assertion(
@@ -59,7 +59,7 @@ def get_balance_assertion(
 
 
 @router.patch(
-    "/balance-assertions/{balance_assertion:path}",
+    "/balanceAssertions/{balance_assertion:path}",
     response_model=BalanceAssertionResource,
 )
 def update_balance_assertion(
@@ -77,7 +77,7 @@ def update_balance_assertion(
 
 
 @router.delete(
-    "/balance-assertions/{balance_assertion:path}",
+    "/balanceAssertions/{balance_assertion:path}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def delete_balance_assertion(balance_assertion: str, session: DbSession) -> None:

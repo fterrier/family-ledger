@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from datetime import date
-from typing import Literal
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from family_ledger.api._helpers import DbSession, _call_service
 from family_ledger.api.auth import require_api_token
@@ -23,6 +22,7 @@ from family_ledger.api.schemas import (
 from family_ledger.db import read_only_transaction
 from family_ledger.services import doctor as doctor_service
 from family_ledger.services import transactions as transactions_service
+from family_ledger.services.transactions import TRANSACTION_FILTER_HELP
 
 router = APIRouter(dependencies=[Depends(require_api_token)])
 
@@ -32,16 +32,13 @@ def list_transactions(
     session: DbSession,
     page_size: int | None = None,
     page_token: str | None = None,
-    # TODO: Revisit non-pagination query parameters together with the query design.
-    # We may want a more Beancount-like filtering model than the current ad hoc
-    # `from_date` / `to_date` / `account` parameters.
-    from_date: date | None = None,
-    to_date: date | None = None,
-    account: str | None = None,
-    account_name: str | None = None,
-    currency: str | None = None,
-    last_import: bool = False,
-    order: Literal["asc", "desc"] = "asc",
+    filter: Annotated[
+        str | None,
+        Query(description=f"AIP-160 filter (subset). {TRANSACTION_FILTER_HELP}"),
+    ] = None,
+    order_by: Annotated[
+        str | None, Query(description="AIP-132 ordering: `transaction_date [desc]`.")
+    ] = None,
     convert: str | None = None,
 ) -> ListTransactionsResponse:
     return _call_service(
@@ -49,13 +46,8 @@ def list_transactions(
         session,
         page_size=page_size,
         page_token=page_token,
-        from_date=from_date,
-        to_date=to_date,
-        account=account,
-        account_name=account_name,
-        currency=currency,
-        last_import=last_import,
-        order=order,
+        filter=filter,
+        order_by=order_by,
         convert=convert,
     )
 
@@ -101,6 +93,7 @@ def update_transaction(
         transaction,
         request.transaction,
         request.update_mask,
+        request.transaction.etag,
     )
 
 

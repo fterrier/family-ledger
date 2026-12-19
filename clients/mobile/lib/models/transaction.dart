@@ -61,12 +61,17 @@ class TransactionResource {
   final String? narration;
   final List<PostingResource> postings;
 
+  /// Opaque version token; sent back on update so a concurrent edit is
+  /// rejected instead of overwritten.
+  final String? etag;
+
   const TransactionResource({
     required this.name,
     required this.transactionDate,
     this.payee,
     this.narration,
     required this.postings,
+    this.etag,
   });
 
   factory TransactionResource.fromJson(Map<String, dynamic> json) =>
@@ -78,6 +83,7 @@ class TransactionResource {
         postings: (json['postings'] as List)
             .map((e) => PostingResource.fromJson(e as Map<String, dynamic>))
             .toList(),
+        etag: json['etag'] as String?,
       );
 }
 
@@ -122,11 +128,16 @@ class TransactionUpdate {
   final String? narration;
   final List<PostingPayload> postings;
 
+  /// The edited version's etag; the server rejects the update (409) if the
+  /// transaction changed since.
+  final String? etag;
+
   const TransactionUpdate({
     required this.transactionDate,
     this.payee,
     this.narration,
     required this.postings,
+    this.etag,
   });
 
   // Without a mask the server treats PATCH as a full replace and wipes fields
@@ -135,12 +146,15 @@ class TransactionUpdate {
   static const updateMask = 'transaction_date,payee,narration,postings';
 
   Map<String, dynamic> toJson() => {
-    'transaction': _transactionJson(
-      transactionDate: transactionDate,
-      payee: payee,
-      narration: narration,
-      postings: postings,
-    ),
+    'transaction': {
+      ..._transactionJson(
+        transactionDate: transactionDate,
+        payee: payee,
+        narration: narration,
+        postings: postings,
+      ),
+      if (etag != null) 'etag': etag,
+    },
     'update_mask': updateMask,
   };
 }

@@ -148,7 +148,8 @@ the Playwright provider for component tests and MSW for API mocking.
   each test.
 - **Fake ledger reproduces server rules that the UI depends on.** That means
   `update_mask` handling, `account: null` balance filling, `:split` and `:unsplit`
-  with `update_time` and `409 transaction_version_mismatch`, and `last_import`.
+  with `etag` and `409 transaction_version_mismatch`, and the AIP-160 `filter`
+  subset the client sends.
   E2E tests confirm the real backend does the same.
 - **One `renderApp(ui, { url })` helper** in `src/testing/test-utils.tsx` wraps the
   real `AppProvider` with a memory router at `url`, a fresh `QueryClient` per test
@@ -159,7 +160,7 @@ the Playwright provider for component tests and MSW for API mocking.
   first retry in CI.
 - **Initial E2E journeys:** categorize an uncategorized imported transaction; split
   and then unsplit; bulk-recategorize several rows; add a transaction; run an
-  import and land on the `last_import` view; resolve a doctor issue from the
+  import and land on the last-import view; resolve a doctor issue from the
   issues panel.
 
 ## Deployment
@@ -222,10 +223,10 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
 
 ### 2. Transactions grid
 
-- **filter bar** mapped 1:1 to `GET /transactions` params: date range (year pills +
-  custom range), account subtree (`account_name`, with fuzzy hierarchical search),
-  `currency`, `last_import`; plus a client-side text search over payee/narration
-  among loaded rows
+- **filter bar**, kept in the URL and mapped onto the `GET /transactions`
+  `filter`: date range (year pills + custom range), account subtree (fuzzy
+  hierarchical search planned), currency, unassigned postings, last import; plus a
+  client-side text search over payee/narration among loaded rows
 - **paged loading**: pages fetched with `page_token`, the next one prefetched before
   the user reaches it; rows virtualized
 - **journal lines** with inline, optimistic editing (see
@@ -267,7 +268,7 @@ the server, following AIP conventions:
 
 - choose importer (`GET /importers`), upload a file, optional one-off overrides,
   run `POST /importers/{importer}:import`
-- show the result, then open the grid filtered to `last_import`
+- show the result, then open the grid filtered to `in_last_import()`
 
 ## Later Phases (not in MVP)
 

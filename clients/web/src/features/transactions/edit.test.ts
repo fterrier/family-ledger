@@ -9,7 +9,7 @@ const transaction: Transaction = {
   transaction_date: "2026-03-01",
   payee: "Migros",
   narration: "Groceries",
-  update_time: 7,
+  etag: '"7"',
   tags: ["food"],
   postings: [
     {
@@ -96,7 +96,7 @@ describe("adding and removing postings", () => {
 });
 
 describe("toUpdateBody", () => {
-  test("sends the stored fields, without read-only and unassigned postings", () => {
+  test("sends the stored fields and etag, without read-only and unassigned postings", () => {
     const assigned = applyEdit(transaction, {
       kind: "account",
       postingIndex: 1,
@@ -104,6 +104,7 @@ describe("toUpdateBody", () => {
     }).transaction;
 
     expect(toUpdateBody(assigned)).toEqual({
+      etag: '"7"',
       transaction_date: "2026-03-01",
       payee: "Migros",
       narration: "Groceries",

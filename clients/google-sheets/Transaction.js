@@ -1,5 +1,5 @@
 // Internal state (_api) mirrors the API entity shape:
-// { name, update_time, transaction_date, payee, narration, postings: [{account, units, narration?}] }
+// { name, etag, transaction_date, payee, narration, postings: [{account, units, narration?}] }
 //
 // Context holds the account lookup maps needed for row conversion:
 // { accountResourceToDisplayName, accountDisplayNameToResource }
@@ -128,7 +128,7 @@ class Transaction extends Entity {
       if (instruction === 'x' || instruction === 'X' || instruction === '-') {
         this._pendingServerOp = {
           verb: 'unsplit',
-          body: { posting_index: postingIndex, update_time: this._api.update_time },
+          body: { posting_index: postingIndex, etag: this._api.etag },
         };
         return;
       }
@@ -138,7 +138,7 @@ class Transaction extends Entity {
       }
       this._pendingServerOp = {
         verb: 'split',
-        body: { posting_index: postingIndex, split_off_amount: instruction, update_time: this._api.update_time },
+        body: { posting_index: postingIndex, split_off_amount: instruction, etag: this._api.etag },
       };
       return;
     }
@@ -341,14 +341,14 @@ function buildTransactionContext_(accountOptions) {
 
 // Inverse of flattenTransactionForSheet_: sheet rows → internal API representation.
 // Thin wrapper around buildTransactionPatchPayload_ that adds the entity name and
-// update_time (both hidden-column values, identical across every row of the same
+// etag (both hidden-column values, identical across every row of the same
 // transaction since they're populated together at render time — read from the first row).
 function parseTransactionRowsToApi_(rows, accountDisplayNameToResource) {
   const payload = buildTransactionPatchPayload_(rows, accountDisplayNameToResource);
   const name = rows.length > 0 ? String(rows[0].resource_name || '').trim() || null : null;
   const tags = Transaction.parseTagsString_(rows.length > 0 ? rows[0].tags : '');
-  const updateTime = rows.length > 0 && typeof rows[0].update_time === 'number' ? rows[0].update_time : null;
-  return Object.assign({ name: name, update_time: updateTime }, payload, { tags: tags });
+  const etag = rows.length > 0 ? String(rows[0].etag || '').trim() || null : null;
+  return Object.assign({ name: name, etag: etag }, payload, { tags: tags });
 }
 
 // — Transaction-specific functions (moved from TransactionsSheet.js) —
@@ -359,7 +359,7 @@ function parseTransactionRowsToApi_(rows, accountDisplayNameToResource) {
 function blankDestinationRow_(transaction, transactionNarration, tagsText, fields) {
   return Object.assign({
     resource_name: transaction.name,
-    update_time: transaction.update_time,
+    etag: transaction.etag,
     narration_source: 'txn',
     transaction_date: transaction.transaction_date,
     payee: transaction.payee || '',
@@ -410,7 +410,7 @@ function flattenTransactionForSheet_(transaction, accountResourceToDisplayName) 
       const weight = postingWeight_(posting);
       rows.push({
         resource_name: transaction.name,
-        update_time: transaction.update_time,
+        etag: transaction.etag,
         narration_source: postingNarration ? 'post' : 'txn',
         transaction_date: transaction.transaction_date,
         payee: transaction.payee || '',

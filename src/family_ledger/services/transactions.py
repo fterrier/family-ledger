@@ -4,7 +4,7 @@ import json
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, selectinload
@@ -22,13 +22,22 @@ from family_ledger.api.schemas import (
     TransactionResource,
     UnsplitTransactionRequest,
 )
-from family_ledger.models import Account, Posting, Transaction, current_update_time
+from family_ledger.models import Account, Posting, Transaction, next_version
 from family_ledger.services.account_matching import account_subtree_clause
 from family_ledger.services.errors import (
     ConflictError,
     NotFoundError,
     ValidationError,
     commit_or_raise,
+)
+from family_ledger.services.filtering import (
+    Call,
+    Composite,
+    Restriction,
+    Term,
+    invalid_filter,
+    parse_filter,
+    parse_order_by,
 )
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.normalization import normalize_and_validate_transaction_payload
@@ -127,7 +136,7 @@ def serialize_transaction(
         entity_metadata=transaction.entity_metadata,
         import_metadata=import_metadata,
         postings=postings,
-        update_time=transaction.updated_at,
+        etag=transaction_etag(transaction),
     )
 
 
@@ -252,7 +261,7 @@ def persist_transaction(
 
     # Every persist is a mutation, even a postings-only update_mask — bump
     # unconditionally (see Transaction.updated_at in models/ledger.py).
-    transaction.updated_at = current_update_time()
+    transaction.updated_at = next_version(transaction.updated_at)
 
     if _masked("transaction_date"):
         transaction.transaction_date = prepared.transaction_date
@@ -320,13 +329,18 @@ def get_transaction_row(
     return transaction_row
 
 
-def _check_update_time_precondition(transaction_row: Transaction, client_update_time: int) -> None:
-    if transaction_row.updated_at != client_update_time:
+def transaction_etag(transaction: Transaction) -> str:
+    return f'"{transaction.updated_at}"'
+
+
+def _check_etag(transaction_row: Transaction, etag: str) -> None:
+    current = transaction_etag(transaction_row)
+    if etag != current:
         raise ConflictError(
             code="transaction_version_mismatch",
             message=(
-                f"Transaction was modified since update_time={client_update_time}; "
-                f"current update_time is {transaction_row.updated_at}."
+                f"Transaction was modified since etag {etag}; current etag is {current}."
+                " Reload it and retry."
             ),
         )
 
@@ -441,7 +455,7 @@ def split_transaction(
     session: Session, transaction: str, request: SplitTransactionRequest
 ) -> TransactionResource:
     transaction_row = get_transaction_row(session, transaction, for_update=True)
-    _check_update_time_precondition(transaction_row, request.update_time)
+    _check_etag(transaction_row, request.etag)
 
     postings = transaction_row.postings
     if not (0 <= request.posting_index < len(postings)):
@@ -495,7 +509,7 @@ def unsplit_transaction(
     session: Session, transaction: str, request: UnsplitTransactionRequest
 ) -> TransactionResource:
     transaction_row = get_transaction_row(session, transaction, for_update=True)
-    _check_update_time_precondition(transaction_row, request.update_time)
+    _check_etag(transaction_row, request.etag)
 
     postings = transaction_row.postings
     if not (0 <= request.posting_index < len(postings)):
@@ -572,9 +586,12 @@ def update_transaction(
     transaction: str,
     payload: TransactionCreate | TransactionNormalizeData,
     update_mask: str,
+    etag: str | None = None,
 ) -> TransactionResource:
     mask = parse_update_mask(update_mask, TRANSACTION_UPDATE_FIELDS)
-    transaction_row = get_transaction_row(session, transaction)
+    transaction_row = get_transaction_row(session, transaction, for_update=etag is not None)
+    if etag is not None:
+        _check_etag(transaction_row, etag)
     if "import_metadata" in mask:
         _check_source_ids_available(
             session, _import_metadata_ids(payload), exclude_names=[transaction_row.name]
@@ -586,57 +603,97 @@ def update_transaction(
     return serialize_transaction(_reload_transaction_by_id(session, transaction_row.id))
 
 
+TRANSACTION_FILTER_HELP = (
+    "Supported: transaction_date (= != < <= > >=, YYYY-MM-DD),"
+    ' postings.account:"accounts/…", postings.account_name:"A:B" (account or'
+    ' descendants), postings.units.symbol:"CHF", postings:(… AND …) for one'
+    " posting matching several conditions, has_unassigned_postings(),"
+    " in_last_import(); terms joined with AND."
+)
+_DATE_OPS = {
+    "=": lambda c, v: c == v,
+    "!=": lambda c, v: c != v,
+    "<": lambda c, v: c < v,
+    "<=": lambda c, v: c <= v,
+    ">": lambda c, v: c > v,
+    ">=": lambda c, v: c >= v,
+}
+
+
+def _unsupported(term: object) -> ValidationError:
+    return invalid_filter(f"Unsupported filter term {term}. {TRANSACTION_FILTER_HELP}")
+
+
+def _posting_condition(restriction: Restriction) -> Any:
+    field, op, value = restriction.field, restriction.op, restriction.value
+    if field == "account" and op in ("=", ":"):
+        return Account.name == resource_name("accounts", value)
+    if field == "account_name" and op == "=":
+        return Account.account_name == value
+    if field == "account_name" and op == ":":
+        return account_subtree_clause(Account.account_name, value)
+    if field == "units.symbol" and op in ("=", ":"):
+        return Posting.units_symbol == value
+    raise _unsupported(f"postings.{field} {op} {value!r}")
+
+
+def _transaction_filter_clause(term: Term) -> Any:
+    if isinstance(term, Call):
+        if term.name == "has_unassigned_postings":
+            return Transaction.id.in_(
+                select(Posting.transaction_id).where(Posting.account_id.is_(None))
+            )
+        if term.name == "in_last_import":
+            latest = select(func.max(Transaction.import_timestamp)).scalar_subquery()
+            return Transaction.import_timestamp == latest
+        raise _unsupported(f"{term.name}()")
+    if isinstance(term, Restriction) and term.field.startswith("postings."):
+        if term.op != ":":
+            raise invalid_filter(
+                f"Use ':' for the repeated field postings ({term.field}:…), not {term.op!r}."
+            )
+        term = Composite(
+            "postings", [Restriction(term.field.removeprefix("postings."), ":", term.value)]
+        )
+    if isinstance(term, Composite) and term.field == "postings":
+        conditions = [_posting_condition(r) for r in term.restrictions]
+        # One subquery over a single Posting row, so every condition must hold
+        # for the *same* posting.
+        matching = select(Posting.transaction_id).outerjoin(Posting.account).where(*conditions)
+        return Transaction.id.in_(matching)
+    if isinstance(term, Restriction) and term.field == "transaction_date":
+        if term.op not in _DATE_OPS:
+            raise _unsupported(f"transaction_date{term.op}")
+        try:
+            value = date.fromisoformat(term.value)
+        except ValueError as exc:
+            raise invalid_filter(
+                f"transaction_date needs a YYYY-MM-DD date, not {term.value!r}."
+            ) from exc
+        return _DATE_OPS[term.op](Transaction.transaction_date, value)
+    raise _unsupported(term)
+
+
 def list_transactions_page(
     session: Session,
     *,
     page_size: int | None,
     page_token: str | None,
-    from_date: date | None,
-    to_date: date | None,
-    account: str | None,
-    account_name: str | None,
-    currency: str | None = None,
-    last_import: bool = False,
-    order: Literal["asc", "desc"] = "asc",
+    filter: str | None = None,
+    order_by: str | None = None,
     convert: str | None = None,
 ) -> ListTransactionsResponse:
-    if account is not None and account_name is not None:
-        raise ValidationError(
-            code="conflicting_account_filters",
-            message="account and account_name cannot both be set",
-        )
-    query = select(Transaction).options(
-        selectinload(Transaction.postings).selectinload(Posting.account)
+    """Lists transactions; ``filter`` is an AIP-160 subset (see
+    TRANSACTION_FILTER_HELP) and ``order_by`` is ``transaction_date [desc]``."""
+    clauses = [_transaction_filter_clause(term) for term in parse_filter(filter)]
+    ordering = parse_order_by(order_by, allowed={"transaction_date"})
+    descending = bool(ordering) and ordering[0][1]
+    query = (
+        select(Transaction)
+        .options(selectinload(Transaction.postings).selectinload(Posting.account))
+        .where(*clauses)
     )
-    if last_import:
-        max_ts = select(func.max(Transaction.import_timestamp)).scalar_subquery()
-        query = query.where(Transaction.import_timestamp == max_ts)
-    if from_date is not None:
-        query = query.where(Transaction.transaction_date >= from_date)
-    if to_date is not None:
-        query = query.where(Transaction.transaction_date <= to_date)
-    # account/account_name/currency all scope by posting; combined into one
-    # subquery over a single Posting join so a transaction only matches when
-    # the *same* posting satisfies every active condition (e.g. account_name
-    # + currency together requires one posting in that subtree AND in that
-    # commodity, not two different postings independently). account and
-    # account_name are mutually exclusive (guarded above), so at most one of
-    # them ever contributes a condition here.
-    posting_conditions = []
-    if account is not None:
-        resolved = resource_name("accounts", account)
-        posting_conditions.append(Account.name == resolved)
-    if account_name is not None:
-        posting_conditions.append(account_subtree_clause(Account.account_name, account_name))
-    if currency is not None:
-        posting_conditions.append(Posting.units_symbol == currency)
-    if posting_conditions:
-        matching_ids = select(Transaction.id).join(Transaction.postings)
-        if account is not None or account_name is not None:
-            matching_ids = matching_ids.join(Posting.account)
-        matching_ids = matching_ids.where(*posting_conditions)
-        query = query.where(Transaction.id.in_(matching_ids))
-    if order == "desc":
+    if descending:
         query = query.order_by(Transaction.transaction_date.desc(), Transaction.name.desc())
     else:
         query = query.order_by(Transaction.transaction_date, Transaction.name)

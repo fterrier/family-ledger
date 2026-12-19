@@ -11,103 +11,69 @@ const _account = AccountResource(
 
 void main() {
   group('TransactionFilter.toQueryParams', () {
+    String? filterOf(TransactionFilter f) => f.toQueryParams()['filter'];
+
     test('empty filter returns empty map', () {
       expect(const TransactionFilter().toQueryParams(), isEmpty);
     });
 
-    test('account-only filter sends account_name, no date keys', () {
-      final params = const TransactionFilter(account: _account).toQueryParams();
-      expect(params['account_name'], 'Assets:Bank:Checking');
-      expect(params.containsKey('account'), isFalse);
-      expect(params.containsKey('from_date'), isFalse);
-      expect(params.containsKey('to_date'), isFalse);
-    });
-
-    test('prefix account also sends account_name param', () {
-      final prefix = AccountResource.prefix('Assets:Bank');
-      final params = TransactionFilter(account: prefix).toQueryParams();
-      expect(params['account_name'], 'Assets:Bank');
-      expect(params.containsKey('account'), isFalse);
-    });
-
-    test('fromDate only — has from_date, no to_date', () {
-      final params = TransactionFilter(
-        fromDate: DateTime(2025, 6),
-      ).toQueryParams();
-      expect(params['from_date'], '2025-06-01');
-      expect(params.containsKey('to_date'), isFalse);
-    });
-
-    test('toDate only — has to_date, no from_date', () {
-      final params = TransactionFilter(
-        toDate: DateTime(2025, 6, 30),
-      ).toQueryParams();
-      expect(params['to_date'], '2025-06-30');
-      expect(params.containsKey('from_date'), isFalse);
-    });
-
-    test('both dates present — both keys with yyyy-MM-dd format', () {
-      final params = TransactionFilter(
-        fromDate: DateTime(2025),
-        toDate: DateTime(2025, 12, 31),
-      ).toQueryParams();
-      expect(params['from_date'], '2025-01-01');
-      expect(params['to_date'], '2025-12-31');
-    });
-
-    test('full year selection — Jan 1 / Dec 31', () {
-      final params = TransactionFilter(
-        fromDate: DateTime(2025),
-        toDate: DateTime(2025, 12, 31),
-      ).toQueryParams();
-      expect(params['from_date'], '2025-01-01');
-      expect(params['to_date'], '2025-12-31');
-    });
-
-    test('month range — Jun 1 / Jun 30', () {
-      final params = TransactionFilter(
-        fromDate: DateTime(2025, 6),
-        toDate: DateTime(2025, 6, 30),
-      ).toQueryParams();
-      expect(params['from_date'], '2025-06-01');
-      expect(params['to_date'], '2025-06-30');
-    });
-
-    test('account + dates combined', () {
-      final params = TransactionFilter(
-        account: _account,
-        fromDate: DateTime(2024),
-        toDate: DateTime(2024, 12, 31),
-      ).toQueryParams();
-      expect(params['account_name'], 'Assets:Bank:Checking');
-      expect(params.containsKey('account'), isFalse);
-      expect(params['from_date'], '2024-01-01');
-      expect(params['to_date'], '2024-12-31');
-    });
-
-    test('lastImportOnly: true sends last_import=true', () {
-      final params = const TransactionFilter(
-        lastImportOnly: true,
-      ).toQueryParams();
-      expect(params['last_import'], 'true');
-    });
-
-    test('lastImportOnly: false (default) omits last_import param', () {
+    test('account filter matches the account subtree', () {
       expect(
-        const TransactionFilter().toQueryParams().containsKey('last_import'),
-        isFalse,
+        filterOf(const TransactionFilter(account: _account)),
+        'postings.account_name:"Assets:Bank:Checking"',
       );
     });
 
-    test('currency filter sends currency param', () {
-      final params = const TransactionFilter(currency: 'USD').toQueryParams();
-      expect(params['currency'], 'USD');
+    test('dates are inclusive, formatted yyyy-MM-dd', () {
+      expect(
+        filterOf(TransactionFilter(fromDate: DateTime(2025, 6))),
+        'transaction_date >= "2025-06-01"',
+      );
+      expect(
+        filterOf(TransactionFilter(toDate: DateTime(2025, 6, 30))),
+        'transaction_date <= "2025-06-30"',
+      );
     });
 
-    test('no currency filter omits currency param', () {
+    test('terms are joined with AND', () {
       expect(
-        const TransactionFilter().toQueryParams().containsKey('currency'),
-        isFalse,
+        filterOf(
+          TransactionFilter(
+            account: _account,
+            fromDate: DateTime(2024),
+            toDate: DateTime(2024, 12, 31),
+          ),
+        ),
+        'transaction_date >= "2024-01-01" AND transaction_date <= "2024-12-31"'
+        ' AND postings.account_name:"Assets:Bank:Checking"',
+      );
+    });
+
+    test('currency alone matches any posting in that currency', () {
+      expect(
+        filterOf(const TransactionFilter(currency: 'USD')),
+        'postings.units.symbol:"USD"',
+      );
+    });
+
+    test('account and currency must match the same posting', () {
+      expect(
+        filterOf(const TransactionFilter(account: _account, currency: 'USD')),
+        'postings:(account_name:"Assets:Bank:Checking" AND units.symbol = "USD")',
+      );
+    });
+
+    test('lastImportOnly uses in_last_import()', () {
+      expect(
+        filterOf(const TransactionFilter(lastImportOnly: true)),
+        'in_last_import()',
+      );
+    });
+
+    test('quotes in values are escaped', () {
+      expect(
+        filterOf(const TransactionFilter(currency: 'A"B')),
+        r'postings.units.symbol:"A\"B"',
       );
     });
   });

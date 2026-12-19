@@ -105,24 +105,30 @@ Accounts expose stable resource names such as `accounts/...` plus mutable `accou
 - `POST /transactions/{transaction}:split`
 - `POST /transactions/{transaction}:unsplit`
 
-`GET /transactions` also supports the current ad hoc filters (combined with AND):
+`GET /transactions` takes an AIP-160 `filter` and an AIP-132 `order_by`
+(see [ADR 0013](../adr/0013-list-filtering-and-etags.md)). The filter is a
+documented subset of AIP-160: terms joined with `AND` (no `OR`, `NOT` or
+implicit AND), values quoted (`"…"`, with `\"` escapes) or bare.
 
-- `from_date`
-- `to_date`
-- `account` (exact resource name match, e.g. `accounts/acc-1`)
-- `account_name` (the account itself or any `:`-separated descendant)
-- `currency` (narrows to transactions with at least one posting in this commodity)
-- `last_import` (only transactions from the most recent import batch)
+| Term | Meaning |
+|---|---|
+| `transaction_date >= "2026-01-01"` | date comparison; `= != < <= > >=`, inclusive as written |
+| `postings.account:"accounts/acc_x"` | some posting is in that account |
+| `postings.account_name:"Assets:Bank"` | some posting is in that account or a `:`-descendant |
+| `postings.units.symbol:"USD"` | some posting's units are in that commodity |
+| `postings:(account_name:"Assets:Broker" AND units.symbol = "USD")` | one posting satisfies every condition (inside, `account_name = "…"` is an exact match) |
+| `has_unassigned_postings()` | some posting has no account |
+| `in_last_import()` | the transaction came from the most recent import batch |
 
-`from_date`/`to_date`/`last_import` are transaction-level (a transaction has
-exactly one date and import batch, shared by all its postings). `account`,
-`account_name`, and `currency` are posting-level and, when combined, require
-the *same* posting to satisfy all of them — e.g. `account_name=Assets:Broker
-&currency=USD` only matches if some single posting is both in that subtree
-and in USD, not a transaction where one leg is in the subtree and an
-unrelated leg happens to be in USD. `account` and `account_name` are
-mutually exclusive — both being set returns `400 conflicting_account_filters`
-rather than silently picking one or requiring them to agree.
+Separate `postings.…` terms are independent ("some posting … and some
+posting …"); use `postings:(…)` when one posting must match several
+conditions, e.g. a broker account's USD leg. Any other field, operator or
+function is rejected with `400 invalid_filter`.
+
+`order_by` is `transaction_date` (default, oldest first) or
+`transaction_date desc`; ties are broken by resource name. Anything else is
+`400 invalid_order_by`. `convert` (a currency) still values each posting's
+weight in that currency (`converted_weights`).
 
 `POST /transactions:normalize` validates and normalizes a candidate transaction payload without persisting it. The persisted create and update routes use the same transaction shape but store canonical rows.
 
@@ -130,11 +136,11 @@ rather than silently picking one or requiring them to agree.
 
 A posting's `account` is optional; `null` represents money not yet assigned to any account. Whenever a transaction's postings are (re)written by any of the routes below, the server appends one additional `account: null` posting per currency if the given postings don't already sum to zero within tolerance — a transaction's stored postings are therefore always fully balanced. There is no separate `issues`/imbalance field on a transaction response; any structural gap is represented directly as an `account: null` posting. See [domain-model.md](domain-model.md) and ADR 0012.
 
-Every transaction response includes an opaque `update_time` (an integer, not a formatted timestamp) that changes on every mutation. `:split` and `:unsplit` require the caller to echo back the `update_time` from the version they last read; a stale value is rejected with `409 transaction_version_mismatch`.
+Every transaction response includes an opaque `etag` string (AIP-154) that changes on every mutation, even two within the same second. `PATCH` accepts it as `transaction.etag`: when given, a stale value is rejected with `409 transaction_version_mismatch` and nothing is written; when omitted, the update is unconditional. `:split` and `:unsplit` require the `etag` of the version they were based on, since `posting_index` is only meaningful for a known version.
 
-`POST /transactions/{transaction}:split` splits part of a posting's amount off into a new, unassigned posting, leaving the target's own account, cost, and price unchanged. Body: `posting_index` (0-based), `split_off_amount` (required — the remainder is always unassigned; there is no mode to redirect the split amount to an existing account or to set a posting's amount directly), `update_time`. A cost- or price-bearing posting can be split; its rate is copied verbatim onto the new remainder posting.
+`POST /transactions/{transaction}:split` splits part of a posting's amount off into a new, unassigned posting, leaving the target's own account, cost, and price unchanged. Body: `posting_index` (0-based), `split_off_amount` (required — the remainder is always unassigned; there is no mode to redirect the split amount to an existing account or to set a posting's amount directly), `etag`. A cost- or price-bearing posting can be split; its rate is copied verbatim onto the new remainder posting.
 
-`POST /transactions/{transaction}:unsplit` removes `posting_index`, merging its amount into an auto-detected destination: the first other posting in the transaction that matches `posting_index`'s symbol, cost, price, **and weight sign**. The match can itself be an unassigned posting. If no such posting exists, an unassigned `posting_index` is simply removed (which, since storage is always balance-filled, immediately reopens and re-fills the same gap — a no-op on the resulting postings, though `update_time` still bumps and the posting's own `entity_metadata`, if any, is not preserved); an accounted `posting_index` is rejected with `400 merge_target_not_found` rather than having its amount silently discarded. Merging never touches `narration` — the surviving posting's own narration is left exactly as it was, and no promotion to the transaction-level `narration` happens. Body: `posting_index`, `update_time`.
+`POST /transactions/{transaction}:unsplit` removes `posting_index`, merging its amount into an auto-detected destination: the first other posting in the transaction that matches `posting_index`'s symbol, cost, price, **and weight sign**. The match can itself be an unassigned posting. If no such posting exists, an unassigned `posting_index` is simply removed (which, since storage is always balance-filled, immediately reopens and re-fills the same gap — a no-op on the resulting postings, though the `etag` still changes and the posting's own `entity_metadata`, if any, is not preserved); an accounted `posting_index` is rejected with `400 merge_target_not_found` rather than having its amount silently discarded. Merging never touches `narration` — the surviving posting's own narration is left exactly as it was, and no promotion to the transaction-level `narration` happens. Body: `posting_index`, `etag`.
 
 `POST /transactions:merge` combines two transactions' postings, deduplicating postings that already match on account/amount/symbol/cost/price and preferring the primary transaction's `payee`/`narration` when set.
 
@@ -147,11 +153,11 @@ There is currently no `GET /prices` list endpoint.
 
 ## Balance Assertions
 
-- `GET /balance-assertions`
-- `POST /balance-assertions`
-- `GET /balance-assertions/{balance_assertion}`
-- `PATCH /balance-assertions/{balance_assertion}`
-- `DELETE /balance-assertions/{balance_assertion}`
+- `GET /balanceAssertions`
+- `POST /balanceAssertions`
+- `GET /balanceAssertions/{balance_assertion}`
+- `PATCH /balanceAssertions/{balance_assertion}`
+- `DELETE /balanceAssertions/{balance_assertion}`
 
 ## Attachments
 

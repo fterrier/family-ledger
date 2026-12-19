@@ -81,7 +81,7 @@ test('syncLedger fetches accounts and transactions once without resetting layout
     { type: 'fetch', path: '/commodities?page_size=1000', resourceKey: 'commodities' },
     { type: 'fetch', path: '/accounts?page_size=1000', resourceKey: 'accounts' },
     { type: 'fetch', path: '/transactions?page_size=1000', resourceKey: 'transactions' },
-    { type: 'fetch', path: '/balance-assertions?page_size=1000', resourceKey: 'balance_assertions' },
+    { type: 'fetch', path: '/balanceAssertions?page_size=1000', resourceKey: 'balance_assertions' },
     { type: 'fetch', path: '/prices?page_size=1000', resourceKey: 'prices' },
     { type: 'fetch', path: '/attachments?page_size=1000', resourceKey: 'attachments' },
   ]);

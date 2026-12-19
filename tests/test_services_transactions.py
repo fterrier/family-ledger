@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
 from family_ledger.api.schemas import (
@@ -970,7 +970,7 @@ def test_merge_transactions_rejects_when_both_sides_are_fully_accountless(
 
 
 # ---------------------------------------------------------------------------
-# update_time (Phase 1: optimistic-concurrency timestamp)
+# etag (optimistic concurrency)
 # ---------------------------------------------------------------------------
 
 
@@ -990,28 +990,18 @@ def _seeded_transaction_payload() -> TransactionCreate:
     )
 
 
-def test_create_transaction_sets_update_time(session: Session) -> None:
+def test_create_transaction_sets_etag(session: Session) -> None:
     seed_basic_transaction_dependencies(session)
 
     created = transactions_service.create_transaction(session, _seeded_transaction_payload())
 
-    assert created.update_time is not None
-    assert isinstance(created.update_time, int)
+    assert isinstance(created.etag, str) and created.etag
 
 
-def test_update_transaction_bumps_update_time(session: Session) -> None:
+def test_update_transaction_changes_etag(session: Session) -> None:
     seed_basic_transaction_dependencies(session)
 
     created = transactions_service.create_transaction(session, _seeded_transaction_payload())
-
-    # Force a distinguishable timestamp regardless of how fast the test runs.
-    baseline = created.update_time - 5
-    session.execute(
-        text("UPDATE transactions SET updated_at = :ts WHERE name = :name").bindparams(
-            ts=baseline, name=created.name
-        )
-    )
-    session.commit()
 
     updated = transactions_service.update_transaction(
         session,
@@ -1020,7 +1010,7 @@ def test_update_transaction_bumps_update_time(session: Session) -> None:
         update_mask=",".join(transactions_service.TRANSACTION_UPDATE_FIELDS),
     )
 
-    assert updated.update_time > baseline
+    assert updated.etag != created.etag
 
 
 # ---------------------------------------------------------------------------
@@ -1083,7 +1073,7 @@ def test_split_transaction_split_off_amount_produces_exact_remainder(session: Se
         SplitTransactionRequest(
             posting_index=1,
             split_off_amount=Decimal("0.46"),
-            update_time=created.update_time,
+            etag=created.etag,
         ),
     )
 
@@ -1103,7 +1093,7 @@ def test_split_transaction_zero_split_off_amount_is_a_no_op(session: Session) ->
         SplitTransactionRequest(
             posting_index=1,
             split_off_amount=Decimal("0"),
-            update_time=created.update_time,
+            etag=created.etag,
         ),
     )
 
@@ -1120,7 +1110,7 @@ def test_split_transaction_rejects_index_out_of_range(session: Session) -> None:
             session,
             created.name,
             SplitTransactionRequest(
-                posting_index=5, split_off_amount=Decimal("1"), update_time=created.update_time
+                posting_index=5, split_off_amount=Decimal("1"), etag=created.etag
             ),
         )
     assert exc_info.value.code == "posting_index_out_of_range"
@@ -1135,7 +1125,7 @@ def test_split_transaction_rejects_negative_index(session: Session) -> None:
             session,
             created.name,
             SplitTransactionRequest(
-                posting_index=-1, split_off_amount=Decimal("1"), update_time=created.update_time
+                posting_index=-1, split_off_amount=Decimal("1"), etag=created.etag
             ),
         )
     assert exc_info.value.code == "posting_index_out_of_range"
@@ -1168,7 +1158,7 @@ def test_split_transaction_can_split_an_accountless_posting(session: Session) ->
         session,
         created.name,
         SplitTransactionRequest(
-            posting_index=1, split_off_amount=Decimal("30.00"), update_time=created.update_time
+            posting_index=1, split_off_amount=Decimal("30.00"), etag=created.etag
         ),
     )
 
@@ -1218,9 +1208,7 @@ def test_split_transaction_copies_cost_to_remainder_posting(session: Session) ->
     result = transactions_service.split_transaction(
         session,
         created.name,
-        SplitTransactionRequest(
-            posting_index=0, split_off_amount=Decimal("2"), update_time=created.update_time
-        ),
+        SplitTransactionRequest(posting_index=0, split_off_amount=Decimal("2"), etag=created.etag),
     )
 
     target, remainder = result.postings[0], result.postings[1]
@@ -1234,29 +1222,18 @@ def test_split_transaction_copies_cost_to_remainder_posting(session: Session) ->
     assert remainder.cost.symbol == "USD"
 
 
-def test_split_transaction_produces_fresh_update_time_and_no_filler_posting(
+def test_split_transaction_produces_fresh_etag_and_no_filler_posting(
     session: Session,
 ) -> None:
     _seed_split_dependencies(session)
     created = _create_split_test_transaction(session, Decimal("80.45"))
-    # Force a detectable gap — a same-wall-clock-second create+split can't
-    # be distinguished by the second-precision update_time (see plan's
-    # Known risks); this test wants to prove a real bump happened.
-    baseline = created.update_time - 5
-    session.execute(
-        text("UPDATE transactions SET updated_at = :ts WHERE name = :name").bindparams(
-            ts=baseline, name=created.name
-        )
-    )
-    session.commit()
-
     result = transactions_service.split_transaction(
         session,
         created.name,
         SplitTransactionRequest(
             posting_index=1,
             split_off_amount=Decimal("0.46"),
-            update_time=baseline,
+            etag=created.etag,
         ),
     )
 
@@ -1264,29 +1241,19 @@ def test_split_transaction_produces_fresh_update_time_and_no_filler_posting(
     # in two) — the accountless remainder does not, by itself, reopen a
     # full-balance gap, so no filler posting is appended on top of it.
     assert len(result.postings) == 3
-    assert result.update_time > baseline
+    assert result.etag != created.etag
 
 
-def test_split_transaction_rejects_stale_update_time(session: Session) -> None:
+def test_split_transaction_rejects_stale_etag(session: Session) -> None:
     _seed_split_dependencies(session)
     created = _create_split_test_transaction(session, Decimal("80.45"))
-    # Same forced-gap technique as above, needed so the second (stale) call
-    # below is unambiguously distinguishable from the first's bump.
-    stale_update_time = created.update_time - 5
-    session.execute(
-        text("UPDATE transactions SET updated_at = :ts WHERE name = :name").bindparams(
-            ts=stale_update_time, name=created.name
-        )
-    )
-    session.commit()
-
     transactions_service.split_transaction(
         session,
         created.name,
         SplitTransactionRequest(
             posting_index=1,
             split_off_amount=Decimal("0.46"),
-            update_time=stale_update_time,
+            etag=created.etag,
         ),
     )
 
@@ -1297,7 +1264,7 @@ def test_split_transaction_rejects_stale_update_time(session: Session) -> None:
             SplitTransactionRequest(
                 posting_index=1,
                 split_off_amount=Decimal("0.10"),
-                update_time=stale_update_time,
+                etag=created.etag,
             ),
         )
     assert exc_info.value.code == "transaction_version_mismatch"
@@ -1331,7 +1298,7 @@ def test_unsplit_transaction_auto_merges_into_first_sign_matching_posting(
     result = transactions_service.unsplit_transaction(
         session,
         created.name,
-        UnsplitTransactionRequest(posting_index=2, update_time=created.update_time),
+        UnsplitTransactionRequest(posting_index=2, etag=created.etag),
     )
 
     assert len(result.postings) == 2
@@ -1371,7 +1338,7 @@ def test_unsplit_transaction_auto_detected_target_need_not_be_adjacent(
     result = transactions_service.unsplit_transaction(
         session,
         created.name,
-        UnsplitTransactionRequest(posting_index=1, update_time=created.update_time),
+        UnsplitTransactionRequest(posting_index=1, etag=created.etag),
     )
 
     assert len(result.postings) == 2
@@ -1412,7 +1379,7 @@ def test_unsplit_transaction_source_protection_never_selects_the_negative_source
     result = transactions_service.unsplit_transaction(
         session,
         created.name,
-        UnsplitTransactionRequest(posting_index=2, update_time=created.update_time),
+        UnsplitTransactionRequest(posting_index=2, etag=created.etag),
     )
 
     assert len(result.postings) == 2
@@ -1456,7 +1423,7 @@ def test_unsplit_transaction_can_merge_an_accounted_posting_into_a_filler(
     result = transactions_service.unsplit_transaction(
         session,
         created.name,
-        UnsplitTransactionRequest(posting_index=1, update_time=created.update_time),
+        UnsplitTransactionRequest(posting_index=1, etag=created.etag),
     )
 
     assert len(result.postings) == 2
@@ -1473,7 +1440,7 @@ def test_unsplit_transaction_auto_merges_accountless_posting_into_sign_matching_
         session,
         created.name,
         SplitTransactionRequest(
-            posting_index=1, split_off_amount=Decimal("0.45"), update_time=created.update_time
+            posting_index=1, split_off_amount=Decimal("0.45"), etag=created.etag
         ),
     )
     assert split_result.postings[2].account is None
@@ -1481,7 +1448,7 @@ def test_unsplit_transaction_auto_merges_accountless_posting_into_sign_matching_
     result = transactions_service.unsplit_transaction(
         session,
         split_result.name,
-        UnsplitTransactionRequest(posting_index=2, update_time=split_result.update_time),
+        UnsplitTransactionRequest(posting_index=2, etag=split_result.etag),
     )
 
     assert len(result.postings) == 2
@@ -1510,7 +1477,7 @@ def test_unsplit_transaction_removing_accountless_posting_with_no_match_is_a_no_
     result = transactions_service.unsplit_transaction(
         session,
         created.name,
-        UnsplitTransactionRequest(posting_index=1, update_time=created.update_time),
+        UnsplitTransactionRequest(posting_index=1, etag=created.etag),
     )
 
     # persist_transaction re-synthesizes an equivalent filler for the
@@ -1531,7 +1498,7 @@ def test_unsplit_transaction_rejects_removing_accounted_posting_with_no_merge_ta
         transactions_service.unsplit_transaction(
             session,
             created.name,
-            UnsplitTransactionRequest(posting_index=1, update_time=created.update_time),
+            UnsplitTransactionRequest(posting_index=1, etag=created.etag),
         )
     assert exc_info.value.code == "merge_target_not_found"
 
@@ -1570,7 +1537,7 @@ def test_unsplit_transaction_leaves_narration_untouched(session: Session) -> Non
     result = transactions_service.unsplit_transaction(
         session,
         created.name,
-        UnsplitTransactionRequest(posting_index=2, update_time=created.update_time),
+        UnsplitTransactionRequest(posting_index=2, etag=created.etag),
     )
 
     assert len(result.postings) == 2
@@ -1604,7 +1571,7 @@ def test_unsplit_transaction_exact_decimal_addition(session: Session) -> None:
     result = transactions_service.unsplit_transaction(
         session,
         created.name,
-        UnsplitTransactionRequest(posting_index=2, update_time=created.update_time),
+        UnsplitTransactionRequest(posting_index=2, etag=created.etag),
     )
 
     assert len(result.postings) == 2
@@ -1626,7 +1593,7 @@ def test_unsplit_transaction_posting_index_zero_rejected_when_no_sign_matching_t
         transactions_service.unsplit_transaction(
             session,
             created.name,
-            UnsplitTransactionRequest(posting_index=0, update_time=created.update_time),
+            UnsplitTransactionRequest(posting_index=0, etag=created.etag),
         )
     assert exc_info.value.code == "merge_target_not_found"
 
@@ -1639,12 +1606,12 @@ def test_unsplit_transaction_rejects_index_out_of_range(session: Session) -> Non
         transactions_service.unsplit_transaction(
             session,
             created.name,
-            UnsplitTransactionRequest(posting_index=9, update_time=created.update_time),
+            UnsplitTransactionRequest(posting_index=9, etag=created.etag),
         )
     assert exc_info.value.code == "posting_index_out_of_range"
 
 
-def test_unsplit_transaction_rejects_stale_update_time(session: Session) -> None:
+def test_unsplit_transaction_rejects_stale_etag(session: Session) -> None:
     _seed_split_dependencies(session)
     created = transactions_service.create_transaction(
         session,
@@ -1667,22 +1634,11 @@ def test_unsplit_transaction_rejects_stale_update_time(session: Session) -> None
         ),
     )
 
-    # Force a detectable gap — a same-wall-clock-second create+split can't
-    # be distinguished by the second-precision update_time (see plan's
-    # Known risks).
-    baseline = created.update_time - 5
-    session.execute(
-        text("UPDATE transactions SET updated_at = :ts WHERE name = :name").bindparams(
-            ts=baseline, name=created.name
-        )
-    )
-    session.commit()
-
     split_result = transactions_service.split_transaction(
         session,
         created.name,
         SplitTransactionRequest(
-            posting_index=1, split_off_amount=Decimal("10.00"), update_time=baseline
+            posting_index=1, split_off_amount=Decimal("10.00"), etag=created.etag
         ),
     )
     assert len(split_result.postings) == 4
@@ -1691,10 +1647,10 @@ def test_unsplit_transaction_rejects_stale_update_time(session: Session) -> None
         transactions_service.unsplit_transaction(
             session,
             created.name,
-            # Stale: pre-split (forced-baseline) update_time, but the
+            # Stale: pre-split etag, but the
             # transaction has since changed shape (4 postings now, not 3) —
             # must be rejected rather than merging against shifted indexes.
-            UnsplitTransactionRequest(posting_index=2, update_time=baseline),
+            UnsplitTransactionRequest(posting_index=2, etag=created.etag),
         )
     assert exc_info.value.code == "transaction_version_mismatch"
 
@@ -1728,7 +1684,7 @@ def test_unsplit_transaction_no_match_on_symbol_mismatch_rejects_accounted_posti
         transactions_service.unsplit_transaction(
             session,
             created.name,
-            UnsplitTransactionRequest(posting_index=2, update_time=created.update_time),
+            UnsplitTransactionRequest(posting_index=2, etag=created.etag),
         )
     assert exc_info.value.code == "merge_target_not_found"
 
@@ -1777,7 +1733,7 @@ def test_unsplit_transaction_merges_matching_cost(session: Session) -> None:
     result = transactions_service.unsplit_transaction(
         session,
         created.name,
-        UnsplitTransactionRequest(posting_index=2, update_time=created.update_time),
+        UnsplitTransactionRequest(posting_index=2, etag=created.etag),
     )
 
     merged = next(p for p in result.postings if p.units.amount == Decimal("5"))
@@ -1832,7 +1788,7 @@ def test_unsplit_transaction_no_match_on_cost_mismatch_rejects_accounted_posting
         transactions_service.unsplit_transaction(
             session,
             created.name,
-            UnsplitTransactionRequest(posting_index=2, update_time=created.update_time),
+            UnsplitTransactionRequest(posting_index=2, etag=created.etag),
         )
     assert exc_info.value.code == "merge_target_not_found"
 
@@ -1872,7 +1828,7 @@ def test_split_and_unsplit_leave_transaction_metadata_untouched(session: Session
         session,
         created.name,
         SplitTransactionRequest(
-            posting_index=1, split_off_amount=Decimal("0.45"), update_time=created.update_time
+            posting_index=1, split_off_amount=Decimal("0.45"), etag=created.etag
         ),
     )
     for field in metadata_fields:
@@ -1881,7 +1837,7 @@ def test_split_and_unsplit_leave_transaction_metadata_untouched(session: Session
     unsplit_result = transactions_service.unsplit_transaction(
         session,
         created.name,
-        UnsplitTransactionRequest(posting_index=2, update_time=split_result.update_time),
+        UnsplitTransactionRequest(posting_index=2, etag=split_result.etag),
     )
     for field in metadata_fields:
         assert getattr(unsplit_result, field) == original[field], field

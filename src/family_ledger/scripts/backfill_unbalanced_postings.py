@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from family_ledger.models import Posting, Transaction, current_update_time
+from family_ledger.models import Posting, Transaction, next_version
 from family_ledger.services.transaction_balancing import (
     persisted_posting_weight,
     resolve_tolerance,
@@ -59,7 +59,7 @@ def backfill_unbalanced_transaction_fillers(session: Session) -> int:
             )
             next_order += 1
 
-        transaction.updated_at = current_update_time()
+        transaction.updated_at = next_version(transaction.updated_at)
         backfilled += 1
 
     if backfilled:

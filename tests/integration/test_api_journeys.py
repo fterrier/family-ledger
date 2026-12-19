@@ -40,7 +40,7 @@ def test_create_account_transaction_balance_assertion(
 
     create_balance_assertion(integration_client, checking["name"], "2026-01-16", "-100.00", "CHF")
 
-    response = integration_client.get("/balance-assertions")
+    response = integration_client.get("/balanceAssertions")
     assert response.status_code == 200
     assertions = response.json()["balance_assertions"]
     assert len(assertions) == 1
@@ -74,13 +74,11 @@ def test_alembic_migrations_ran(
     assert response.status_code == 200
 
 
-def test_transaction_update_time_is_second_precision_and_bumps_on_patch(
+def test_transaction_etag_round_trips_and_changes_on_patch(
     integration_client: TestClient,
 ) -> None:
-    # update_time is a plain opaque epoch-seconds int stored as a real
-    # BigInteger column in Postgres (not a formatted timestamp string) —
-    # this exercises the real migrated column end-to-end to confirm it
-    # round-trips as an int and strictly increases across a real PATCH.
+    # The etag is derived from a BigInteger version column in Postgres;
+    # this exercises the real migrated column end-to-end.
     create_commodity(integration_client, "CHF")
     checking = create_account(integration_client, "Assets:Bank:Checking")
     food = create_account(integration_client, "Expenses:Food")
@@ -94,11 +92,10 @@ def test_transaction_update_time_is_second_precision_and_bumps_on_patch(
         ],
     )
 
-    assert created["update_time"]
-    assert isinstance(created["update_time"], int)
+    assert isinstance(created["etag"], str)
 
     fetched = integration_client.get(f"/{created['name']}")
-    assert fetched.json()["update_time"] == created["update_time"]
+    assert fetched.json()["etag"] == created["etag"]
 
     patched = integration_client.patch(
         f"/{created['name']}",
@@ -115,7 +112,7 @@ def test_transaction_update_time_is_second_precision_and_bumps_on_patch(
     )
 
     assert patched.status_code == 200
-    assert patched.json()["update_time"] >= created["update_time"]
+    assert patched.json()["etag"] != created["etag"]
 
 
 def test_accountless_posting_persists_through_real_migration(
@@ -171,7 +168,7 @@ def test_split_then_unsplit_round_trip_restores_original_state(
         json={
             "posting_index": 1,
             "split_off_amount": "30.00",
-            "update_time": created["update_time"],
+            "etag": created["etag"],
         },
     )
     assert split.status_code == 200
@@ -186,7 +183,7 @@ def test_split_then_unsplit_round_trip_restores_original_state(
         # cost/price-matching destination (the 54.25 posting).
         json={
             "posting_index": 2,
-            "update_time": split_body["update_time"],
+            "etag": split_body["etag"],
         },
     )
     assert unsplit.status_code == 200
@@ -307,7 +304,7 @@ def test_unsplitting_an_accountless_posting_with_no_merge_target_is_a_no_op(
 
     unsplit = integration_client.post(
         f"/{created['name']}:unsplit",
-        json={"posting_index": 1, "update_time": created["update_time"]},
+        json={"posting_index": 1, "etag": created["etag"]},
     )
     assert unsplit.status_code == 200
     unsplit_body = unsplit.json()

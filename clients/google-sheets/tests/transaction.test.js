@@ -1277,7 +1277,7 @@ function singleDestApi(overrides) {
     transaction_date: '2026-04-19',
     payee: 'Migros',
     narration: 'Groceries',
-    update_time: 1755000000,
+    etag: '"1755000000"',
     postings: [
       { account: 'accounts/checking', units: { amount: '-84.25', symbol: 'CHF' } },
       { account: 'accounts/food', units: { amount: '84.25', symbol: 'CHF' }, narration: null },
@@ -1291,7 +1291,7 @@ function splitApi() {
     transaction_date: '2026-04-19',
     payee: 'Migros',
     narration: 'Groceries',
-    update_time: 1755000000,
+    etag: '"1755000000"',
     postings: [
       { account: 'accounts/checking', units: { amount: '-84.25', symbol: 'CHF' } },
       { account: 'accounts/food', units: { amount: '50', symbol: 'CHF' }, narration: null },
@@ -1425,7 +1425,7 @@ test("Transaction.applyEdit('split_off_amount') numeric sets a pending :split op
   tx.applyEdit('split_off_amount', '34.25', '', 2);
   assert.deepEqual(JSON.parse(JSON.stringify(tx._pendingServerOp)), {
     verb: 'split',
-    body: { posting_index: 1, split_off_amount: '34.25', update_time: 1755000000 },
+    body: { posting_index: 1, split_off_amount: '34.25', etag: '"1755000000"' },
   });
   assert.equal(tx._api.postings.length, 2, 'postings are not mutated client-side');
 });
@@ -1467,7 +1467,7 @@ test("Transaction.applyEdit('split_off_amount') x sets a pending :unsplit op wit
   tx.applyEdit('split_off_amount', 'x', '', 2);
   assert.deepEqual(JSON.parse(JSON.stringify(tx._pendingServerOp)), {
     verb: 'unsplit',
-    body: { posting_index: 1, update_time: 1755000000 },
+    body: { posting_index: 1, etag: '"1755000000"' },
   });
   assert.equal(tx._api.postings.length, 2, 'postings are not mutated client-side');
 });
@@ -1485,7 +1485,7 @@ test("Transaction.applyEdit('split_off_amount') - is treated as delete like x", 
   tx.applyEdit('split_off_amount', '-', '', 3);
   assert.deepEqual(JSON.parse(JSON.stringify(tx._pendingServerOp)), {
     verb: 'unsplit',
-    body: { posting_index: 2, update_time: 1755000000 },
+    body: { posting_index: 2, etag: '"1755000000"' },
   });
 });
 

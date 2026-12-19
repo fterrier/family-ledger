@@ -100,7 +100,7 @@ void main() {
     };
 
     test(
-      'fetches first page with order=desc and returns parsed transactions',
+      'fetches first page newest first and returns parsed transactions',
       () async {
         when(
           () => mockClient.get(any(), queryParams: any(named: 'queryParams')),
@@ -133,7 +133,7 @@ void main() {
         );
         call.called(1);
         final capturedParams = call.captured[1] as Map<String, String>;
-        expect(capturedParams['order'], 'desc');
+        expect(capturedParams['order_by'], 'transaction_date desc');
         expect(capturedParams['page_size'], '100');
       },
     );
@@ -414,6 +414,32 @@ void main() {
       },
     );
 
+    test('sends the etag of the edited version so concurrent edits are '
+        'rejected instead of overwritten', () async {
+      when(
+        () => mockClient.patch(any(), any()),
+      ).thenAnswer((_) async => (data: updatedJson, error: null));
+
+      await repo.updateTransaction(
+        'transactions/t1',
+        const TransactionUpdate(
+          transactionDate: '2026-06-01',
+          postings: [],
+          etag: '"42"',
+        ),
+      );
+
+      final body =
+          verify(() => mockClient.patch(any(), captureAny())).captured.single
+              as Map;
+      expect((body['transaction'] as Map)['etag'], '"42"');
+    });
+
+    test('parses the etag of a transaction', () {
+      final tx = TransactionResource.fromJson({...updatedJson, 'etag': '"7"'});
+      expect(tx.etag, '"7"');
+    });
+
     test('propagates validation error from client', () async {
       when(() => mockClient.patch(any(), any())).thenAnswer(
         (_) async =>
@@ -466,7 +492,7 @@ void main() {
       );
       call.called(1);
       final params = call.captured[1] as Map<String, String>;
-      expect(params['account_name'], 'Assets:Bank:Checking');
+      expect(params['filter'], 'postings.account_name:"Assets:Bank:Checking"');
     });
 
     test('passes from_date and to_date for date range', () async {
@@ -489,8 +515,10 @@ void main() {
       );
       call.called(1);
       final params = call.captured[1] as Map<String, String>;
-      expect(params['from_date'], '2025-01-01');
-      expect(params['to_date'], '2025-12-31');
+      expect(
+        params['filter'],
+        'transaction_date >= "2025-01-01" AND transaction_date <= "2025-12-31"',
+      );
     });
 
     test('does not add filter params when filter is inactive', () async {
@@ -508,9 +536,7 @@ void main() {
       );
       call.called(1);
       final params = call.captured[1] as Map<String, String>;
-      expect(params.containsKey('account'), isFalse);
-      expect(params.containsKey('from_date'), isFalse);
-      expect(params.containsKey('to_date'), isFalse);
+      expect(params.containsKey('filter'), isFalse);
     });
   });
 
@@ -536,7 +562,7 @@ void main() {
           final params =
               inv.namedArguments[#queryParams] as Map<String, String>;
           callCount++;
-          if (params['order'] == 'asc') {
+          if (params['order_by'] == 'transaction_date') {
             return (
               data: <String, dynamic>{
                 'transactions': [txJson2020],

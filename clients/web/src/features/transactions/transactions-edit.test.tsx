@@ -54,7 +54,7 @@ describe("Editing", () => {
         ["Assets:Bank", "-20"],
         ["Expenses:Food", "20"],
       ]);
-    expect(ledger.transactions[0]?.update_time).toBe(2);
+    expect(ledger.transactions[0]?.etag).toBe('"2"');
   });
 
   test("the edit shows before the server confirms it", async () => {
@@ -99,6 +99,58 @@ describe("Editing", () => {
     await expect.element(rowOf(screen, /Unassigned/)).toBeVisible();
   });
 
+  test("quick successive edits each save against the latest version", async () => {
+    unassignedCoop();
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    worker.use(
+      http.patch(
+        "/api/transactions/:id",
+        async () => {
+          await released;
+        },
+        { once: true },
+      ),
+    );
+    const screen = await renderApp();
+
+    await assign(screen, "Expenses:Food");
+    await screen.getByText("Coop", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Coop City");
+    await userEvent.keyboard("{Enter}");
+    release();
+
+    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Coop City");
+    expect(ledger.transactions[0]?.etag).toBe('"3"');
+    expect(postingsOf()).toEqual([
+      ["Assets:Bank", "-20"],
+      ["Expenses:Food", "20"],
+    ]);
+    await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+  });
+
+  test("an edit made elsewhere in the meantime is not overwritten", async () => {
+    unassignedCoop();
+    const screen = await renderApp();
+    await expect.element(rowOf(screen, /Unassigned/)).toBeVisible();
+    // Another client renames the payee after this page loaded.
+    Object.assign(ledger.transactions[0] ?? {}, {
+      payee: "Coop Pronto",
+      etag: '"5"',
+    });
+
+    await assign(screen, "Expenses:Food");
+
+    await expect
+      .element(screen.getByRole("alert"))
+      .toMatchTextContent(/Could not save Coop: Transaction was modified/);
+    expect(ledger.transactions[0]?.postings[1]?.account_name).toBeNull();
+    // The page reloads the current version.
+    await expect
+      .element(screen.getByText("Coop Pronto", { exact: true }))
+      .toBeVisible();
+  });
+
   test("an unknown account is refused without saving", async () => {
     unassignedCoop();
     const screen = await renderApp();
@@ -108,7 +160,7 @@ describe("Editing", () => {
     await expect
       .element(screen.getByRole("alert"))
       .toHaveTextContent("Unknown account: Expenses:Nope");
-    expect(ledger.transactions[0]?.update_time).toBe(1);
+    expect(ledger.transactions[0]?.etag).toBe('"1"');
   });
 
   test("editing the payee saves only the payee", async () => {

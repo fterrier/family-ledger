@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import type { components } from "../../lib/api-schema";
+import { transactionFilter } from "./filter";
 import { ledger } from "./ledger";
 
 export const TEST_TOKEN = "test-token";
@@ -34,19 +35,8 @@ function page<T>(items: T[], params: URLSearchParams) {
 }
 
 /** Same-posting match of the backend's posting-level filters. */
-function postingMatches(posting: Posting, params: URLSearchParams): boolean {
-  const accountName = params.get("account_name");
-  const currency = params.get("currency");
-  const name = posting.account_name ?? "";
-  if (
-    accountName &&
-    name !== accountName &&
-    !name.startsWith(`${accountName}:`)
-  ) {
-    return false;
-  }
-  return !currency || posting.units.symbol === currency;
-}
+const invalidArgument = (code: string, message: string) =>
+  HttpResponse.json({ detail: { code, message } }, { status: 400 });
 
 const notFound = () =>
   HttpResponse.json(
@@ -108,17 +98,20 @@ export const handlers = [
   http.get("/api/transactions", ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();
     const params = new URL(request.url).searchParams;
-    const from = params.get("from_date");
-    const to = params.get("to_date");
+    const orderBy = params.get("order_by");
+    if (orderBy && !/^transaction_date( desc)?$/.test(orderBy)) {
+      return invalidArgument("invalid_order_by", orderBy);
+    }
+    let matches;
+    try {
+      matches = transactionFilter(params.get("filter"));
+    } catch (error) {
+      return invalidArgument("invalid_filter", String(error));
+    }
     const filtered = ledger.transactions
-      .filter(
-        (t) =>
-          (!from || t.transaction_date >= from) &&
-          (!to || t.transaction_date <= to) &&
-          t.postings.some((p) => postingMatches(p, params)),
-      )
+      .filter(matches)
       .sort((a, b) => a.transaction_date.localeCompare(b.transaction_date));
-    if (params.get("order") === "desc") filtered.reverse();
+    if (orderBy === "transaction_date desc") filtered.reverse();
     const { items, next_page_token } = page(filtered, params);
     return HttpResponse.json<Schemas["ListTransactionsResponse"]>({
       transactions: items,
@@ -134,14 +127,26 @@ export const handlers = [
     const stored = ledger.transactions[index];
     if (!stored) return notFound();
     const body = (await request.json()) as Schemas["UpdateTransactionRequest"];
+    const { etag } = body.transaction;
+    if (etag && etag !== stored.etag) {
+      return HttpResponse.json(
+        {
+          detail: {
+            code: "transaction_version_mismatch",
+            message: `Transaction was modified since etag ${etag}; current etag is ${stored.etag}.`,
+          },
+        },
+        { status: 409 },
+      );
+    }
     const next: Transaction = {
       ...stored,
-      update_time: stored.update_time + 1,
+      etag: `"${String(Number(stored.etag.replaceAll('"', "")) + 1)}"`,
     };
     for (const field of body.update_mask.split(",")) {
       if (field === "postings") {
         next.postings = storePostings(body.transaction.postings);
-      } else {
+      } else if (field !== "etag") {
         Object.assign(next, {
           [field]: body.transaction[field as keyof typeof body.transaction],
         });
@@ -151,7 +156,7 @@ export const handlers = [
     return HttpResponse.json<Transaction>(next);
   }),
 
-  http.get("/api/balance-assertions", ({ request }) => {
+  http.get("/api/balanceAssertions", ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();
     const { items, next_page_token } = page(
       ledger.balanceAssertions,

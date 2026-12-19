@@ -15,14 +15,18 @@ api.use({
   },
 });
 
-/** An API error response, carrying the server's `detail.message` when present. */
+/** An API error response, carrying the server's `detail` when present. */
 export class ApiError extends Error {
+  readonly code: string | undefined;
+
   constructor(body: unknown) {
-    const detail = (body as { detail?: { message?: unknown } } | undefined)
-      ?.detail;
+    const detail = (
+      body as { detail?: { code?: unknown; message?: unknown } } | undefined
+    )?.detail;
     super(
       typeof detail?.message === "string" ? detail.message : "Unexpected error",
     );
+    this.code = typeof detail?.code === "string" ? detail.code : undefined;
   }
 }
 

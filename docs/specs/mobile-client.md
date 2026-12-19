@@ -57,7 +57,7 @@ duplicate, errors with examples) and any warnings.
 
 ### Journey 3: Transaction List (future)
 
-A basic read-only view of recent transactions (`GET /transactions?from_date=…&to_date=…`)
+A basic read-only view of recent transactions (`GET /transactions` with a `transaction_date` filter)
 with simple filtering by account. Intended for quick balance checks and reviewing recent
 entries.
 

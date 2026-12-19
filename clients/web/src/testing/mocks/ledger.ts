@@ -60,7 +60,7 @@ export function addTransaction(
     transaction_date: date,
     payee,
     narration: null,
-    update_time: 1,
+    etag: '"1"',
     postings: postings.map(([account, amount, symbol = "CHF"]) => ({
       account: account === null ? null : accountResource(account),
       account_name: account,
@@ -80,7 +80,7 @@ export function addBalanceAssertion(
   symbol = "CHF",
 ): BalanceAssertion {
   const assertion: BalanceAssertion = {
-    name: `balance-assertions/ba-${String(ledger.balanceAssertions.length + 1)}`,
+    name: `balanceAssertions/bal_${String(ledger.balanceAssertions.length + 1)}`,
     assertion_date: date,
     account: accountResource(accountName),
     amount: { amount, symbol },

@@ -11,13 +11,9 @@ import type { components } from "../../lib/api-schema";
 import { type Account, toUpdateBody } from "./edit";
 import type { BalanceAssertion, Transaction } from "./rows";
 
-export const FILTER_KEYS = [
-  "from_date",
-  "to_date",
-  "account_name",
-  "currency",
-] as const;
-export type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
+import { type Filters, toListQuery } from "./filter";
+
+export { FILTER_KEYS, type Filters } from "./filter";
 
 type Page = { transactions: Transaction[]; next: string | null };
 
@@ -29,8 +25,7 @@ export function useTransactionPages(filters: Filters) {
       const { data, error } = await api.GET("/transactions", {
         params: {
           query: {
-            ...filters,
-            order: "desc",
+            ...toListQuery(filters),
             page_size: 100,
             ...(pageParam && { page_token: pageParam }),
           },
@@ -71,7 +66,7 @@ export function useAccounts() {
   });
 }
 
-/** All balance assertions; the API has no filters for them yet. */
+/** All balance assertions; the API cannot filter them yet. */
 export function useBalanceAssertions() {
   return useQuery({
     queryKey: ["balance-assertions"],
@@ -80,7 +75,7 @@ export function useBalanceAssertions() {
       const assertions: BalanceAssertion[] = [];
       let page_token: string | undefined;
       do {
-        const { data, error } = await api.GET("/balance-assertions", {
+        const { data, error } = await api.GET("/balanceAssertions", {
           params: {
             query: { page_size: 100, ...(page_token && { page_token }) },
           },
@@ -141,6 +136,18 @@ function replaceTransaction(
   );
 }
 
+function cachedEtag(queryClient: QueryClient, name: string) {
+  for (const [, data] of queryClient.getQueriesData<InfiniteData<Page>>({
+    queryKey: ["transactions"],
+  })) {
+    for (const page of data?.pages ?? []) {
+      const found = page.transactions.find((t) => t.name === name);
+      if (found) return found.etag;
+    }
+  }
+  return undefined;
+}
+
 const transactionId = (name: string) => name.replace(/^transactions\//, "");
 
 /** Saves an edited transaction optimistically; rolls back on failure. */
@@ -156,9 +163,16 @@ export function useSaveTransaction(onError: (message: string) => void) {
       transaction: Transaction;
       mask: string;
     }) => {
+      // Earlier saves in this queue may have changed the version since the
+      // edit was made; send the latest one this page has from the server.
+      const etag =
+        cachedEtag(queryClient, transaction.name) ?? transaction.etag;
       const { data, error } = await api.PATCH("/transactions/{transaction}", {
         params: { path: { transaction: transactionId(transaction.name) } },
-        body: { transaction: toUpdateBody(transaction), update_mask: mask },
+        body: {
+          transaction: { ...toUpdateBody(transaction), etag },
+          update_mask: mask,
+        },
       });
       if (!data) throw new ApiError(error);
       return data;
@@ -178,6 +192,13 @@ export function useSaveTransaction(onError: (message: string) => void) {
       onError(
         `Could not save ${transaction.payee ?? "transaction"}: ${errorMessage(error)}`,
       );
+      // Changed elsewhere: show the current version.
+      if (
+        error instanceof ApiError &&
+        error.code === "transaction_version_mismatch"
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      }
     },
     onSuccess: (saved) => {
       replaceTransaction(queryClient, saved);

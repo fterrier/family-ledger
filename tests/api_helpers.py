@@ -98,7 +98,7 @@ def create_balance_assertion(
     symbol: str,
 ) -> dict:
     response = client.post(
-        "/balance-assertions",
+        "/balanceAssertions",
         json={
             "balance_assertion": {
                 "assertion_date": assertion_date,

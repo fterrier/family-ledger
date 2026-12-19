@@ -68,8 +68,8 @@ export function applyEdit(
  * server re-fills whatever remainder is still unassigned. */
 export function toUpdateBody(
   transaction: Transaction,
-): Schemas["TransactionNormalizeData"] {
-  const { name, update_time, postings, ...fields } = transaction;
+): Schemas["TransactionUpdateData"] {
+  const { name, postings, ...fields } = transaction;
   return {
     ...fields,
     postings: postings

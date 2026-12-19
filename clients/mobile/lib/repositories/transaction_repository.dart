@@ -103,7 +103,10 @@ class TransactionRepository {
     TransactionFilter? filter,
     String? convert,
   }) async {
-    final params = <String, String>{'page_size': '$pageSize', 'order': 'desc'};
+    final params = <String, String>{
+      'page_size': '$pageSize',
+      'order_by': 'transaction_date desc',
+    };
     if (pageToken != null) params['page_token'] = pageToken;
     if (filter != null) params.addAll(filter.toQueryParams());
     if (convert != null) params['convert'] = convert;
@@ -138,11 +141,11 @@ class TransactionRepository {
     final results = await Future.wait([
       _client.get(
         '/transactions',
-        queryParams: {'page_size': '1', 'order': 'asc'},
+        queryParams: {'page_size': '1', 'order_by': 'transaction_date'},
       ),
       _client.get(
         '/transactions',
-        queryParams: {'page_size': '1', 'order': 'desc'},
+        queryParams: {'page_size': '1', 'order_by': 'transaction_date desc'},
       ),
     ]);
     for (final r in results) {

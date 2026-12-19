@@ -702,8 +702,8 @@ back to the span-derived default for the new view.
 - `screens/transactions/transaction_filter.dart` +
   `core/filter_persistence.dart` — the commodity filter is a field on the
   same persisted `TransactionFilter` as account/dates/last-import, so it
-  scopes the transaction list (`GET /transactions?currency=...`, backend
-  filter on `Posting.units_symbol`) and the chart identically
+  scopes the transaction list (`GET /transactions` with a
+  `postings.units.symbol` filter) and the chart identically
 - `models/doctor_issue.dart` + `TransactionRepository.runDoctorIssues()` —
   full doctor issues; the home list's transaction-issue set is derived from
   the same single doctor call

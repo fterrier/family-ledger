@@ -65,17 +65,27 @@ class TransactionFilter {
     );
   }
 
+  /// The API's AIP-160 `filter` for these settings (empty when none apply).
   Map<String, String> toQueryParams() {
-    final params = <String, String>{};
-    if (account != null) {
-      params['account_name'] = account!.accountName;
-    }
-    if (fromDate != null) params['from_date'] = _fmt.format(fromDate!);
-    if (toDate != null) params['to_date'] = _fmt.format(toDate!);
-    if (currency != null) params['currency'] = currency!;
-    if (lastImportOnly) params['last_import'] = 'true';
-    return params;
+    final terms = <String>[
+      if (fromDate != null)
+        'transaction_date >= ${_quote(_fmt.format(fromDate!))}',
+      if (toDate != null) 'transaction_date <= ${_quote(_fmt.format(toDate!))}',
+      // With both, one posting must match both (e.g. a broker's USD leg).
+      if (account != null && currency != null)
+        'postings:(account_name:${_quote(account!.accountName)}'
+            ' AND units.symbol = ${_quote(currency!)})'
+      else if (account != null)
+        'postings.account_name:${_quote(account!.accountName)}'
+      else if (currency != null)
+        'postings.units.symbol:${_quote(currency!)}',
+      if (lastImportOnly) 'in_last_import()',
+    ];
+    return terms.isEmpty ? {} : {'filter': terms.join(' AND ')};
   }
+
+  static String _quote(String value) =>
+      '"${value.replaceAllMapped(RegExp(r'["\\]'), (m) => '\\${m[0]}')}"';
 
   String? get accountLabel => account?.displayName;
 

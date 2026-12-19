@@ -56,7 +56,7 @@ class Balance extends Entity {
   static get SHEET_KEY() { return 'balances'; }
   static get RESOURCE_IDENTITY() { return { header: 'resource_name', multiRow: false }; }
   static get API_RESOURCE_KEY() { return 'balance_assertion'; }
-  static get API_COLLECTION_PATH() { return 'balance-assertions'; }
+  static get API_COLLECTION_PATH() { return 'balanceAssertions'; }
   static get UPDATE_MASK() { return 'assertion_date,account,amount'; }
   static get ENTITY_LABEL() { return 'balance assertion'; }
 

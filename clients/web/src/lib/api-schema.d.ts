@@ -111,7 +111,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/balance-assertions": {
+  "/balanceAssertions": {
     parameters: {
       query?: never;
       header?: never;
@@ -119,17 +119,17 @@ export interface paths {
       cookie?: never;
     };
     /** List Balance Assertions */
-    get: operations["list_balance_assertions_balance_assertions_get"];
+    get: operations["list_balance_assertions_balanceAssertions_get"];
     put?: never;
     /** Create Balance Assertion */
-    post: operations["create_balance_assertion_balance_assertions_post"];
+    post: operations["create_balance_assertion_balanceAssertions_post"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/balance-assertions/{balance_assertion}": {
+  "/balanceAssertions/{balance_assertion}": {
     parameters: {
       query?: never;
       header?: never;
@@ -137,15 +137,15 @@ export interface paths {
       cookie?: never;
     };
     /** Get Balance Assertion */
-    get: operations["get_balance_assertion_balance_assertions__balance_assertion__get"];
+    get: operations["get_balance_assertion_balanceAssertions__balance_assertion__get"];
     put?: never;
     post?: never;
     /** Delete Balance Assertion */
-    delete: operations["delete_balance_assertion_balance_assertions__balance_assertion__delete"];
+    delete: operations["delete_balance_assertion_balanceAssertions__balance_assertion__delete"];
     options?: never;
     head?: never;
     /** Update Balance Assertion */
-    patch: operations["update_balance_assertion_balance_assertions__balance_assertion__patch"];
+    patch: operations["update_balance_assertion_balanceAssertions__balance_assertion__patch"];
     trace?: never;
   };
   "/commodities": {
@@ -921,12 +921,12 @@ export interface components {
     };
     /** SplitTransactionRequest */
     SplitTransactionRequest: {
+      /** Etag */
+      etag: string;
       /** Posting Index */
       posting_index: number;
       /** Split Off Amount */
       split_off_amount: number | string;
-      /** Update Time */
-      update_time: number;
     };
     /** TransactionCreate */
     TransactionCreate: {
@@ -976,6 +976,8 @@ export interface components {
       entity_metadata?: {
         [key: string]: unknown;
       };
+      /** Etag */
+      etag: string;
       import_metadata?: components["schemas"]["ImportMetadata"] | null;
       /** Name */
       name: string;
@@ -992,15 +994,36 @@ export interface components {
        * Format: date
        */
       transaction_date: string;
-      /** Update Time */
-      update_time: number;
+    };
+    /** TransactionUpdateData */
+    TransactionUpdateData: {
+      /** Entity Metadata */
+      entity_metadata?: {
+        [key: string]: unknown;
+      };
+      /** Etag */
+      etag?: string | null;
+      import_metadata?: components["schemas"]["ImportMetadata"] | null;
+      /** Narration */
+      narration?: string | null;
+      /** Payee */
+      payee?: string | null;
+      /** Postings */
+      postings: components["schemas"]["PostingNormalizePayload"][];
+      /** Tags */
+      tags?: string[];
+      /**
+       * Transaction Date
+       * Format: date
+       */
+      transaction_date: string;
     };
     /** UnsplitTransactionRequest */
     UnsplitTransactionRequest: {
+      /** Etag */
+      etag: string;
       /** Posting Index */
       posting_index: number;
-      /** Update Time */
-      update_time: number;
     };
     /** UpdateAccountRequest */
     UpdateAccountRequest: {
@@ -1047,7 +1070,7 @@ export interface components {
     };
     /** UpdateTransactionRequest */
     UpdateTransactionRequest: {
-      transaction: components["schemas"]["TransactionNormalizeData"];
+      transaction: components["schemas"]["TransactionUpdateData"];
       /** Update Mask */
       update_mask: string;
     };
@@ -1454,7 +1477,7 @@ export interface operations {
       };
     };
   };
-  list_balance_assertions_balance_assertions_get: {
+  list_balance_assertions_balanceAssertions_get: {
     parameters: {
       query?: {
         page_size?: number | null;
@@ -1488,7 +1511,7 @@ export interface operations {
       };
     };
   };
-  create_balance_assertion_balance_assertions_post: {
+  create_balance_assertion_balanceAssertions_post: {
     parameters: {
       query?: never;
       header?: {
@@ -1523,7 +1546,7 @@ export interface operations {
       };
     };
   };
-  get_balance_assertion_balance_assertions__balance_assertion__get: {
+  get_balance_assertion_balanceAssertions__balance_assertion__get: {
     parameters: {
       query?: never;
       header?: {
@@ -1556,7 +1579,7 @@ export interface operations {
       };
     };
   };
-  delete_balance_assertion_balance_assertions__balance_assertion__delete: {
+  delete_balance_assertion_balanceAssertions__balance_assertion__delete: {
     parameters: {
       query?: never;
       header?: {
@@ -1587,7 +1610,7 @@ export interface operations {
       };
     };
   };
-  update_balance_assertion_balance_assertions__balance_assertion__patch: {
+  update_balance_assertion_balanceAssertions__balance_assertion__patch: {
     parameters: {
       query?: never;
       header?: {
@@ -2162,13 +2185,10 @@ export interface operations {
       query?: {
         page_size?: number | null;
         page_token?: string | null;
-        from_date?: string | null;
-        to_date?: string | null;
-        account?: string | null;
-        account_name?: string | null;
-        currency?: string | null;
-        last_import?: boolean;
-        order?: "asc" | "desc";
+        /** @description AIP-160 filter (subset). Supported: transaction_date (= != < <= > >=, YYYY-MM-DD), postings.account:"accounts/…", postings.account_name:"A:B" (account or descendants), postings.units.symbol:"CHF", postings:(… AND …) for one posting matching several conditions, has_unassigned_postings(), in_last_import(); terms joined with AND. */
+        filter?: string | null;
+        /** @description AIP-132 ordering: `transaction_date [desc]`. */
+        order_by?: string | null;
         convert?: string | null;
       };
       header?: {

@@ -37,7 +37,7 @@ function syncLedger() {
       }, function(r) { return r.rows.length + ' rows'; });
 
       const balanceAssertions = fetchFamilyLedgerPagedResource_(
-        '/balance-assertions?page_size=' + FAMILY_LEDGER_PAGE_SIZE,
+        '/balanceAssertions?page_size=' + FAMILY_LEDGER_PAGE_SIZE,
         'balance_assertions'
       );
       const balanceAssertionRows = perf.wrap('data.build_balances', function() {

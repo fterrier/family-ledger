@@ -7,7 +7,7 @@ const txn = (name: string, accounts: (string | null)[]): Transaction => ({
   name,
   transaction_date: "2026-03-01",
   payee: "Migros",
-  update_time: 1,
+  etag: '"1"',
   postings: accounts.map((account_name, i) => ({
     account: account_name && `accounts/${account_name}`,
     account_name,

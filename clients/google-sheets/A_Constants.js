@@ -80,12 +80,12 @@ const FAMILY_LEDGER_SHEET_REGISTRY = Object.freeze({
       alignment: 'left',
       header_text: 'resource name',
     },
-    update_time: {
+    etag: {
       width: 60,
       role: 'system',
-      note: 'Opaque server version token, refreshed on every write. Used for :split/:unsplit concurrency — do not edit.',
+      note: 'Opaque server version token (etag), refreshed on every write. Used for :split/:unsplit concurrency — do not edit.',
       alignment: 'left',
-      header_text: 'update time',
+      header_text: 'etag',
     },
     transaction_date: {
       width: 95,
@@ -198,8 +198,8 @@ const FAMILY_LEDGER_SHEET_REGISTRY = Object.freeze({
     dest_level_4: { width: 120, role: 'system', header_text: 'dest level 4' },
     dest_level_5: { width: 120, role: 'system', header_text: 'dest level 5' },
   }, {
-    hiddenHeaders: ['resource_name', 'update_time', 'narration_source', 'has_cost_price', 'amount_in_default_currency', 'dest_level_1', 'dest_level_2', 'dest_level_3', 'dest_level_4', 'dest_level_5'],
-    protectedHeaders: ['resource_name', 'update_time', 'transaction_date', 'source_account_name', 'symbol', 'amount'],
+    hiddenHeaders: ['resource_name', 'etag', 'narration_source', 'has_cost_price', 'amount_in_default_currency', 'dest_level_1', 'dest_level_2', 'dest_level_3', 'dest_level_4', 'dest_level_5'],
+    protectedHeaders: ['resource_name', 'etag', 'transaction_date', 'source_account_name', 'symbol', 'amount'],
   }),
   balances: buildSheetConfig_('balances', FAMILY_LEDGER_SHEET_NAMES.balances, {
     edit: {

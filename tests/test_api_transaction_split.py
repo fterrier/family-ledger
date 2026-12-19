@@ -36,7 +36,7 @@ def test_split_transaction_route_is_reachable_and_produces_exact_remainder() -> 
         json={
             "posting_index": 1,
             "split_off_amount": "0.46",
-            "update_time": created["update_time"],
+            "etag": created["etag"],
         },
     )
 
@@ -48,7 +48,7 @@ def test_split_transaction_route_is_reachable_and_produces_exact_remainder() -> 
     assert "issues" not in body
 
 
-def test_split_transaction_rejects_stale_update_time_with_409() -> None:
+def test_split_transaction_rejects_stale_etag_with_409() -> None:
     client = make_client()
     checking = create_account(client, "Assets:Bank:Checking:Family")
     food = create_account(client, "Expenses:Food")
@@ -68,7 +68,7 @@ def test_split_transaction_rejects_stale_update_time_with_409() -> None:
         json={
             "posting_index": 1,
             "split_off_amount": "0.46",
-            "update_time": created["update_time"],
+            "etag": created["etag"],
         },
     )
 
@@ -77,13 +77,9 @@ def test_split_transaction_rejects_stale_update_time_with_409() -> None:
         json={
             "posting_index": 1,
             "split_off_amount": "0.10",
-            # Deliberately not the freshly-bumped value (unlike
-            # created["update_time"], which could coincidentally still
-            # match at second precision if both calls land in the same
-            # wall-clock second — see plan's Known risks) — this is
-            # guaranteed stale regardless of test timing (an epoch value
-            # from the year 2000).
-            "update_time": 946684800,
+            # Stale: the first split changed the etag, even within the same
+            # wall-clock second.
+            "etag": created["etag"],
         },
     )
 
@@ -111,7 +107,7 @@ def test_split_transaction_rejects_out_of_range_index_with_400() -> None:
         json={
             "posting_index": 9,
             "split_off_amount": "0.46",
-            "update_time": created["update_time"],
+            "etag": created["etag"],
         },
     )
 
@@ -138,7 +134,7 @@ def test_unsplit_transaction_route_merges_postings() -> None:
 
     response = client.post(
         f"/{created['name']}:unsplit",
-        json={"posting_index": 2, "update_time": created["update_time"]},
+        json={"posting_index": 2, "etag": created["etag"]},
     )
 
     assert response.status_code == 200
@@ -171,7 +167,7 @@ def test_unsplit_transaction_rejects_removing_accounted_posting_with_no_merge_ta
         # No other posting shares food's sign (checking is negative) — no
         # auto-detected merge target, and an accounted posting is never
         # discarded outright.
-        json={"posting_index": 1, "update_time": created["update_time"]},
+        json={"posting_index": 1, "etag": created["etag"]},
     )
 
     assert response.status_code == 400
@@ -198,7 +194,7 @@ def test_unsplit_transaction_auto_merges_accountless_posting_into_sign_matching_
 
     response = client.post(
         f"/{created['name']}:unsplit",
-        json={"posting_index": 2, "update_time": created["update_time"]},
+        json={"posting_index": 2, "etag": created["etag"]},
     )
 
     assert response.status_code == 200
@@ -227,7 +223,7 @@ def test_unsplit_transaction_removing_accountless_posting_with_no_match_is_a_no_
 
     response = client.post(
         f"/{created['name']}:unsplit",
-        json={"posting_index": 1, "update_time": created["update_time"]},
+        json={"posting_index": 1, "etag": created["etag"]},
     )
 
     assert response.status_code == 200
@@ -266,7 +262,7 @@ def test_split_transaction_resolves_accounts_only_once() -> None:
             json={
                 "posting_index": 1,
                 "split_off_amount": "0.46",
-                "update_time": created["update_time"],
+                "etag": created["etag"],
             },
         )
 

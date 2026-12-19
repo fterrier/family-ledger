@@ -265,13 +265,13 @@ test('Entity.save() calls the pending server op instead of PATCH/POST when _pend
 
   const entity = Transaction.fromApi_(SAMPLE_API, SAMPLE_CONTEXT);
   entity._span = { start: 2, count: 1 };
-  entity._pendingServerOp = { verb: 'split', body: { posting_index: 1, split_off_amount: '10.00', update_time: 5 } };
+  entity._pendingServerOp = { verb: 'split', body: { posting_index: 1, split_off_amount: '10.00', etag: '"5"' } };
   entity.save(fakeSheet);
 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, 'post');
   assert.equal(calls[0].path, '/transactions/txn_1:split');
-  assert.deepEqual(calls[0].body, { posting_index: 1, split_off_amount: '10.00', update_time: 5 });
+  assert.deepEqual(calls[0].body, { posting_index: 1, split_off_amount: '10.00', etag: '"5"' });
 });
 
 test('Entity.save() with _pendingServerOp still updates _api and commits to sheet', () => {
@@ -282,7 +282,7 @@ test('Entity.save() with _pendingServerOp still updates _api and commits to shee
 
   const entity = Transaction.fromApi_(SAMPLE_API, SAMPLE_CONTEXT);
   entity._span = { start: 2, count: 1 };
-  entity._pendingServerOp = { verb: 'unsplit', body: { posting_index: 1, update_time: 5 } };
+  entity._pendingServerOp = { verb: 'unsplit', body: { posting_index: 1, etag: '"5"' } };
   entity.save(fakeSheet);
 
   assert.equal(entity._api.payee, 'After split');

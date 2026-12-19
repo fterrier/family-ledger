@@ -4,12 +4,17 @@ import { userEvent } from "vitest/browser";
 import { addAccount, addTransaction, ledger } from "../../testing/mocks/ledger";
 import { renderApp, worker } from "../../testing/test-utils";
 
-const rowOf = (screen: Awaited<ReturnType<typeof renderApp>>, payee: RegExp) =>
-  screen.getByRole("table", { name: "Transactions" }).getByRole("row", {
-    name: payee,
-  });
+type Screen = Awaited<ReturnType<typeof renderApp>>;
 
-function uncategorizedCoop() {
+const rowOf = (screen: Screen, name: RegExp) =>
+  screen
+    .getByRole("table", { name: "Transactions" })
+    .getByRole("row", { name });
+
+const postingsOf = (i = 0) =>
+  ledger.transactions[i]?.postings.map((p) => [p.account_name, p.units.amount]);
+
+function unassignedCoop() {
   addAccount("Expenses:Food");
   return addTransaction("2026-03-01", "Coop", [
     ["Assets:Bank", "-20"],
@@ -17,35 +22,43 @@ function uncategorizedCoop() {
   ]);
 }
 
-async function categorize(
-  screen: Awaited<ReturnType<typeof renderApp>>,
-  account: string,
-) {
-  await rowOf(screen, /Coop/).getByText("Uncategorized").click();
+function migros() {
+  addAccount("Expenses:Household");
+  return addTransaction("2026-03-01", "Migros", [
+    ["Assets:Bank", "-100"],
+    ["Expenses:Food", "100"],
+  ]);
+}
+
+async function assign(screen: Screen, account: string) {
+  await rowOf(screen, /Unassigned/)
+    .getByText("Unassigned")
+    .click();
   await screen.getByLabelText("Edit account").fill(account);
   await userEvent.keyboard("{Enter}");
 }
 
-describe("Inline editing", () => {
-  test("categorizing an uncategorized row saves the account", async () => {
-    const transaction = uncategorizedCoop();
+describe("Editing", () => {
+  test("assigning an account to an unassigned posting saves it", async () => {
+    unassignedCoop();
     const screen = await renderApp();
 
-    await categorize(screen, "Expenses:Food");
+    await assign(screen, "Expenses:Food");
 
     await expect
-      .element(rowOf(screen, /Coop/))
-      .toMatchTextContent(/Assets:Bank.*Expenses:Food.*20\.00 CHF/);
+      .element(rowOf(screen, /Expenses:Food/))
+      .toMatchTextContent(/20\.00 CHF/);
     await expect
-      .poll(() => ledger.transactions[0]?.postings[1]?.account_name)
-      .toBe("Expenses:Food");
-    expect(ledger.transactions[0]?.update_time).toBe(
-      transaction.update_time + 1,
-    );
+      .poll(() => postingsOf())
+      .toEqual([
+        ["Assets:Bank", "-20"],
+        ["Expenses:Food", "20"],
+      ]);
+    expect(ledger.transactions[0]?.update_time).toBe(2);
   });
 
   test("the edit shows before the server confirms it", async () => {
-    uncategorizedCoop();
+    unassignedCoop();
     let release = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
     // Holds the save, then falls through to the default handler.
@@ -56,11 +69,9 @@ describe("Inline editing", () => {
     );
     const screen = await renderApp();
 
-    await categorize(screen, "Expenses:Food");
+    await assign(screen, "Expenses:Food");
 
-    await expect
-      .element(rowOf(screen, /Coop/))
-      .toMatchTextContent(/Expenses:Food/);
+    await expect.element(rowOf(screen, /Expenses:Food/)).toBeVisible();
     expect(ledger.transactions[0]?.postings[1]?.account_name).toBeNull();
     release();
     await expect
@@ -69,7 +80,7 @@ describe("Inline editing", () => {
   });
 
   test("a failed save is rolled back and reported", async () => {
-    uncategorizedCoop();
+    unassignedCoop();
     worker.use(
       http.patch("/api/transactions/:id", () =>
         HttpResponse.json(
@@ -80,21 +91,19 @@ describe("Inline editing", () => {
     );
     const screen = await renderApp();
 
-    await categorize(screen, "Expenses:Food");
+    await assign(screen, "Expenses:Food");
 
     await expect
       .element(screen.getByRole("alert"))
       .toHaveTextContent("Could not save Coop: Database is down");
-    await expect
-      .element(rowOf(screen, /Coop/))
-      .toMatchTextContent(/Uncategorized/);
+    await expect.element(rowOf(screen, /Unassigned/)).toBeVisible();
   });
 
   test("an unknown account is refused without saving", async () => {
-    uncategorizedCoop();
+    unassignedCoop();
     const screen = await renderApp();
 
-    await categorize(screen, "Expenses:Nope");
+    await assign(screen, "Expenses:Nope");
 
     await expect
       .element(screen.getByRole("alert"))
@@ -102,97 +111,161 @@ describe("Inline editing", () => {
     expect(ledger.transactions[0]?.update_time).toBe(1);
   });
 
-  test("an account closed on the transaction date is refused", async () => {
-    addAccount("Expenses:Old", { end: "2025-12-31" });
-    uncategorizedCoop();
-    const screen = await renderApp();
-
-    await categorize(screen, "Expenses:Old");
-
-    await expect
-      .element(screen.getByRole("alert"))
-      .toHaveTextContent("Expenses:Old is not open on 2026-03-01");
-  });
-
   test("editing the payee saves only the payee", async () => {
-    uncategorizedCoop();
+    unassignedCoop();
     const screen = await renderApp();
 
-    await rowOf(screen, /Coop/).getByText("Coop").click();
+    await screen.getByText("Coop", { exact: true }).click();
     await screen.getByLabelText("Edit payee").fill("Coop City");
     await userEvent.keyboard("{Enter}");
 
     await expect.poll(() => ledger.transactions[0]?.payee).toBe("Coop City");
-    await expect.element(rowOf(screen, /Coop City/)).toBeVisible();
     expect(ledger.transactions[0]?.postings[1]?.account).toBeNull();
   });
 
-  test("Escape cancels an edit", async () => {
-    uncategorizedCoop();
+  test("editing an empty narration", async () => {
+    unassignedCoop();
     const screen = await renderApp();
 
-    await rowOf(screen, /Coop/).getByText("Coop").click();
+    await screen.getByRole("button", { name: "Add narration" }).click();
+    await screen.getByLabelText("Edit narration").fill("Snacks");
+    await userEvent.keyboard("{Enter}");
+
+    await expect.poll(() => ledger.transactions[0]?.narration).toBe("Snacks");
+  });
+
+  test("Escape cancels an edit", async () => {
+    unassignedCoop();
+    const screen = await renderApp();
+
+    await screen.getByText("Coop", { exact: true }).click();
     await screen.getByLabelText("Edit payee").fill("Something else");
     await userEvent.keyboard("{Escape}");
 
     await expect
       .element(screen.getByLabelText("Edit payee"))
       .not.toBeInTheDocument();
-    await expect.element(rowOf(screen, /Coop/)).toBeVisible();
     expect(ledger.transactions[0]?.payee).toBe("Coop");
   });
 
-  test("lowering an amount leaves the remainder uncategorized", async () => {
-    addTransaction("2026-03-01", "Migros", [
-      ["Assets:Bank", "-100"],
-      ["Expenses:Food", "100"],
-    ]);
+  test("lowering an amount leaves the remainder unassigned", async () => {
+    migros();
     const screen = await renderApp();
 
-    await rowOf(screen, /Migros/)
-      .getByText("100.00 CHF")
+    await rowOf(screen, /Expenses:Food/)
+      .getByText("100.00")
       .click();
     await screen.getByLabelText("Edit amount").fill("60");
     await userEvent.keyboard("{Enter}");
 
-    const table = screen.getByRole("table", { name: "Transactions" });
     await expect
-      .element(table.getByRole("row", { name: /Expenses:Food/ }))
-      .toMatchTextContent(/60\.00 CHF/);
-    await expect
-      .element(table.getByRole("row", { name: /Uncategorized/ }))
+      .element(rowOf(screen, /Unassigned/))
       .toMatchTextContent(/40\.00 CHF/);
+    expect(postingsOf()).toEqual([
+      ["Assets:Bank", "-100"],
+      ["Expenses:Food", "60"],
+      [null, "40"],
+    ]);
   });
 
-  test("cost/price rows only allow payee and narration edits", async () => {
-    addTransaction(
-      "2026-03-01",
-      "Broker",
-      [
-        ["Assets:Bank", "-1000"],
-        ["Assets:Broker:VTI", "5", "VTI"],
-      ],
-      {},
-    );
-    const vti = ledger.transactions[0]?.postings[1];
-    if (vti) {
-      vti.cost = { amount: "200", symbol: "CHF" };
-      vti.weight = { amount: "1000", symbol: "CHF" };
-    }
+  test("the units of a posting with a cost are editable and keep the cost", async () => {
+    const t = addTransaction("2026-03-01", "Broker", [
+      ["Assets:Bank", "-1000"],
+      ["Assets:Broker:VTI", "5", "VTI"],
+    ]);
+    const vti = t.postings[1];
+    if (vti) vti.cost = { amount: "200", symbol: "CHF" };
     const screen = await renderApp();
 
-    await rowOf(screen, /Broker/)
-      .getByText("Assets:Broker:VTI")
+    await rowOf(screen, /VTI/).getByText("5.00").click();
+    await screen.getByLabelText("Edit amount").fill("6");
+    await userEvent.keyboard("{Enter}");
+
+    await expect
+      .poll(() => ledger.transactions[0]?.postings[1])
+      .toMatchObject({
+        units: { amount: "6", symbol: "VTI" },
+        cost: { amount: "200", symbol: "CHF" },
+      });
+  });
+
+  test("adding a posting saves it; the server re-balances", async () => {
+    migros();
+    const screen = await renderApp();
+
+    await rowOf(screen, /Migros/)
+      .getByRole("button", { name: "Add posting" })
       .click();
-    await rowOf(screen, /Broker/)
-      .getByText("1,000.00 CHF")
+    await screen
+      .getByLabelText("New posting account")
+      .fill("Expenses:Household");
+    await screen.getByLabelText("New posting amount").fill("10");
+    await userEvent.keyboard("{Enter}");
+
+    await expect
+      .element(rowOf(screen, /Expenses:Household/))
+      .toMatchTextContent(/10\.00 CHF/);
+    await expect
+      .element(rowOf(screen, /Unassigned/))
+      .toMatchTextContent(/-10\.00 CHF/);
+    expect(postingsOf()).toEqual([
+      ["Assets:Bank", "-100"],
+      ["Expenses:Food", "100"],
+      ["Expenses:Household", "10"],
+      [null, "-10"],
+    ]);
+  });
+
+  test("a new posting can be in another currency", async () => {
+    migros();
+    const screen = await renderApp();
+
+    await rowOf(screen, /Migros/)
+      .getByRole("button", { name: "Add posting" })
+      .click();
+    await screen
+      .getByLabelText("New posting account")
+      .fill("Expenses:Household");
+    await screen.getByLabelText("New posting amount").fill("10 EUR");
+    await userEvent.keyboard("{Enter}");
+
+    await expect
+      .poll(() => ledger.transactions[0]?.postings[2]?.units)
+      .toEqual({ amount: "10", symbol: "EUR" });
+  });
+
+  test("removing a posting saves the rest; the server re-balances", async () => {
+    addAccount("Expenses:Household");
+    addTransaction("2026-03-01", "Migros", [
+      ["Assets:Bank", "-100"],
+      ["Expenses:Food", "60"],
+      ["Expenses:Household", "40"],
+    ]);
+    const screen = await renderApp();
+
+    await rowOf(screen, /Expenses:Household/)
+      .getByRole("button", { name: "Remove posting" })
       .click();
 
-    expect(screen.getByLabelText("Edit account").query()).toBeNull();
-    expect(screen.getByLabelText("Edit amount").query()).toBeNull();
-    await rowOf(screen, /Broker/)
-      .getByText("Broker")
-      .click();
-    await expect.element(screen.getByLabelText("Edit payee")).toBeVisible();
+    await expect
+      .element(rowOf(screen, /Unassigned/))
+      .toMatchTextContent(/40\.00 CHF/);
+    expect(postingsOf()).toEqual([
+      ["Assets:Bank", "-100"],
+      ["Expenses:Food", "60"],
+      [null, "40"],
+    ]);
+  });
+
+  test("an unassigned posting cannot be removed", async () => {
+    unassignedCoop();
+    const screen = await renderApp();
+    await expect.element(rowOf(screen, /Unassigned/)).toBeVisible();
+
+    expect(
+      rowOf(screen, /Unassigned/)
+        .getByRole("button", { name: "Remove posting" })
+        .query(),
+    ).toBeNull();
   });
 });

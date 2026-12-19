@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { type Account, toUpdateBody } from "./edit";
-import { type Row, type Transaction, toRows } from "./rows";
+import type { Transaction } from "./rows";
 
 export const FILTER_KEYS = [
   "from_date",
@@ -19,17 +19,6 @@ export const FILTER_KEYS = [
 export type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
 
 type Page = { transactions: Transaction[]; next: string | null };
-
-// Rows are derived once per page object; an edit replaces only its own page.
-const pageRows = new WeakMap<Page, Row[]>();
-export function rowsOf(page: Page): Row[] {
-  let rows = pageRows.get(page);
-  if (!rows) {
-    rows = page.transactions.flatMap(toRows);
-    pageRows.set(page, rows);
-  }
-  return rows;
-}
 
 export function useTransactionPages(filters: Filters) {
   return useInfiniteQuery({

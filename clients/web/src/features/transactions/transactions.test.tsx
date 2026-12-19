@@ -6,32 +6,40 @@ const table = (screen: Awaited<ReturnType<typeof renderApp>>) =>
   screen.getByRole("table", { name: "Transactions" });
 
 describe("Transactions grid", () => {
-  test("lists transactions newest first as source → destination rows", async () => {
+  test("lists transactions newest first as a journal of postings", async () => {
     addTransaction("2026-01-05", "Migros", [
       ["Assets:Bank", "-84.25"],
       ["Expenses:Food", "84.25"],
     ]);
-    addTransaction("2026-02-10", "Salary", [
-      ["Income:Salary", "-5000"],
-      ["Assets:Bank", "5000"],
-    ]);
+    addTransaction(
+      "2026-02-10",
+      "Salary",
+      [
+        ["Income:Salary", "-5000"],
+        ["Assets:Bank", "5000"],
+      ],
+      { narration: "February" },
+    );
 
     const screen = await renderApp();
 
     const rows = table(screen).getByRole("row");
     await expect
       .element(rows.nth(1))
-      .toMatchTextContent(
-        /2026-02-10.*Salary.*Income:Salary.*Assets:Bank.*5,000\.00 CHF/,
-      );
+      .toMatchTextContent(/2026-02-10.*Salary.*February/);
     await expect
       .element(rows.nth(2))
-      .toMatchTextContent(
-        /2026-01-05.*Migros.*Assets:Bank.*Expenses:Food.*84\.25 CHF/,
-      );
+      .toMatchTextContent(/Income:Salary.*-5,000\.00 CHF/);
+    await expect
+      .element(rows.nth(3))
+      .toMatchTextContent(/Assets:Bank.*5,000\.00 CHF/);
+    await expect.element(rows.nth(4)).toMatchTextContent(/2026-01-05.*Migros/);
+    await expect
+      .element(rows.nth(5))
+      .toMatchTextContent(/Assets:Bank.*-84\.25 CHF/);
   });
 
-  test("an unassigned amount is shown as uncategorized", async () => {
+  test("an unassigned posting is shown as unassigned", async () => {
     addTransaction("2026-01-05", "Coop", [
       ["Assets:Bank", "-20"],
       [null, "20"],
@@ -40,8 +48,30 @@ describe("Transactions grid", () => {
     const screen = await renderApp();
 
     await expect
-      .element(table(screen).getByRole("row", { name: /Coop/ }))
-      .toMatchTextContent(/Uncategorized/);
+      .element(table(screen).getByRole("row", { name: /Unassigned/ }))
+      .toMatchTextContent(/20\.00 CHF/);
+  });
+
+  test("cost and price are shown as stored, not converted", async () => {
+    const t = addTransaction("2026-01-05", "Broker", [
+      ["Assets:Bank", "-1119.82"],
+      ["Assets:Broker:VTI", "5", "VTI"],
+      ["Assets:Cash:USD", "100", "USD"],
+    ]);
+    const [, vti, usd] = t.postings;
+    if (vti && usd) {
+      vti.cost = { amount: "200", symbol: "CHF" };
+      usd.price = { amount: "1.1982", symbol: "CHF" };
+    }
+
+    const screen = await renderApp();
+
+    await expect
+      .element(table(screen).getByRole("row", { name: /VTI/ }))
+      .toMatchTextContent(/5\.00 VTI.*\{200\.00 CHF\}/);
+    await expect
+      .element(table(screen).getByRole("row", { name: /Cash:USD/ }))
+      .toMatchTextContent(/100\.00 USD.*@ 1\.1982 CHF/);
   });
 
   test("says so when no transaction matches", async () => {

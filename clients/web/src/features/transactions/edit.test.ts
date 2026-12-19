@@ -56,7 +56,7 @@ describe("applyEdit", () => {
     expect(transaction.postings[1]?.account).toBeNull(); // not mutated
   });
 
-  test("an amount edit changes the posting's units and displayed weight", () => {
+  test("an amount edit changes the posting's units", () => {
     const { transaction: edited, mask } = applyEdit(transaction, {
       kind: "amount",
       postingIndex: 1,
@@ -64,9 +64,33 @@ describe("applyEdit", () => {
     });
 
     expect(mask).toBe("postings");
-    expect(edited.postings[1]).toMatchObject({
-      units: chf("50"),
-      weight: chf("50"),
+    expect(edited.postings[1]?.units).toEqual(chf("50"));
+  });
+});
+
+describe("adding and removing postings", () => {
+  test("removing a posting drops it", () => {
+    const { transaction: edited, mask } = applyEdit(transaction, {
+      kind: "remove",
+      postingIndex: 0,
+    });
+
+    expect(mask).toBe("postings");
+    expect(edited.postings.map((p) => p.account_name)).toEqual([null]);
+  });
+
+  test("adding a posting appends it", () => {
+    const { transaction: edited, mask } = applyEdit(transaction, {
+      kind: "add",
+      account: { name: "accounts/food", account_name: "Expenses:Food" },
+      units: chf("5"),
+    });
+
+    expect(mask).toBe("postings");
+    expect(edited.postings.at(-1)).toEqual({
+      account: "accounts/food",
+      account_name: "Expenses:Food",
+      units: chf("5"),
     });
   });
 });

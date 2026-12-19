@@ -4,23 +4,23 @@ import { useSearchParams } from "react-router";
 import {
   FILTER_KEYS,
   type Filters,
-  rowsOf,
   useAccounts,
   useSaveTransaction,
   useTransactionPages,
 } from "./api";
 import { type Account, applyEdit, type Edit, isActiveOn } from "./edit";
-import type { Row } from "./rows";
+import { journalRows, type Posting, type Row } from "./rows";
 import styles from "./transactions.module.css";
 
-const ROW_HEIGHT = 32;
+const HEADER_HEIGHT = 36;
+const LINE_HEIGHT = 30;
 const amountFormat = new Intl.NumberFormat(undefined, {
   minimumFractionDigits: 2,
   maximumFractionDigits: 8,
 });
 
-type Column = "payee" | "narration" | "account" | "amount";
-type Editing = { key: string; column: Column } | null;
+type Field = "payee" | "narration" | "account" | "amount";
+type Editing = { key: string; field: Field } | null;
 
 type SetFilters = (patch: Filters) => void;
 
@@ -141,41 +141,35 @@ function AccountName({ name }: { name: string | null }) {
   );
 }
 
-/** Which cells of a row can be edited inline. */
-function editable(row: Row, column: Column): boolean {
-  if (column === "payee") return row.first;
-  if (column === "narration") return true;
-  return row.postingIndex !== null && !row.hasCostPrice;
-}
+const AMOUNT = /^-?(\d+\.?\d*|\.\d+)$/;
+const money = (m: { amount: string; symbol: string }) =>
+  `${amountFormat.format(Number(m.amount))} ${m.symbol}`;
 
-/** Turns a committed cell value into an edit, or an error message. */
+/** Turns a committed value into an edit, or an error message. Only light
+ * sanity checks here; the server validates everything else. */
 function toEdit(
   row: Row,
-  column: Column,
+  field: Field,
   value: string,
   accounts: Account[],
 ): Edit | string | null {
-  const postingIndex = row.postingIndex ?? -1;
-  switch (column) {
-    case "payee":
-      return value === row.payee ? null : { kind: "payee", value };
-    case "narration":
-      return value === row.narration ? null : { kind: "narration", value };
-    case "amount":
-      if (value === row.amount) return null;
-      return /^-?(\d+\.?\d*|\.\d+)$/.test(value)
-        ? { kind: "amount", postingIndex, amount: value }
-        : `Not a valid amount: ${value}`;
-    case "account": {
-      if (value === (row.destination ?? "")) return null;
-      const account = accounts.find((a) => a.account_name === value);
-      if (!account) return `Unknown account: ${value}`;
-      if (!isActiveOn(account, row.date)) {
-        return `${value} is not open on ${row.date}`;
-      }
-      return { kind: "account", postingIndex, account };
-    }
+  const { transaction } = row;
+  if (field === "payee" || field === "narration") {
+    return value === (transaction[field] ?? "") ? null : { kind: field, value };
   }
+  if (row.kind !== "posting") return null;
+  const postingIndex = row.index;
+  if (field === "amount") {
+    if (value === row.posting.units.amount) return null;
+    return AMOUNT.test(value)
+      ? { kind: "amount", postingIndex, amount: value }
+      : `Not a valid amount: ${value}`;
+  }
+  if (value === (row.posting.account_name ?? "")) return null;
+  const account = accounts.find((a) => a.account_name === value);
+  return account
+    ? { kind: "account", postingIndex, account }
+    : `Unknown account: ${value}`;
 }
 
 function CellInput({
@@ -208,95 +202,243 @@ function CellInput({
   );
 }
 
-function GridRow({
+/** A clickable value that turns into an input while being edited. */
+function Editable({
+  field,
+  editing,
+  initial,
+  onEdit,
+  onDone,
+  className,
+  children,
+}: {
+  field: Field;
+  editing: Field | null;
+  initial: string;
+  onEdit: (field: Field) => void;
+  onDone: (field: Field, value: string | null) => void;
+  className?: string | undefined;
+  children: ReactNode;
+}) {
+  if (editing === field) {
+    return (
+      <CellInput
+        label={`Edit ${field}`}
+        initial={initial}
+        {...(field === "account" && { list: "account-options" })}
+        onDone={(value) => {
+          onDone(field, value);
+        }}
+      />
+    );
+  }
+  return (
+    <span
+      className={`${styles.editable ?? ""} ${className ?? ""}`}
+      onClick={() => {
+        onEdit(field);
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+function Annotation({ posting }: { posting: Posting }) {
+  return (
+    <>
+      {posting.cost && `{${money(posting.cost)}}`}
+      {posting.cost && posting.price && " "}
+      {posting.price && `@ ${money(posting.price)}`}
+    </>
+  );
+}
+
+function DraftLine({
+  symbol,
+  onAdd,
+  onCancel,
+}: {
+  symbol: string;
+  onAdd: (account: string, amount: string, symbol: string) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <form
+      className={styles.draft}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const form = new FormData(e.currentTarget);
+        const [amount = "", currency = symbol] = (form.get("amount") as string)
+          .trim()
+          .split(/\s+/);
+        onAdd((form.get("account") as string).trim(), amount, currency);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onCancel();
+      }}
+    >
+      <input
+        name="account"
+        aria-label="New posting account"
+        placeholder="Account"
+        list="account-options"
+        autoFocus
+        required
+      />
+      <input
+        name="amount"
+        aria-label="New posting amount"
+        placeholder={`Amount (${symbol})`}
+        required
+      />
+      <button className="primary">Add</button>
+      <button type="button" className="ghost" onClick={onCancel}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
+function JournalLine({
   row,
   top,
-  band,
   editing,
   onEdit,
   onDone,
+  onAddPosting,
+  onRemovePosting,
+  onAdd,
+  onCancelAdd,
 }: {
   row: Row;
   top: number;
-  band: boolean;
-  editing: Column | null;
-  onEdit: (column: Column) => void;
-  onDone: (column: Column, value: string | null) => void;
+  editing: Field | null;
+  onEdit: (field: Field) => void;
+  onDone: (field: Field, value: string | null) => void;
+  onAddPosting: () => void;
+  onRemovePosting: () => void;
+  onAdd: (account: string, amount: string, symbol: string) => void;
+  onCancelAdd: () => void;
 }) {
-  const cell = (
-    column: Column | null,
-    display: ReactNode,
-    initial = "",
-    className: string | undefined = "",
-  ) => (
-    <span
-      role="cell"
-      className={
-        column && editable(row, column)
-          ? `${className} ${styles.editable ?? ""}`
-          : className
-      }
-      onClick={
-        column && editable(row, column)
-          ? () => {
-              onEdit(column);
-            }
-          : undefined
-      }
-    >
-      {column && editing === column ? (
-        <CellInput
-          label={`Edit ${column}`}
-          initial={initial}
-          {...(column === "account" && { list: "account-options" })}
-          onDone={(value) => {
-            onDone(column, value);
-          }}
-        />
-      ) : (
-        display
-      )}
-    </span>
-  );
+  const { transaction } = row;
+  const edit = { editing, onEdit, onDone };
+  const className = [
+    styles.row,
+    row.kind === "transaction" ? styles.header : styles.line,
+    row.band && styles.band,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const style = { transform: `translateY(${String(top)}px)` };
 
+  if (row.kind === "transaction") {
+    return (
+      <div role="row" className={className} style={style}>
+        <span role="cell" className={styles.date}>
+          {transaction.transaction_date}
+        </span>
+        <span role="cell" className={styles.description}>
+          <Editable
+            field="payee"
+            initial={transaction.payee ?? ""}
+            className={styles.payee}
+            {...edit}
+          >
+            {transaction.payee || "—"}
+          </Editable>
+          {editing === "narration" || transaction.narration ? (
+            <Editable
+              field="narration"
+              initial={transaction.narration ?? ""}
+              className={styles.narration}
+              {...edit}
+            >
+              {transaction.narration}
+            </Editable>
+          ) : (
+            <button
+              type="button"
+              className={`ghost ${styles.reveal ?? ""}`}
+              onClick={() => {
+                onEdit("narration");
+              }}
+            >
+              Add narration
+            </button>
+          )}
+        </span>
+        <span role="cell" />
+        <span role="cell" />
+        <span role="cell" className={styles.actions}>
+          <button
+            type="button"
+            className={`ghost ${styles.reveal ?? ""}`}
+            aria-label="Add posting"
+            title="Add posting"
+            onClick={onAddPosting}
+          >
+            +
+          </button>
+        </span>
+      </div>
+    );
+  }
+
+  if (row.kind === "draft") {
+    return (
+      <div role="row" className={className} style={style}>
+        <span role="cell" />
+        <span role="cell" className={styles.draftCell}>
+          <DraftLine
+            symbol={transaction.postings[0]?.units.symbol ?? "CHF"}
+            onAdd={onAdd}
+            onCancel={onCancelAdd}
+          />
+        </span>
+      </div>
+    );
+  }
+
+  const { posting } = row;
   return (
-    <div
-      role="row"
-      className={[
-        styles.row,
-        band && styles.band,
-        row.first && styles.newTransaction,
-      ]
-        .filter(Boolean)
-        .join(" ")}
-      style={{ transform: `translateY(${String(top)}px)` }}
-    >
-      {cell(null, row.first ? row.date : "", "", styles.date)}
-      {cell("payee", row.first ? row.payee : "", row.payee, styles.payee)}
-      {cell("narration", row.narration, row.narration, styles.narration)}
-      {cell(null, <AccountName name={row.source} />)}
-      {cell(
-        "account",
-        row.destination ? (
-          <AccountName name={row.destination} />
-        ) : (
-          row.amount !== null && (
-            <span className={styles.uncategorized}>Uncategorized</span>
-          )
-        ),
-        row.destination ?? "",
-      )}
-      {cell(
-        "amount",
-        row.amount !== null && (
-          <>
-            {amountFormat.format(Number(row.amount))}{" "}
-            <span className={styles.symbol}>{row.symbol}</span>
-          </>
-        ),
-        row.amount ?? "",
-        styles.amount,
-      )}
+    <div role="row" className={className} style={style}>
+      <span role="cell" />
+      <span role="cell" className={styles.account}>
+        <Editable
+          field="account"
+          initial={posting.account_name ?? ""}
+          {...edit}
+        >
+          {posting.account_name ? (
+            <AccountName name={posting.account_name} />
+          ) : (
+            <span className={styles.unassigned}>Unassigned</span>
+          )}
+        </Editable>
+      </span>
+      <span role="cell" className={styles.amount}>
+        <Editable field="amount" initial={posting.units.amount} {...edit}>
+          <span>{amountFormat.format(Number(posting.units.amount))}</span>{" "}
+          <span className={styles.symbol}>{posting.units.symbol}</span>
+        </Editable>
+      </span>
+      <span role="cell" className={styles.annotation}>
+        <Annotation posting={posting} />
+      </span>
+      <span role="cell" className={styles.actions}>
+        {posting.account && (
+          <button
+            type="button"
+            className={`ghost ${styles.reveal ?? ""}`}
+            aria-label="Remove posting"
+            title="Remove posting"
+            onClick={onRemovePosting}
+          >
+            ×
+          </button>
+        )}
+      </span>
     </div>
   );
 }
@@ -304,63 +446,84 @@ function GridRow({
 export function TransactionsPage() {
   const [filters, setFilters] = useFilters();
   const [editing, setEditing] = useState<Editing>(null);
+  const [addingTo, setAddingTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const query = useTransactionPages(filters);
   const accounts = useAccounts().data ?? [];
   const save = useSaveTransaction(setError);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  const transactions = useMemo(
+    () => query.data?.pages.flatMap((p) => p.transactions) ?? [],
+    [query.data],
+  );
   const rows = useMemo(
-    () => query.data?.pages.flatMap(rowsOf) ?? [],
-    [query.data],
+    () => journalRows(transactions, addingTo),
+    [transactions, addingTo],
   );
-  const transactionCount = useMemo(
-    () => query.data?.pages.reduce((n, p) => n + p.transactions.length, 0) ?? 0,
-    [query.data],
-  );
-  // Alternate shading per transaction, so split rows read as one unit.
-  const bands = useMemo(() => {
-    let index = -1;
-    return rows.map((r) => (r.first ? ++index : index) % 2 === 1);
-  }, [rows]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 10,
+    estimateSize: (i) =>
+      rows[i]?.kind === "transaction" ? HEADER_HEIGHT : LINE_HEIGHT,
+    getItemKey: (i) => rows[i]?.key ?? i,
+    overscan: 12,
   });
   const items = virtualizer.getVirtualItems();
   const lastIndex = items.at(-1)?.index ?? 0;
 
   // Prefetch the next page well before the user reaches the end.
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage && lastIndex >= rows.length - 50) {
+    if (hasNextPage && !isFetchingNextPage && lastIndex >= rows.length - 100) {
       void fetchNextPage();
     }
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, lastIndex, rows.length]);
 
   const editingRow = editing && rows.find((r) => r.key === editing.key);
+  const pickingAccount =
+    (editingRow && editing.field === "account") || addingTo !== null;
+  const pickingDate =
+    editingRow?.transaction.transaction_date ??
+    transactions.find((t) => t.name === addingTo)?.transaction_date;
 
-  const finishEdit = (row: Row, column: Column, value: string | null) => {
+  const apply = (row: Row, edit: Edit) => {
+    setError(null);
+    save.mutate(applyEdit(row.transaction, edit));
+  };
+
+  const finishEdit = (row: Row, field: Field, value: string | null) => {
     setEditing(null);
     if (value === null) return;
-    const edit = toEdit(row, column, value, accounts);
-    if (typeof edit === "string") {
-      setError(edit);
-    } else if (edit) {
-      setError(null);
-      save.mutate(applyEdit(row.transaction, edit));
+    const edit = toEdit(row, field, value, accounts);
+    if (typeof edit === "string") setError(edit);
+    else if (edit) apply(row, edit);
+  };
+
+  const addPosting = (
+    row: Row,
+    accountName: string,
+    amount: string,
+    symbol: string,
+  ) => {
+    const account = accounts.find((a) => a.account_name === accountName);
+    if (!account) {
+      setError(`Unknown account: ${accountName}`);
+    } else if (!AMOUNT.test(amount)) {
+      setError(`Not a valid amount: ${amount}`);
+    } else {
+      setAddingTo(null);
+      apply(row, { kind: "add", account, units: { amount, symbol } });
     }
   };
 
   return (
     <section className={styles.page}>
-      <header className={styles.header}>
+      <header className={styles.pageHeader}>
         <h1>Transactions</h1>
         {query.isSuccess && (
           <span className={styles.count}>
-            {transactionCount}
+            {transactions.length}
             {query.hasNextPage ? "+" : ""} transactions
           </span>
         )}
@@ -382,10 +545,10 @@ export function TransactionsPage() {
           )}
         </div>
       )}
-      {editingRow && editing.column === "account" && (
+      {pickingAccount && (
         <datalist id="account-options">
           {accounts
-            .filter((a) => isActiveOn(a, editingRow.date))
+            .filter((a) => !pickingDate || isActiveOn(a, pickingDate))
             .map((a) => (
               <option key={a.name} value={a.account_name} />
             ))}
@@ -400,17 +563,13 @@ export function TransactionsPage() {
         >
           <div role="rowgroup" className={styles.head}>
             <div role="row" className={styles.row}>
-              {["Date", "Payee", "Narration", "From", "To", "Amount"].map(
-                (h) => (
-                  <span
-                    role="columnheader"
-                    key={h}
-                    className={h === "Amount" ? styles.amount : undefined}
-                  >
-                    {h}
-                  </span>
-                ),
-              )}
+              <span role="columnheader">Date</span>
+              <span role="columnheader">Description / Account</span>
+              <span role="columnheader" className={styles.amount}>
+                Amount
+              </span>
+              <span role="columnheader">Cost / Price</span>
+              <span role="columnheader" />
             </div>
           </div>
           {query.isPending && (
@@ -430,17 +589,30 @@ export function TransactionsPage() {
               const row = rows[item.index];
               return (
                 row && (
-                  <GridRow
+                  <JournalLine
                     key={row.key}
                     row={row}
                     top={item.start}
-                    band={bands[item.index] ?? false}
-                    editing={editing?.key === row.key ? editing.column : null}
-                    onEdit={(column) => {
-                      setEditing({ key: row.key, column });
+                    editing={editing?.key === row.key ? editing.field : null}
+                    onEdit={(field) => {
+                      setEditing({ key: row.key, field });
                     }}
-                    onDone={(column, value) => {
-                      finishEdit(row, column, value);
+                    onDone={(field, value) => {
+                      finishEdit(row, field, value);
+                    }}
+                    onAddPosting={() => {
+                      setAddingTo(row.transaction.name);
+                    }}
+                    onRemovePosting={() => {
+                      if (row.kind === "posting") {
+                        apply(row, { kind: "remove", postingIndex: row.index });
+                      }
+                    }}
+                    onAdd={(account, amount, symbol) => {
+                      addPosting(row, account, amount, symbol);
+                    }}
+                    onCancelAdd={() => {
+                      setAddingTo(null);
                     }}
                   />
                 )

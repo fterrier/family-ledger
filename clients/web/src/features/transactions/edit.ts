@@ -12,7 +12,13 @@ export type Edit =
       postingIndex: number;
       account: Pick<Account, "name" | "account_name">;
     }
-  | { kind: "amount"; postingIndex: number; amount: string };
+  | { kind: "amount"; postingIndex: number; amount: string }
+  | { kind: "remove"; postingIndex: number }
+  | {
+      kind: "add";
+      account: Pick<Account, "name" | "account_name">;
+      units: Schemas["MoneyValue-Output"];
+    };
 
 /** The optimistic transaction after `edit`, and the PATCH update_mask for it. */
 export function applyEdit(
@@ -25,19 +31,37 @@ export function applyEdit(
       mask: edit.kind,
     };
   }
-  const postings = transaction.postings.map((p, i) => {
-    if (i !== edit.postingIndex) return p;
-    if (edit.kind === "account") {
-      return {
-        ...p,
+  const withPostings = (postings: Transaction["postings"]) => ({
+    transaction: { ...transaction, postings },
+    mask: "postings",
+  });
+  if (edit.kind === "add") {
+    return withPostings([
+      ...transaction.postings,
+      {
         account: edit.account.name,
         account_name: edit.account.account_name,
-      };
-    }
-    const units = { ...p.units, amount: edit.amount };
-    return { ...p, units, weight: units };
-  });
-  return { transaction: { ...transaction, postings }, mask: "postings" };
+        units: edit.units,
+      },
+    ]);
+  }
+  if (edit.kind === "remove") {
+    return withPostings(
+      transaction.postings.filter((_, i) => i !== edit.postingIndex),
+    );
+  }
+  return withPostings(
+    transaction.postings.map((p, i) => {
+      if (i !== edit.postingIndex) return p;
+      return edit.kind === "account"
+        ? {
+            ...p,
+            account: edit.account.name,
+            account_name: edit.account.account_name,
+          }
+        : { ...p, units: { ...p.units, amount: edit.amount } };
+    }),
+  );
 }
 
 /** PATCH body: stored fields only. Unassigned postings are left out; the

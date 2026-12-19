@@ -30,6 +30,8 @@ export default tseslint.config(
     extends: [tseslint.configs.disableTypeChecked],
   },
   reactHooks.configs.flat.recommended,
+  // Only relevant to React Compiler, which this app does not use.
+  { rules: { "react-hooks/incompatible-library": "off" } },
   { files: ["src/**/*.test.{ts,tsx}"], ...vitest.configs.recommended },
   { files: ["e2e/**"], ...playwright.configs["flat/recommended"] },
 );

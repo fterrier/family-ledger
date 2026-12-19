@@ -180,7 +180,7 @@ The transactions grid uses the same **weight-based allocation-row model** as the
 Sheets client (see [google-sheets-client.md](google-sheets-client.md#supported-transaction-model)),
 so rows look the same as in the spreadsheet:
 
-- weights come from the API's per-posting `weight` field; zero-weight postings are hidden
+- weights come from the API's per-posting `weight` field (falling back to `units`)
 - postings are grouped by weight symbol; the first posting of each group is the source,
   the rest are destinations (one row per destination)
 - rows of one transaction are visually banded together

@@ -1,0 +1,119 @@
+import { describe, expect, test } from "vitest";
+import { addTransaction } from "../../testing/mocks/ledger";
+import { renderApp } from "../../testing/test-utils";
+
+const table = (screen: Awaited<ReturnType<typeof renderApp>>) =>
+  screen.getByRole("table", { name: "Transactions" });
+
+describe("Transactions grid", () => {
+  test("lists transactions newest first as source → destination rows", async () => {
+    addTransaction("2026-01-05", "Migros", [
+      ["Assets:Bank", "-84.25"],
+      ["Expenses:Food", "84.25"],
+    ]);
+    addTransaction("2026-02-10", "Salary", [
+      ["Income:Salary", "-5000"],
+      ["Assets:Bank", "5000"],
+    ]);
+
+    const screen = await renderApp();
+
+    const rows = table(screen).getByRole("row");
+    await expect
+      .element(rows.nth(1))
+      .toMatchTextContent(
+        /2026-02-10.*Salary.*Income:Salary.*Assets:Bank.*5,000\.00 CHF/,
+      );
+    await expect
+      .element(rows.nth(2))
+      .toMatchTextContent(
+        /2026-01-05.*Migros.*Assets:Bank.*Expenses:Food.*84\.25 CHF/,
+      );
+  });
+
+  test("an unassigned amount is shown as uncategorized", async () => {
+    addTransaction("2026-01-05", "Coop", [
+      ["Assets:Bank", "-20"],
+      [null, "20"],
+    ]);
+
+    const screen = await renderApp();
+
+    await expect
+      .element(table(screen).getByRole("row", { name: /Coop/ }))
+      .toMatchTextContent(/Uncategorized/);
+  });
+
+  test("says so when no transaction matches", async () => {
+    const screen = await renderApp();
+
+    await expect
+      .element(screen.getByText("No transactions match these filters."))
+      .toBeVisible();
+  });
+
+  test("keeps only visible rows in the DOM and loads more pages while scrolling", async () => {
+    for (let i = 0; i < 250; i++) {
+      const day = String((i % 28) + 1).padStart(2, "0");
+      const month = String(Math.floor(i / 28) + 1).padStart(2, "0");
+      addTransaction(`2025-${month}-${day}`, `Payee ${String(i)}`, [
+        ["Assets:Bank", "-1"],
+        ["Expenses:Misc", "1"],
+      ]);
+    }
+    const screen = await renderApp();
+    const grid = table(screen);
+    await expect.element(grid.getByText("Payee 249")).toBeVisible();
+
+    expect(grid.getByRole("row").all().length).toBeLessThan(60);
+
+    // Scroll until the oldest transaction (on the last page) is reached.
+    const scroller = grid.element();
+    await expect
+      .poll(() => {
+        scroller.scrollTop = scroller.scrollHeight;
+        return grid.getByText("Payee 0", { exact: true }).query();
+      })
+      .not.toBeNull();
+    expect(grid.getByRole("row").all().length).toBeLessThan(60);
+  });
+
+  test("filters come from the URL", async () => {
+    addTransaction("2026-01-05", "January", [
+      ["Assets:Bank", "-1"],
+      ["Expenses:Food", "1"],
+    ]);
+    addTransaction("2026-02-05", "February", [
+      ["Assets:Bank", "-1"],
+      ["Expenses:Food", "1"],
+    ]);
+
+    const screen = await renderApp({
+      url: "/?from_date=2026-02-01&to_date=2026-02-28",
+    });
+
+    await expect.element(screen.getByText("February")).toBeVisible();
+    expect(screen.getByText("January").query()).toBeNull();
+    await expect
+      .element(screen.getByLabelText("From"))
+      .toHaveValue("2026-02-01");
+  });
+
+  test("filtering by account shows that account's subtree only", async () => {
+    addTransaction("2026-01-05", "Migros", [
+      ["Assets:Bank", "-1"],
+      ["Expenses:Food:Groceries", "1"],
+    ]);
+    addTransaction("2026-01-06", "Garage", [
+      ["Assets:Bank", "-1"],
+      ["Expenses:Car", "1"],
+    ]);
+    const screen = await renderApp();
+    await expect.element(screen.getByText("Garage")).toBeVisible();
+
+    await screen.getByLabelText("Account").fill("Expenses:Food");
+
+    await expect.element(screen.getByText("Garage")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Migros")).toBeVisible();
+  });
+});

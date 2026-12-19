@@ -150,4 +150,24 @@ export const handlers = [
     ledger.transactions[index] = next;
     return HttpResponse.json<Transaction>(next);
   }),
+
+  http.get("/api/balance-assertions", ({ request }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const { items, next_page_token } = page(
+      ledger.balanceAssertions,
+      new URL(request.url).searchParams,
+    );
+    return HttpResponse.json<Schemas["ListBalanceAssertionsResponse"]>({
+      balance_assertions: items,
+      next_page_token,
+    });
+  }),
+
+  // A regex: in a path string, ":doctor" would be read as a parameter.
+  http.post(/\/api\/ledger:doctor$/, ({ request }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    return HttpResponse.json<Schemas["DoctorLedgerResponse"]>({
+      issues: ledger.issues,
+    });
+  }),
 ];

@@ -4,12 +4,23 @@ import { useSearchParams } from "react-router";
 import {
   FILTER_KEYS,
   type Filters,
+  type DoctorIssue,
   useAccounts,
+  useBalanceAssertions,
+  useDoctorIssues,
   useSaveTransaction,
   useTransactionPages,
 } from "./api";
 import { type Account, applyEdit, type Edit, isActiveOn } from "./edit";
-import { journalRows, type Posting, type Row } from "./rows";
+import {
+  type BalanceAssertion,
+  journalRows,
+  type Posting,
+  type Row,
+} from "./rows";
+
+/** Rows that belong to a transaction (everything but balance assertions). */
+type TxRow = Exclude<Row, { kind: "balance" }>;
 import styles from "./transactions.module.css";
 
 const HEADER_HEIGHT = 36;
@@ -141,6 +152,7 @@ function AccountName({ name }: { name: string | null }) {
   );
 }
 
+const NO_ACCOUNTS: Account[] = [];
 const AMOUNT = /^-?(\d+\.?\d*|\.\d+)$/;
 const money = (m: { amount: string; symbol: string }) =>
   `${amountFormat.format(Number(m.amount))} ${m.symbol}`;
@@ -148,7 +160,7 @@ const money = (m: { amount: string; symbol: string }) =>
 /** Turns a committed value into an edit, or an error message. Only light
  * sanity checks here; the server validates everything else. */
 function toEdit(
-  row: Row,
+  row: TxRow,
   field: Field,
   value: string,
   accounts: Account[],
@@ -300,9 +312,59 @@ function DraftLine({
   );
 }
 
+function Issues({ issues }: { issues: DoctorIssue[] }) {
+  return (
+    <span
+      className={styles.issue}
+      title={issues.map((i) => i.message).join("\n")}
+    >
+      {issues.map((i) => i.message).join(" · ")}
+    </span>
+  );
+}
+
+function BalanceLine({
+  assertion,
+  accountName,
+  issue,
+  top,
+}: {
+  assertion: BalanceAssertion;
+  accountName: string;
+  issue: DoctorIssue | undefined;
+  top: number;
+}) {
+  const details = issue?.details;
+  return (
+    <div
+      role="row"
+      className={`${styles.row ?? ""} ${styles.balance ?? ""} ${issue ? (styles.failed ?? "") : ""}`}
+      style={{ transform: `translateY(${String(top)}px)` }}
+    >
+      <span role="cell" className={styles.date}>
+        {assertion.assertion_date}
+      </span>
+      <span role="cell" className={styles.description}>
+        <span className={styles.balanceTag}>Balance</span>
+        <AccountName name={accountName} />
+      </span>
+      <span role="cell" className={styles.amount}>
+        {amountFormat.format(Number(assertion.amount.amount))}{" "}
+        <span className={styles.symbol}>{assertion.amount.symbol}</span>
+      </span>
+      <span role="cell" className={styles.annotation}>
+        {details?.actual_amount &&
+          `actual ${money({ amount: details.actual_amount, symbol: details.symbol ?? assertion.amount.symbol })} · off by ${amountFormat.format(Number(details.diff))}`}
+      </span>
+      <span role="cell" />
+    </div>
+  );
+}
+
 function JournalLine({
   row,
   top,
+  issues,
   editing,
   onEdit,
   onDone,
@@ -311,8 +373,9 @@ function JournalLine({
   onAdd,
   onCancelAdd,
 }: {
-  row: Row;
+  row: TxRow;
   top: number;
+  issues: DoctorIssue[] | undefined;
   editing: Field | null;
   onEdit: (field: Field) => void;
   onDone: (field: Field, value: string | null) => void;
@@ -327,6 +390,7 @@ function JournalLine({
     styles.row,
     row.kind === "transaction" ? styles.header : styles.line,
     row.band && styles.band,
+    row.kind === "transaction" && issues && styles.withIssues,
   ]
     .filter(Boolean)
     .join(" ");
@@ -367,6 +431,7 @@ function JournalLine({
               Add narration
             </button>
           )}
+          {issues && <Issues issues={issues} />}
         </span>
         <span role="cell" />
         <span role="cell" />
@@ -449,16 +514,43 @@ export function TransactionsPage() {
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const query = useTransactionPages(filters);
-  const accounts = useAccounts().data ?? [];
+  const accounts = useAccounts().data ?? NO_ACCOUNTS;
+  const balances = useBalanceAssertions().data;
+  const issues = useDoctorIssues().data;
   const save = useSaveTransaction(setError);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
   const transactions = useMemo(
     () => query.data?.pages.flatMap((p) => p.transactions) ?? [],
     [query.data],
   );
+  const accountNames = useMemo(
+    () => new Map(accounts.map((a) => [a.name, a.account_name])),
+    [accounts],
+  );
+  // The API cannot filter balance assertions yet, so apply the filters here.
+  const shownBalances = useMemo(
+    () =>
+      (balances ?? []).filter((b) => {
+        const name = accountNames.get(b.account) ?? "";
+        const { from_date, to_date, account_name, currency } = filters;
+        return (
+          (!from_date || b.assertion_date >= from_date) &&
+          (!to_date || b.assertion_date <= to_date) &&
+          (!account_name ||
+            name === account_name ||
+            name.startsWith(`${account_name}:`)) &&
+          (!currency || b.amount.symbol === currency)
+        );
+      }),
+    [balances, accountNames, filters],
+  );
   const rows = useMemo(
-    () => journalRows(transactions, addingTo),
-    [transactions, addingTo],
+    () =>
+      journalRows(transactions, addingTo, {
+        balances: shownBalances,
+        complete: query.isSuccess && !hasNextPage,
+      }),
+    [transactions, addingTo, shownBalances, query.isSuccess, hasNextPage],
   );
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -466,7 +558,9 @@ export function TransactionsPage() {
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (i) =>
-      rows[i]?.kind === "transaction" ? HEADER_HEIGHT : LINE_HEIGHT,
+      rows[i]?.kind === "transaction" || rows[i]?.kind === "balance"
+        ? HEADER_HEIGHT
+        : LINE_HEIGHT,
     getItemKey: (i) => rows[i]?.key ?? i,
     overscan: 12,
   });
@@ -480,19 +574,21 @@ export function TransactionsPage() {
     }
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, lastIndex, rows.length]);
 
-  const editingRow = editing && rows.find((r) => r.key === editing.key);
+  const editingRow =
+    editing &&
+    rows.find((r): r is TxRow => r.key === editing.key && r.kind !== "balance");
   const pickingAccount =
     (editingRow && editing.field === "account") || addingTo !== null;
   const pickingDate =
     editingRow?.transaction.transaction_date ??
     transactions.find((t) => t.name === addingTo)?.transaction_date;
 
-  const apply = (row: Row, edit: Edit) => {
+  const apply = (row: TxRow, edit: Edit) => {
     setError(null);
     save.mutate(applyEdit(row.transaction, edit));
   };
 
-  const finishEdit = (row: Row, field: Field, value: string | null) => {
+  const finishEdit = (row: TxRow, field: Field, value: string | null) => {
     setEditing(null);
     if (value === null) return;
     const edit = toEdit(row, field, value, accounts);
@@ -501,7 +597,7 @@ export function TransactionsPage() {
   };
 
   const addPosting = (
-    row: Row,
+    row: TxRow,
     accountName: string,
     amount: string,
     symbol: string,
@@ -587,12 +683,27 @@ export function TransactionsPage() {
           >
             {items.map((item) => {
               const row = rows[item.index];
+              if (row?.kind === "balance") {
+                return (
+                  <BalanceLine
+                    key={row.key}
+                    assertion={row.assertion}
+                    accountName={
+                      accountNames.get(row.assertion.account) ??
+                      row.assertion.account
+                    }
+                    issue={issues?.get(row.assertion.name)?.[0]}
+                    top={item.start}
+                  />
+                );
+              }
               return (
                 row && (
                   <JournalLine
                     key={row.key}
                     row={row}
                     top={item.start}
+                    issues={issues?.get(row.transaction.name)}
                     editing={editing?.key === row.key ? editing.field : null}
                     onEdit={(field) => {
                       setEditing({ key: row.key, field });

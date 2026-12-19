@@ -16,7 +16,11 @@ const txn = (name: string, accounts: (string | null)[]): Transaction => ({
 });
 
 const shape = (rows: ReturnType<typeof journalRows>) =>
-  rows.map((r) => [r.kind, r.kind === "posting" ? r.index : null, r.band]);
+  rows.map((r) => [
+    r.kind,
+    r.kind === "posting" ? r.index : null,
+    "band" in r ? r.band : null,
+  ]);
 
 describe("journalRows", () => {
   test("each transaction is a header line followed by its postings in order", () => {
@@ -54,5 +58,46 @@ describe("journalRows", () => {
       ["posting", 1, false],
       ["draft", null, false],
     ]);
+  });
+});
+
+describe("journalRows with balance assertions", () => {
+  const dated = (name: string, date: string): Transaction => ({
+    ...txn(name, ["Assets:Bank"]),
+    transaction_date: date,
+  });
+  const balance = (name: string, assertion_date: string) => ({
+    name,
+    assertion_date,
+    account: "accounts/bank",
+    amount: chf("100"),
+  });
+  const order = (rows: ReturnType<typeof journalRows>) =>
+    rows.filter((r) => r.kind !== "posting").map((r) => r.key);
+
+  test("a balance assertion follows the transactions of its date (it checks the start of that day)", () => {
+    const rows = journalRows(
+      [
+        dated("t/1", "2026-03-05"),
+        dated("t/2", "2026-03-01"),
+        dated("t/3", "2026-02-20"),
+      ],
+      null,
+      { balances: [balance("b/1", "2026-03-01")], complete: true },
+    );
+
+    expect(order(rows)).toEqual(["t/1", "t/2", "b/1", "t/3"]);
+  });
+
+  test("assertions older than everything loaded wait until the last page is in", () => {
+    const transactions = [dated("t/1", "2026-03-05")];
+    const balances = [balance("b/1", "2026-01-01")];
+
+    expect(
+      order(journalRows(transactions, null, { balances, complete: false })),
+    ).toEqual(["t/1"]);
+    expect(
+      order(journalRows(transactions, null, { balances, complete: true })),
+    ).toEqual(["t/1", "b/1"]);
   });
 });

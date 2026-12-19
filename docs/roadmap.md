@@ -62,9 +62,9 @@ Inject `generated_by: "google_sheets"` into `entity_metadata` on transaction PAT
 **Web client** *(planned)*
 
 Desktop-first React + TypeScript app in `clients/web/`, served same-origin with the API
-behind an nginx reverse proxy (no backend changes). Phase 1 replaces Google Sheets
-editing: transactions grid with inline edit, server-side split/unsplit, bulk
-recategorize, transaction editor, issues panel, and import. Later phases add the other
+behind an nginx reverse proxy. Phase 1 replaces Google Sheets editing: a journal
+of transactions and balance assertions with inline posting edits, doctor issues
+inline, bulk actions, a Beancount editor (server-side parsing), and import. Later phases add the other
 entity pages and reporting dashboards. Full spec: [specs/web-client.md](specs/web-client.md).
 
 **Closing periods**

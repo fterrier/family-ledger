@@ -2,16 +2,23 @@ import type { components } from "../../lib/api-schema";
 
 type Account = components["schemas"]["AccountResource"];
 type Transaction = components["schemas"]["TransactionResource"];
+type BalanceAssertion = components["schemas"]["BalanceAssertionResource"];
+type DoctorIssue = components["schemas"]["DoctorIssue"];
 
-/** In-memory stand-in for the ledger behind the API, reset before each test. */
+/** In-memory stand-in for the ledger behind the API, reset before each test.
+ * Doctor issues are not computed: tests set the issues the doctor reports. */
 export const ledger = {
   accounts: [] as Account[],
   transactions: [] as Transaction[],
+  balanceAssertions: [] as BalanceAssertion[],
+  issues: [] as DoctorIssue[],
 };
 
 export function resetLedger(): void {
   ledger.accounts = [];
   ledger.transactions = [];
+  ledger.balanceAssertions = [];
+  ledger.issues = [];
 }
 
 /** Adds an account (open from 2000-01-01 unless given) and returns it. */
@@ -64,4 +71,20 @@ export function addTransaction(
   };
   ledger.transactions.push(transaction);
   return transaction;
+}
+
+export function addBalanceAssertion(
+  date: string,
+  accountName: string,
+  amount: string,
+  symbol = "CHF",
+): BalanceAssertion {
+  const assertion: BalanceAssertion = {
+    name: `balance-assertions/ba-${String(ledger.balanceAssertions.length + 1)}`,
+    assertion_date: date,
+    account: accountResource(accountName),
+    amount: { amount, symbol },
+  };
+  ledger.balanceAssertions.push(assertion);
+  return assertion;
 }

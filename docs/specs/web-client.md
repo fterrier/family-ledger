@@ -174,31 +174,42 @@ configuration is needed on the backend.
 - development: the Vite dev server proxies `/api` to a local API
   (`http://localhost:8000`), so the browser also sees a single origin
 
-## Transaction Display Model
+## Journal Display Model
 
-The transactions grid uses the same **weight-based allocation-row model** as the
-Sheets client (see [google-sheets-client.md](google-sheets-client.md#supported-transaction-model)),
-so rows look the same as in the spreadsheet:
+The transactions grid is a **journal**, like Fava or the Beancount file itself,
+not the Sheets client's source/destination rows:
 
-- weights come from the API's per-posting `weight` field (falling back to `units`)
-- postings are grouped by weight symbol; the first posting of each group is the source,
-  the rest are destinations (one row per destination)
-- rows of one transaction are visually banded together
-- an `account: null` posting is an **unassigned** row (blank destination), shown highlighted
-  as "uncategorized"
-- transactions with any `cost`/`price` posting allow inline edits only for
-  `payee`/`narration`; postings are edited in the transaction editor
+- each transaction is a header line (date, payee, narration, doctor issues)
+  followed by one line per posting, in stored order
+- a posting line shows the posting as stored: account, units, and cost `{…}` /
+  price `@ …`; no converted weights
+- an `account: null` posting is shown as **Unassigned**
+- **balance assertions** are lines of their own, placed by date. An assertion
+  checks the start of its day, so it follows the transactions of its own date.
+  A failed assertion shows the doctor's actual amount and difference. The API
+  cannot filter balance assertions yet, so the client applies the grid's filters
+  to them.
 
-Unlike the Sheets client, the web client never rebuilds postings locally for
-splits. It delegates to the server:
+### Where the logic lives
 
-- **split**: `POST /transactions/{transaction}:split` with `posting_index`,
-  `split_off_amount`, `update_time`
-- **unsplit**: `POST /transactions/{transaction}:unsplit` with `posting_index`, `update_time`
-- **assign / change destination account** and **change amount**:
-  `PATCH /transactions/{transaction}` with `update_mask=postings`, built from the
-  last-read transaction; the server re-balances with `account: null` postings
-- a `409 transaction_version_mismatch` refetches the transaction and shows a toast
+The browser does no ledger logic. It only maps the user's input onto API
+requests and displays the responses. Light sanity checks (amount syntax, an
+account name that exists) are allowed; anything else, such as balancing or
+whether an account is open, is left to the server and shown through its errors
+or doctor issues.
+
+### Editing
+
+All edits are optimistic `PATCH /transactions/{transaction}` calls with an
+`update_mask` for the edited field:
+
+- payee and narration on the header line (`update_mask=payee` / `narration`)
+- account and units on a posting line (cost and price are kept)
+- add a posting (its amount may carry its own currency, e.g. `10 EUR`) or remove
+  one (`update_mask=postings`)
+- unassigned postings are left out of the request; the server re-fills whatever
+  remainder is still unassigned
+- the doctor runs in the background and is refreshed after every save
 
 ## MVP Scope (Phase 1: replace Sheets editing)
 
@@ -217,31 +228,39 @@ splits. It delegates to the server:
   among loaded rows
 - **paged loading**: pages fetched with `page_token`, the next one prefetched before
   the user reaches it; rows virtualized
-- **inline edit** (optimistic): payee, narration, destination account (combobox
-  showing only accounts active on the transaction date), amount
-- **row actions**: split, unsplit, open editor, delete (with confirmation)
+- **journal lines** with inline, optimistic editing (see
+  [Journal Display Model](#journal-display-model)); account suggestions list the
+  accounts open on the transaction date
+- **posting actions**: add and remove postings; delete a transaction (with
+  confirmation)
 - **keyboard**: arrow navigation, `Enter` to edit, `Esc` to cancel, `Tab` to the next
-  cell, a shortcut to jump to the next uncategorized row
-- **multi-select bulk actions**: set destination account, delete; applied as
+  cell, a shortcut to jump to the next unassigned posting
+- **multi-select bulk actions**: set the account of unassigned postings, delete; applied as
   per-transaction API calls with bounded concurrency (4 in flight), applied
   optimistically, with a progress indicator and a per-row failure summary (no bulk
   endpoint needed)
-- **issues column**: doctor issues for the row's transaction, with row highlighting
+- **doctor issues inline**: on the transaction's header line, and failed balance
+  assertions on their own line, both highlighted
 
-### 3. Transaction editor (side panel)
+### 3. Beancount editor (postponed)
 
-- date, payee, narration, tags
-- full postings editor: account, units, cost, price, reorder, add/remove posting
-- server validation errors from the save are shown inline on the offending field
-- saves via `PATCH` with an `update_mask` covering only the changed fields
-- delete transaction
-- the same panel creates new transactions (**Add Transaction**), in simple
-  (two-posting) and advanced (posting list) modes
+Edit a whole transaction as Beancount text, with all parsing and formatting on
+the server, following AIP conventions:
+
+- `GET /transactions/{transaction}?view=BEANCOUNT` fills an output-only
+  `beancount` field, formatted like the `export-beancount` CLI
+- `POST /transactions:normalize` accepts `beancount` text as an alternative to
+  `transaction`, and returns the normalized transaction or errors with line numbers
+- saving uses the standard `PATCH` (and `POST /transactions` for new ones) with
+  what `:normalize` returned
+- the formatter and the Beancount parser move into a shared core service used by
+  the export CLI, the importer and the API
 
 ### 4. Issues panel
 
 - `POST /ledger:doctor` results grouped by code, shown with `target_summary`
-- clicking an issue whose target is a transaction opens it in the editor
+- an overview of all issues, including ones outside the loaded journal; clicking
+  one shows its transaction or balance assertion in the journal
 - refreshed in the background, debounced after writes; never blocks editing
 
 ### 5. Import

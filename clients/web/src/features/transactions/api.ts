@@ -7,8 +7,9 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api, ApiError, errorMessage } from "../../lib/api";
+import type { components } from "../../lib/api-schema";
 import { type Account, toUpdateBody } from "./edit";
-import type { Transaction } from "./rows";
+import type { BalanceAssertion, Transaction } from "./rows";
 
 export const FILTER_KEYS = [
   "from_date",
@@ -66,6 +67,53 @@ export function useAccounts() {
         page_token = data.next_page_token ?? undefined;
       } while (page_token);
       return accounts;
+    },
+  });
+}
+
+/** All balance assertions; the API has no filters for them yet. */
+export function useBalanceAssertions() {
+  return useQuery({
+    queryKey: ["balance-assertions"],
+    staleTime: Infinity,
+    queryFn: async () => {
+      const assertions: BalanceAssertion[] = [];
+      let page_token: string | undefined;
+      do {
+        const { data, error } = await api.GET("/balance-assertions", {
+          params: {
+            query: { page_size: 100, ...(page_token && { page_token }) },
+          },
+        });
+        if (!data) throw new ApiError(error);
+        assertions.push(...data.balance_assertions);
+        page_token = data.next_page_token ?? undefined;
+      } while (page_token);
+      return assertions;
+    },
+  });
+}
+
+export type DoctorIssue = components["schemas"]["DoctorIssue"];
+
+/** Doctor issues by target resource name. Runs in the background; refreshed
+ * after every save, never blocking an edit. */
+export function useDoctorIssues() {
+  return useQuery({
+    queryKey: ["doctor"],
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data, error } = await api.POST("/ledger:doctor", { body: {} });
+      if (!data) throw new ApiError(error);
+      const byTarget = new Map<string, DoctorIssue[]>();
+      for (const issue of data.issues ?? []) {
+        if (!issue.target) continue;
+        byTarget.set(issue.target, [
+          ...(byTarget.get(issue.target) ?? []),
+          issue,
+        ]);
+      }
+      return byTarget;
     },
   });
 }
@@ -133,6 +181,7 @@ export function useSaveTransaction(onError: (message: string) => void) {
     },
     onSuccess: (saved) => {
       replaceTransaction(queryClient, saved);
+      void queryClient.invalidateQueries({ queryKey: ["doctor"] });
     },
   });
 }

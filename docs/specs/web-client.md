@@ -215,6 +215,11 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
 - unassigned postings are left out of the request; the server re-fills whatever
   remainder is still unassigned
 - the doctor runs in the background and is refreshed after every save
+- only `Enter` or `Tab` saves an edit; `Esc` and clicking elsewhere cancel it, so a
+  stray keypress can never write to the ledger
+- the last save can be undone (toast button or `⌘Z`/`Ctrl+Z` in the journal): the
+  previous values are written back with the saved version's etag, so a change made
+  elsewhere since is reported (409), not overwritten
 
 ## MVP Scope (Phase 1: replace Sheets editing)
 

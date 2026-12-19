@@ -319,3 +319,108 @@ describe("Editing", () => {
     ).toBeNull();
   });
 });
+
+describe("Saving safely", () => {
+  test("clicking away cancels an edit; only Enter or Tab saves", async () => {
+    unassignedCoop();
+    const screen = await renderApp();
+
+    await screen.getByText("Coop", { exact: true }).click();
+    await expect
+      .element(screen.getByText("Enter to save · Esc to cancel"))
+      .toBeVisible();
+    await screen.getByLabelText("Edit payee").fill("Oops");
+    await screen.getByRole("heading", { name: "Transactions" }).click();
+
+    await expect
+      .element(screen.getByLabelText("Edit payee"))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Coop", { exact: true }))
+      .toBeVisible();
+    expect(ledger.transactions[0]?.payee).toBe("Coop");
+    expect(ledger.transactions[0]?.etag).toBe('"1"');
+  });
+
+  test("the last save can be undone", async () => {
+    unassignedCoop();
+    const screen = await renderApp();
+    await screen.getByText("Coop", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Coop City");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Coop City");
+
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent("Saved Coop City.Undo");
+    await screen.getByRole("button", { name: "Undo" }).click();
+
+    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Coop");
+    await expect
+      .element(screen.getByText("Coop", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Undo" }))
+      .not.toBeInTheDocument();
+  });
+
+  test("undo restores postings, e.g. after adding one", async () => {
+    migros();
+    const screen = await renderApp();
+    await rowOf(screen, /Migros/)
+      .getByRole("button", { name: "Add posting" })
+      .click();
+    await screen
+      .getByLabelText("New posting account")
+      .fill("Expenses:Household");
+    await screen.getByLabelText("New posting amount").fill("10");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => postingsOf()).toHaveLength(4);
+
+    await screen.getByRole("button", { name: "Undo" }).click();
+
+    await expect
+      .poll(() => postingsOf())
+      .toEqual([
+        ["Assets:Bank", "-100"],
+        ["Expenses:Food", "100"],
+      ]);
+  });
+
+  test("Ctrl+Z in the journal undoes the last save", async () => {
+    unassignedCoop();
+    const screen = await renderApp();
+    await assign(screen, "Expenses:Food");
+    await expect
+      .poll(() => ledger.transactions[0]?.postings[1]?.account_name)
+      .toBe("Expenses:Food");
+
+    screen.getByRole("grid", { name: "Transactions" }).element().focus();
+    await userEvent.keyboard("{Control>}z{/Control}");
+
+    await expect
+      .poll(() => ledger.transactions[0]?.postings[1]?.account_name)
+      .toBeNull();
+  });
+
+  test("undo does not overwrite a change made elsewhere since", async () => {
+    unassignedCoop();
+    const screen = await renderApp();
+    await screen.getByText("Coop", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Coop City");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Coop City");
+    // Another client edits it after this save.
+    Object.assign(ledger.transactions[0] ?? {}, {
+      payee: "Coop Pronto",
+      etag: '"9"',
+    });
+
+    await screen.getByRole("button", { name: "Undo" }).click();
+
+    await expect
+      .element(screen.getByRole("alert"))
+      .toMatchTextContent(/Transaction was modified/);
+    expect(ledger.transactions[0]?.payee).toBe("Coop Pronto");
+  });
+});

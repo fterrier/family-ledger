@@ -12,6 +12,7 @@ const GROUPS: [title: string, shortcuts: [keys: string[], action: string][]][] =
         [["u"], "Jump to the next unassigned posting"],
         [["i"], "Jump to the next transaction with issues"],
         [["+"], "Add a posting to the transaction"],
+        [["⌘ Z", "Ctrl Z"], "Undo the last save"],
         [["?"], "Show these shortcuts"],
       ],
     ],
@@ -20,7 +21,7 @@ const GROUPS: [title: string, shortcuts: [keys: string[], action: string][]][] =
       [
         [["Enter"], "Save and move down"],
         [["Tab", "Shift Tab"], "Save and move to the next or previous cell"],
-        [["Esc"], "Cancel"],
+        [["Esc"], "Cancel (so does clicking elsewhere)"],
       ],
     ],
   ];

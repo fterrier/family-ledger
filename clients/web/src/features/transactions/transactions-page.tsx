@@ -27,6 +27,7 @@ import {
   journalRows,
   type Posting,
   type Row,
+  type Transaction,
 } from "./rows";
 
 import { ShortcutsDialog } from "./shortcuts";
@@ -255,10 +256,10 @@ function CellInput({
         }
       }}
       onBlur={(e) => {
-        onDone(
-          exit.current === "escape" ? null : e.currentTarget.value.trim(),
-          exit.current,
-        );
+        // Only Enter and Tab save: a stray keypress followed by a click
+        // elsewhere must never write to the ledger.
+        const save = exit.current === "enter" || exit.current.endsWith("tab");
+        onDone(save ? e.currentTarget.value.trim() : null, exit.current);
       }}
     />
   );
@@ -585,6 +586,13 @@ export function TransactionsPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [cursor, setCursor] = useState<Cursor>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  /** The last save, to undo: the transaction before it and the fields it
+   * changed. */
+  const [undo, setUndo] = useState<{
+    before: Transaction;
+    mask: string;
+    label: string;
+  } | null>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const issuesView = Boolean(filters.issues);
@@ -674,7 +682,27 @@ export function TransactionsPage() {
 
   const apply = (row: TxRow, edit: Edit) => {
     setError(null);
-    save.mutate(applyEdit(row.transaction, edit));
+    const before = row.transaction;
+    const next = applyEdit(before, edit);
+    save.mutate(next, {
+      onSuccess: (saved) => {
+        // Undo writes `before` back over this saved version.
+        setUndo({
+          before: { ...before, etag: saved.etag },
+          mask: next.mask,
+          label: saved.payee ?? "transaction",
+        });
+      },
+    });
+  };
+
+  /** Writes back the values from before the last save. The save checks the
+   * etag, so a change made elsewhere since is reported, not overwritten. */
+  const undoLast = () => {
+    if (!undo) return;
+    setUndo(null);
+    setError(null);
+    save.mutate({ transaction: undo.before, mask: undo.mask });
   };
 
   /** Moves the keyboard cursor and scrolls its row into view. */
@@ -724,9 +752,17 @@ export function TransactionsPage() {
     ArrowRight: "right",
   };
   const onGridKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) {
+    if (e.target !== e.currentTarget) return;
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      !e.shiftKey &&
+      e.key.toLowerCase() === "z"
+    ) {
+      e.preventDefault();
+      undoLast();
       return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const arrow = ARROWS[e.key];
     let handled = true;
     if (arrow) {
@@ -813,6 +849,22 @@ export function TransactionsPage() {
           <kbd>?</kbd> Shortcuts
         </button>
       </header>
+      {editing ? (
+        <div className={styles.toast}>Enter to save · Esc to cancel</div>
+      ) : (
+        undo && (
+          <div role="status" className={styles.toast}>
+            Saved {undo.label}.
+            <button
+              type="button"
+              className={`ghost ${styles.undo ?? ""}`}
+              onClick={undoLast}
+            >
+              Undo
+            </button>
+          </div>
+        )
+      )}
       {showShortcuts && (
         <ShortcutsDialog
           onClose={() => {

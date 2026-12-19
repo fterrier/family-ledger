@@ -357,3 +357,30 @@
     monospace;
   text-align: center;
 }
+/* Bottom-centre notice: the editing hint, or the last save with Undo. */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  border-radius: var(--radius);
+  /* Dark in both themes, so it stands out the same way. */
+  background: #27272a;
+  color: #fafafa;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  font-size: 13px;
+}
+.toast .undo {
+  padding: 2px 8px;
+  color: #a5b4fc;
+  font-weight: 600;
+}
+.toast .undo:hover {
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+}

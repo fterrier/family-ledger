@@ -1,19 +1,53 @@
-import { Link, Navigate, Outlet, Route, Routes } from "react-router";
+import { Navigate, NavLink, Outlet, Route, Routes } from "react-router";
 import { SettingsPage } from "../features/settings/settings-page";
 import { TransactionsPage } from "../features/transactions/transactions-page";
 import { getToken } from "../lib/token";
+import "./app.css";
+
+const icon = (path: string) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d={path} />
+  </svg>
+);
+
+const navClass = ({ isActive }: { isActive: boolean }) =>
+  `nav-link${isActive ? " active" : ""}`;
 
 function Layout() {
   return (
-    <>
-      <nav className="app-nav">
-        <Link to="/">Transactions</Link>
-        <Link to="/settings">Settings</Link>
+    <div className="shell">
+      <nav className="sidebar" aria-label="Main">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            FL
+          </span>
+          Family Ledger
+        </div>
+        <NavLink to="/" end className={navClass}>
+          {icon("M4 6h16M4 12h16M4 18h10")}
+          Transactions
+        </NavLink>
+        <div className="sidebar-bottom">
+          <NavLink to="/settings" className={navClass}>
+            {icon(
+              "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2m12 0h2M12 4v2m0 12v2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4",
+            )}
+            Settings
+          </NavLink>
+        </div>
       </nav>
-      <main>
+      <main className="content">
         <Outlet />
       </main>
-    </>
+    </div>
   );
 }
 

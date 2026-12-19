@@ -116,4 +116,44 @@ describe("Transactions grid", () => {
     await expect.element(screen.getByText("Garage")).not.toBeInTheDocument();
     await expect.element(screen.getByText("Migros")).toBeVisible();
   });
+
+  test("a year pill shows that calendar year", async () => {
+    const year = new Date().getFullYear() - 1;
+    addTransaction(`${String(year)}-06-01`, "Last year", [
+      ["Assets:Bank", "-1"],
+      ["Expenses:Food", "1"],
+    ]);
+    addTransaction(`${String(year + 1)}-01-02`, "This year", [
+      ["Assets:Bank", "-1"],
+      ["Expenses:Food", "1"],
+    ]);
+    const screen = await renderApp();
+
+    await screen.getByRole("button", { name: String(year) }).click();
+
+    await expect.element(screen.getByText("This year")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Last year")).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: String(year) }))
+      .toHaveAttribute("aria-pressed", "true");
+    await expect
+      .element(screen.getByLabelText("From"))
+      .toHaveValue(`${String(year)}-01-01`);
+  });
+
+  test("Clear removes all filters", async () => {
+    addTransaction("2026-01-05", "January", [
+      ["Assets:Bank", "-1"],
+      ["Expenses:Food", "1"],
+    ]);
+    const screen = await renderApp({ url: "/?from_date=2026-02-01" });
+    await expect
+      .element(screen.getByText("No transactions match these filters."))
+      .toBeVisible();
+
+    await screen.getByRole("button", { name: "Clear" }).click();
+
+    await expect.element(screen.getByText("January")).toBeVisible();
+    await expect.element(screen.getByLabelText("From")).toHaveValue("");
+  });
 });

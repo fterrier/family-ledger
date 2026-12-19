@@ -119,6 +119,14 @@ export const handlers = [
     });
   }),
 
+  http.get("/api/transactions/:id", ({ request, params }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const stored = ledger.transactions.find(
+      (t) => t.name === `transactions/${String(params.id)}`,
+    );
+    return stored ? HttpResponse.json<Transaction>(stored) : notFound();
+  }),
+
   http.patch("/api/transactions/:id", async ({ request, params }) => {
     if (!isAuthorized(request)) return unauthenticated();
     const index = ledger.transactions.findIndex(

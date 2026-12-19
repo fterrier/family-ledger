@@ -123,4 +123,95 @@ describe("Doctor issues and balance assertions", () => {
         .all(),
     ).toHaveLength(1);
   });
+
+  describe("Issues view", () => {
+    function seed() {
+      addTransaction("2026-03-03", "Fine", [
+        ["Assets:Bank", "-1"],
+        ["Expenses:Food", "1"],
+      ]);
+      const broken = addTransaction("2026-03-02", "Broken", [
+        ["Assets:Bank", "-2"],
+        ["Expenses:Food", "2"],
+      ]);
+      const old = addTransaction("2025-06-01", "Old", [
+        ["Assets:Bank", "-3"],
+        ["Expenses:Food", "3"],
+      ]);
+      addBalanceAssertion("2026-03-04", "Assets:Bank", "10");
+      const failed = addBalanceAssertion("2026-03-01", "Assets:Bank", "99");
+      ledger.issues = [
+        { target: broken.name, code: "x", severity: "error", message: "Bad." },
+        { target: old.name, code: "x", severity: "error", message: "Old bad." },
+        {
+          target: failed.name,
+          code: "balance_assertion_failed",
+          severity: "error",
+          message: "Balance assertion not satisfied.",
+          details: { actual_amount: "0", diff: "-99" },
+        },
+        { code: "ledger_wide", severity: "warning", message: "No target." },
+      ];
+    }
+
+    test("shows only flagged transactions and failed balance assertions", async () => {
+      seed();
+      const screen = await renderApp();
+      await expect.element(screen.getByText("Fine")).toBeVisible();
+
+      await screen.getByRole("button", { name: "Issues" }).click();
+
+      await expect.element(screen.getByText("Fine")).not.toBeInTheDocument();
+      await expect.element(screen.getByText("Broken")).toBeVisible();
+      await expect
+        .element(screen.getByText("Old", { exact: true }))
+        .toBeVisible();
+      await expect
+        .element(table(screen).getByRole("row", { name: /Balance/ }))
+        .toMatchTextContent(/2026-03-01.*99\.00 CHF/);
+      await expect
+        .element(screen.getByRole("button", { name: "Issues" }))
+        .toHaveAttribute("aria-pressed", "true");
+    });
+
+    test("combines with the other filters", async () => {
+      seed();
+      const screen = await renderApp({
+        url: "/?issues=1&from_date=2026-01-01",
+      });
+
+      await expect.element(screen.getByText("Broken")).toBeVisible();
+      await expect
+        .element(screen.getByText("Old", { exact: true }))
+        .not.toBeInTheDocument();
+    });
+
+    test("a fixed transaction leaves the view", async () => {
+      seed();
+      const screen = await renderApp({ url: "/?issues=1" });
+      await expect.element(screen.getByText("Broken")).toBeVisible();
+
+      ledger.issues = ledger.issues.filter((i) => i.message !== "Bad.");
+      await screen.getByText("Broken", { exact: true }).click();
+      await screen.getByLabelText("Edit payee").fill("Fixed");
+      await userEvent.keyboard("{Enter}");
+
+      await expect.element(screen.getByText("Fixed")).not.toBeInTheDocument();
+      await expect
+        .element(screen.getByText("Old", { exact: true }))
+        .toBeVisible();
+    });
+
+    test("says so when there are no issues", async () => {
+      addTransaction("2026-03-03", "Fine", [
+        ["Assets:Bank", "-1"],
+        ["Expenses:Food", "1"],
+      ]);
+      const screen = await renderApp({ url: "/?issues=1" });
+
+      await expect
+        .element(screen.getByText("No issues match these filters."))
+        .toBeVisible();
+    });
+  });
 });

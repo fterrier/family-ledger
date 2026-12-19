@@ -9,9 +9,11 @@ import {
   useBalanceAssertions,
   useDoctorIssues,
   useSaveTransaction,
+  useTransactionsByName,
   useTransactionPages,
 } from "./api";
 import { type Account, applyEdit, type Edit, isActiveOn } from "./edit";
+import { matchesFilters } from "./filter";
 import {
   type BalanceAssertion,
   journalRows,
@@ -130,6 +132,16 @@ function FilterBar({
           }}
         >
           Unassigned
+        </button>
+        <button
+          type="button"
+          aria-pressed={Boolean(filters.issues)}
+          title="Transactions and balance assertions the doctor flagged"
+          onClick={() => {
+            setFilters({ issues: filters.issues ? "" : "1" });
+          }}
+        >
+          Issues
         </button>
       </div>
       {Object.keys(filters).length > 0 && (
@@ -520,16 +532,30 @@ export function TransactionsPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const query = useTransactionPages(filters);
+  const issuesView = Boolean(filters.issues);
+  const issues = useDoctorIssues().data;
+  // The issues view shows exactly what the doctor flagged, loaded by name.
+  const flagged = useMemo(
+    () =>
+      [...(issues?.keys() ?? [])]
+        .filter((name) => name.startsWith("transactions/"))
+        .sort(),
+    [issues],
+  );
+  const pages = useTransactionPages(filters, !issuesView);
+  const byName = useTransactionsByName(flagged, issuesView && !!issues);
+  const query = issuesView ? byName : pages;
   const accounts = useAccounts().data ?? NO_ACCOUNTS;
   const balances = useBalanceAssertions().data;
-  const issues = useDoctorIssues().data;
   const save = useSaveTransaction(setError);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
-  const transactions = useMemo(
-    () => query.data?.pages.flatMap((p) => p.transactions) ?? [],
-    [query.data],
-  );
+  const hasNextPage = !issuesView && pages.hasNextPage;
+  const { isFetchingNextPage, fetchNextPage } = pages;
+  const transactions = useMemo(() => {
+    const loaded = query.data?.pages.flatMap((p) => p.transactions) ?? [];
+    return issuesView
+      ? loaded.filter((t) => matchesFilters(t, filters))
+      : loaded;
+  }, [query.data, issuesView, filters]);
   const accountNames = useMemo(
     () => new Map(accounts.map((a) => [a.name, a.account_name])),
     [accounts],
@@ -546,10 +572,11 @@ export function TransactionsPage() {
           (!account_name ||
             name === account_name ||
             name.startsWith(`${account_name}:`)) &&
-          (!currency || b.amount.symbol === currency)
+          (!currency || b.amount.symbol === currency) &&
+          (!issuesView || issues?.has(b.name) === true)
         );
       }),
-    [balances, accountNames, filters],
+    [balances, accountNames, filters, issuesView, issues],
   );
   const rows = useMemo(
     () =>
@@ -627,7 +654,7 @@ export function TransactionsPage() {
         {query.isSuccess && (
           <span className={styles.count}>
             {transactions.length}
-            {query.hasNextPage ? "+" : ""} transactions
+            {hasNextPage ? "+" : ""} transactions
           </span>
         )}
       </header>
@@ -680,7 +707,9 @@ export function TransactionsPage() {
           )}
           {query.isSuccess && rows.length === 0 && (
             <p className={styles.status}>
-              No transactions match these filters.
+              {issuesView
+                ? "No issues match these filters."
+                : "No transactions match these filters."}
             </p>
           )}
           <div

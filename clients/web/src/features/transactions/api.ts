@@ -1,5 +1,6 @@
 import {
   type InfiniteData,
+  keepPreviousData,
   type QueryClient,
   useInfiniteQuery,
   useMutation,
@@ -17,9 +18,10 @@ export { FILTER_KEYS, type Filters } from "./filter";
 
 type Page = { transactions: Transaction[]; next: string | null };
 
-export function useTransactionPages(filters: Filters) {
+export function useTransactionPages(filters: Filters, enabled = true) {
   return useInfiniteQuery({
     queryKey: ["transactions", filters],
+    enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }): Promise<Page> => {
       const { data, error } = await api.GET("/transactions", {
@@ -40,6 +42,41 @@ export function useTransactionPages(filters: Filters) {
     },
     getNextPageParam: (last) => last.next ?? undefined,
     placeholderData: (previous) => previous,
+  });
+}
+
+/** The given transactions, loaded by name four at a time, newest first.
+ * Shaped like the paged list so optimistic edits update it the same way. */
+export function useTransactionsByName(names: string[], enabled: boolean) {
+  return useQuery({
+    queryKey: ["transactions", "by-name", names],
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }): Promise<InfiniteData<Page>> => {
+      const transactions: Transaction[] = [];
+      for (let i = 0; i < names.length; i += 4) {
+        const batch = await Promise.all(
+          names.slice(i, i + 4).map(async (name) => {
+            const { data, error, response } = await api.GET(
+              "/transactions/{transaction}",
+              {
+                params: { path: { transaction: transactionId(name) } },
+                signal,
+              },
+            );
+            // Deleted since the doctor ran: nothing to show.
+            if (response.status === 404) return null;
+            if (!data) throw new ApiError(error);
+            return data;
+          }),
+        );
+        transactions.push(...batch.filter((t) => t !== null));
+      }
+      transactions.sort((a, b) =>
+        b.transaction_date.localeCompare(a.transaction_date),
+      );
+      return { pages: [{ transactions, next: null }], pageParams: [undefined] };
+    },
   });
 }
 

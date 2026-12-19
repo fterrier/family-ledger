@@ -1,3 +1,5 @@
+import type { components } from "../../lib/api-schema";
+
 /** The page's filters, as kept in the URL. */
 export const FILTER_KEYS = [
   "from_date",
@@ -5,8 +7,11 @@ export const FILTER_KEYS = [
   "account_name",
   "currency",
   "unassigned",
+  "issues",
 ] as const;
 export type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
+
+type Transaction = components["schemas"]["TransactionResource"];
 
 const quote = (value: string) => `"${value.replace(/["\\]/g, "\\$&")}"`;
 
@@ -34,4 +39,26 @@ export function toListQuery(filters: Filters): {
     ...(terms.length > 0 && { filter: terms.join(" AND ") }),
     order_by: "transaction_date desc",
   };
+}
+
+/** The same filters, applied in the browser to an already loaded transaction
+ * (the issues view loads transactions by name, so the API cannot filter
+ * them). Mirrors the API's semantics for these few fields. */
+export function matchesFilters(t: Transaction, filters: Filters): boolean {
+  const { from_date, to_date, account_name, currency, unassigned } = filters;
+  const inAccount = (name: string | null | undefined) =>
+    !account_name ||
+    name === account_name ||
+    (name ?? "").startsWith(`${account_name}:`);
+  return (
+    (!from_date || t.transaction_date >= from_date) &&
+    (!to_date || t.transaction_date <= to_date) &&
+    (!(account_name || currency) ||
+      t.postings.some(
+        (p) =>
+          inAccount(p.account_name) &&
+          (!currency || p.units.symbol === currency),
+      )) &&
+    (!unassigned || t.postings.some((p) => !p.account))
+  );
 }

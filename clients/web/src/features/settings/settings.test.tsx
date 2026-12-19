@@ -1,0 +1,60 @@
+import { http, HttpResponse } from "msw";
+import { describe, expect, test } from "vitest";
+import { getToken } from "../../lib/token";
+import { renderApp, TEST_TOKEN, worker } from "../../testing/test-utils";
+
+describe("Settings", () => {
+  test("sends a first-time visitor to settings to enter the API token", async () => {
+    const screen = await renderApp({ url: "/", token: null });
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Settings" }))
+      .toBeVisible();
+    await expect.element(screen.getByLabelText("API token")).toBeVisible();
+  });
+
+  test("connecting with a valid token stores it and opens transactions", async () => {
+    const screen = await renderApp({ url: "/settings", token: null });
+
+    await screen.getByLabelText("API token").fill(TEST_TOKEN);
+    await screen.getByRole("button", { name: "Connect" }).click();
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Transactions" }))
+      .toBeVisible();
+    expect(getToken()).toBe(TEST_TOKEN);
+  });
+
+  test("an invalid token is rejected and not stored", async () => {
+    const screen = await renderApp({ url: "/settings", token: null });
+
+    await screen.getByLabelText("API token").fill("wrong-token");
+    await screen.getByRole("button", { name: "Connect" }).click();
+
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("The API rejected this token.");
+    expect(getToken()).toBeNull();
+  });
+
+  test("an unreachable API is reported", async () => {
+    worker.use(http.get("/api/accounts", () => HttpResponse.error()));
+    const screen = await renderApp({ url: "/settings", token: null });
+
+    await screen.getByLabelText("API token").fill(TEST_TOKEN);
+    await screen.getByRole("button", { name: "Connect" }).click();
+
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Cannot reach the API.");
+  });
+
+  test("disconnecting forgets the token", async () => {
+    const screen = await renderApp({ url: "/settings" });
+
+    await screen.getByRole("button", { name: "Disconnect" }).click();
+
+    await expect.element(screen.getByLabelText("API token")).toBeVisible();
+    expect(getToken()).toBeNull();
+  });
+});

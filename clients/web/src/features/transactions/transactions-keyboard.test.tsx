@@ -148,4 +148,32 @@ describe("Keyboard", () => {
       .element(screen.getByLabelText("New posting account"))
       .toHaveFocus();
   });
+
+  test("the shortcuts are listed from a button on the page", async () => {
+    coop();
+    const screen = await renderApp();
+
+    await screen.getByRole("button", { name: "Keyboard shortcuts" }).click();
+
+    const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect.element(dialog).toBeVisible();
+    await expect
+      .element(dialog)
+      .toMatchTextContent(/u\s*Jump to the next unassigned posting/);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog).not.toBeInTheDocument();
+  });
+
+  test("? in the journal shows the shortcuts", async () => {
+    coop();
+    const screen = await renderApp();
+    await expect.element(screen.getByText("Coop")).toBeVisible();
+    await focusGrid(screen);
+
+    await userEvent.keyboard("?");
+
+    await expect
+      .element(screen.getByRole("dialog", { name: "Keyboard shortcuts" }))
+      .toBeVisible();
+  });
 });

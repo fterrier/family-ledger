@@ -1,0 +1,69 @@
+import { useEffect, useRef } from "react";
+import styles from "./transactions.module.css";
+
+const GROUPS: [title: string, shortcuts: [keys: string[], action: string][]][] =
+  [
+    [
+      "In the journal",
+      [
+        [["↑", "↓", "←", "→"], "Move between cells"],
+        [["Enter", "F2"], "Edit the cell"],
+        [["Type"], "Replace the cell's value with what you type"],
+        [["u"], "Jump to the next unassigned posting"],
+        [["i"], "Jump to the next transaction with issues"],
+        [["+"], "Add a posting to the transaction"],
+        [["?"], "Show these shortcuts"],
+      ],
+    ],
+    [
+      "While editing",
+      [
+        [["Enter"], "Save and move down"],
+        [["Tab", "Shift Tab"], "Save and move to the next or previous cell"],
+        [["Esc"], "Cancel"],
+      ],
+    ],
+  ];
+
+/** The keyboard reference, as a modal dialog (Escape closes it and focus
+ * returns to where it was). */
+export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="shortcuts-title"
+      className={styles.dialog}
+      onClose={onClose}
+    >
+      <header className={styles.dialogHeader}>
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <form method="dialog">
+          <button className="ghost" aria-label="Close">
+            ×
+          </button>
+        </form>
+      </header>
+      {GROUPS.map(([title, shortcuts]) => (
+        <section key={title}>
+          <h3>{title}</h3>
+          <dl className={styles.shortcuts}>
+            {shortcuts.map(([keys, action]) => (
+              <div key={action}>
+                <dt>
+                  {keys.map((key) => (
+                    <kbd key={key}>{key}</kbd>
+                  ))}
+                </dt>
+                <dd>{action}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </dialog>
+  );
+}

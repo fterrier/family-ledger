@@ -74,6 +74,16 @@ describe("Transactions grid", () => {
       .toMatchTextContent(/100\.00 USD.*@ 1\.1982 CHF/);
   });
 
+  test("counts the transactions, in the singular for one", async () => {
+    addTransaction("2026-01-05", "Migros", [
+      ["Assets:Bank", "-84.25"],
+      ["Expenses:Food", "84.25"],
+    ]);
+    const screen = await renderApp();
+
+    await expect.element(screen.getByText("1 transaction")).toBeVisible();
+  });
+
   test("says so when no transaction matches", async () => {
     const screen = await renderApp();
 

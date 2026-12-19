@@ -29,6 +29,7 @@ import {
   type Row,
 } from "./rows";
 
+import { ShortcutsDialog } from "./shortcuts";
 import styles from "./transactions.module.css";
 
 /** Rows that belong to a transaction (everything but balance assertions). */
@@ -583,6 +584,7 @@ export function TransactionsPage() {
   const [filters, setFilters] = useFilters();
   const [editing, setEditing] = useState<Editing>(null);
   const [cursor, setCursor] = useState<Cursor>(null);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const issuesView = Boolean(filters.issues);
@@ -758,6 +760,8 @@ export function TransactionsPage() {
       if (cursorRow && cursorRow.kind !== "balance") {
         setAddingTo(cursorRow.transaction.name);
       }
+    } else if (e.key === "?") {
+      setShowShortcuts(true);
     } else if (e.key.length === 1) {
       startEditing(e.key);
     } else {
@@ -791,10 +795,31 @@ export function TransactionsPage() {
         {query.isSuccess && (
           <span className={styles.count}>
             {transactions.length}
-            {hasNextPage ? "+" : ""} transactions
+            {hasNextPage ? "+" : ""}{" "}
+            {transactions.length === 1 && !hasNextPage
+              ? "transaction"
+              : "transactions"}
           </span>
         )}
+        <button
+          type="button"
+          className={`ghost ${styles.shortcutsButton ?? ""}`}
+          aria-label="Keyboard shortcuts"
+          title="Keyboard shortcuts (?)"
+          onClick={() => {
+            setShowShortcuts(true);
+          }}
+        >
+          <kbd>?</kbd> Shortcuts
+        </button>
       </header>
+      {showShortcuts && (
+        <ShortcutsDialog
+          onClose={() => {
+            setShowShortcuts(false);
+          }}
+        />
+      )}
       <FilterBar filters={filters} setFilters={setFilters} />
       {(error ?? query.isError) && (
         <div className="banner">

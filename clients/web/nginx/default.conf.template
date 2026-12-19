@@ -18,7 +18,11 @@ server {
 
     location /api/ {
         proxy_pass ${FAMILY_LEDGER_API_UPSTREAM}/;
-        proxy_set_header Host $host;
+        # The upstream's own name (not the browser's), and SNI for an https
+        # upstream, so the API can also be another host (e.g. production).
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_ssl_server_name on;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         # Imports upload statements and can take a while to process.

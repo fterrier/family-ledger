@@ -12,6 +12,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "e2e": "playwright test",
     "size": "size-limit",
     "api:generate": "uv run --project ../.. python scripts/export_openapi.py > openapi.json && openapi-typescript openapi.json -o src/lib/api-schema.d.ts && prettier --write src/lib/api-schema.d.ts"
   },

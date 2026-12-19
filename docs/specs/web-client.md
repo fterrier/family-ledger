@@ -168,10 +168,14 @@ the Playwright provider for component tests and MSW for API mocking.
 The app is a static bundle served **same-origin** with the API, so no CORS
 configuration is needed on the backend.
 
-- production: an nginx container serves the built bundle at `/` and reverse-proxies
-  `/api/` to `api:8000`; added as an optional compose override
-  `docker/compose/docker-compose.web.yml` (same pattern as the Fava override)
-- image: `ghcr.io/fterrier/family-ledger-web`, built by CI on `main`
+- production: an nginx container (port 8080) serves the built bundle at `/` and
+  reverse-proxies `/api/` to `api:8000` (`FAMILY_LEDGER_API_UPSTREAM`); added as the
+  optional compose override `docker/compose/docker-compose.web.yml` (same pattern as
+  the Fava override). Deep links fall back to `index.html`; hashed assets are cached
+  forever, `index.html` is always revalidated; a strict CSP (`default-src 'self'`)
+  and `nosniff` are set on every response
+- image: `ghcr.io/fterrier/family-ledger-web` (amd64 + arm64), built and published by
+  CI on `main` after the end-to-end tests pass against the real stack
 - development: the Vite dev server proxies `/api` to a local API
   (`http://localhost:8000`), so the browser also sees a single origin
 

@@ -1,0 +1,117 @@
+import { type APIRequestContext, expect, test } from "@playwright/test";
+
+/** The stack's token; the default matches docker/compose/.env.example. */
+const TOKEN = process.env.E2E_API_TOKEN ?? "change-me-to-a-long-random-token";
+const auth = { Authorization: `Bearer ${TOKEN}` };
+// Runs share one database: names are unique per run.
+const run = String(Date.now());
+
+async function post(request: APIRequestContext, path: string, data: object) {
+  const response = await request.post(`/api${path}`, { headers: auth, data });
+  if (response.status() === 409) return null; // already there
+  expect(response.ok(), await response.text()).toBe(true);
+  return (await response.json()) as { name: string; etag?: string };
+}
+
+async function seedTransaction(request: APIRequestContext, payee: string) {
+  await post(request, "/commodities", { commodity: { symbol: "CHF" } });
+  const account = (name: string) =>
+    post(request, "/accounts", {
+      account: { account_name: name, effective_start_date: "2000-01-01" },
+    });
+  const bank = await account(`Assets:E2E${run}:Bank`);
+  const food = await account(`Expenses:E2E${run}:Food`);
+  return post(request, "/transactions", {
+    transaction: {
+      // Far in the future so it is first in the journal.
+      transaction_date: "2099-01-01",
+      payee,
+      postings: [
+        { account: bank?.name, units: { amount: "-12.50", symbol: "CHF" } },
+        { account: food?.name, units: { amount: "12.50", symbol: "CHF" } },
+      ],
+    },
+  });
+}
+
+// Any browser error fails the test, e.g. a script or style blocked by the CSP.
+let errors: string[] = [];
+
+test.beforeEach(({ page }) => {
+  errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+});
+
+test.afterEach(() => {
+  expect(errors).toEqual([]);
+});
+
+test("connecting with the API token opens the journal", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page).toHaveURL(/\/settings$/);
+  await page.getByLabel("API token").fill(TOKEN);
+  await page.getByRole("button", { name: "Connect" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "Transactions" }),
+  ).toBeVisible();
+});
+
+test("an edit in the journal is saved to the ledger", async ({
+  page,
+  request,
+}) => {
+  const created = await seedTransaction(request, `Coop ${run}`);
+  await page.addInitScript((token) => {
+    localStorage.setItem("family-ledger.api-token", token);
+  }, TOKEN);
+  await page.goto("/");
+
+  await page.getByText(`Coop ${run}`, { exact: true }).click();
+  await page.getByLabel("Edit payee").fill(`Migros ${run}`);
+  await page.keyboard.press("Enter");
+
+  await expect
+    .poll(async () => {
+      const response = await request.get(`/api/${String(created?.name)}`, {
+        headers: auth,
+      });
+      return ((await response.json()) as { payee: string }).payee;
+    })
+    .toBe(`Migros ${run}`);
+});
+
+test("deep links load the app", async ({ page }) => {
+  const response = await page.goto("/settings?from=link");
+
+  expect(response?.status()).toBe(200);
+  await expect(page.getByLabel("API token")).toBeVisible();
+});
+
+test("the app is served with security and caching headers", async ({
+  request,
+}) => {
+  const index = await request.get("/");
+  const headers = index.headers();
+  expect(headers["content-security-policy"]).toContain("default-src 'self'");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["cache-control"]).toBe("no-cache");
+
+  const script = /src="(\/assets\/[^"]+\.js)"/.exec(await index.text())?.[1];
+  const asset = await request.get(String(script));
+  expect(asset.headers()["cache-control"]).toContain("immutable");
+});
+
+test("the API is reachable through the web server", async ({ request }) => {
+  const unauthenticated = await request.get("/api/accounts");
+  expect(unauthenticated.status()).toBe(401);
+
+  const accounts = await request.get("/api/accounts?page_size=1", {
+    headers: auth,
+  });
+  expect(accounts.ok()).toBe(true);
+});

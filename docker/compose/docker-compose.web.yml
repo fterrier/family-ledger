@@ -1,0 +1,12 @@
+# Optional overlay: the web client, served by nginx on port 8080 and
+# proxying /api/ to the api service.
+#
+# docker compose -f docker-compose.yml -f docker-compose.web.yml --env-file .env up -d
+services:
+  web:
+    image: ${FAMILY_LEDGER_WEB_IMAGE:-ghcr.io/fterrier/family-ledger-web:latest}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:8080"

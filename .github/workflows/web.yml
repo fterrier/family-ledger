@@ -7,11 +7,13 @@ on:
       - 'clients/web/**'
       - 'src/family_ledger/**'
       - '.github/workflows/web.yml'
+      - 'docker/compose/**'
   pull_request:
     paths:
       - 'clients/web/**'
       - 'src/family_ledger/**'
       - '.github/workflows/web.yml'
+      - 'docker/compose/**'
 
 jobs:
   web-check:
@@ -83,3 +85,109 @@ jobs:
 
       - name: Fail on drift
         run: git diff --exit-code -- src/lib/api-schema.d.ts
+
+  web-e2e:
+    # The real stack: Postgres, the API image and the nginx web image built
+    # from this commit, driven by Playwright through the web server.
+    runs-on: ubuntu-latest
+    needs: web-check
+    env:
+      FAMILY_LEDGER_IMAGE: family-ledger:e2e
+      FAMILY_LEDGER_WEB_IMAGE: family-ledger-web:e2e
+      COMPOSE: >-
+        docker compose -f docker/compose/docker-compose.yml
+        -f docker/compose/docker-compose.web.yml
+        --env-file docker/compose/.env.example
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build images
+        run: |
+          docker build -t "$FAMILY_LEDGER_IMAGE" .
+          docker build -t "$FAMILY_LEDGER_WEB_IMAGE" clients/web
+
+      - name: Start stack
+        run: $COMPOSE up -d
+
+      - name: Wait for the API through the web server
+        run: |
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8080/api/healthz; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: clients/web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: clients/web
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: clients/web
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        working-directory: clients/web
+        run: npm run e2e
+
+      - name: Upload Playwright traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: clients/web/test-results
+
+      - name: Show stack logs on failure
+        if: failure()
+        run: $COMPOSE ps && $COMPOSE logs --no-color
+
+      - name: Stop stack
+        if: always()
+        run: $COMPOSE down -v
+
+  web-publish:
+    runs-on: ubuntu-latest
+    needs: [web-e2e, api-types]
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}-web
+          tags: |
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: clients/web
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max

@@ -1,0 +1,43 @@
+# Serves the web client and proxies /api/ to the family-ledger API, so the
+# browser sees a single origin (no CORS). ${FAMILY_LEDGER_API_UPSTREAM} is
+# filled in from the environment when the container starts.
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location /api/ {
+        proxy_pass ${FAMILY_LEDGER_API_UPSTREAM}/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Imports upload statements and can take a while to process.
+        client_max_body_size 50m;
+        proxy_read_timeout 300s;
+    }
+
+    # Content-hashed build output: cache forever.
+    location /assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Everything else is the app; deep links fall back to index.html, which
+    # must always be revalidated so a deploy is picked up.
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri /index.html;
+    }
+}

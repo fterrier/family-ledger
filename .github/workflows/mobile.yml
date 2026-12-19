@@ -23,10 +23,10 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.x'
+          flutter-version: '3.44.2'
           channel: stable
           cache: true
-          cache-key: flutter-${{ runner.os }}-${{ hashFiles('clients/mobile/pubspec.lock') }}
+          cache-key: flutter-3.44.2-${{ runner.os }}-${{ hashFiles('clients/mobile/pubspec.lock') }}
 
       - name: Install dependencies
         run: flutter pub get

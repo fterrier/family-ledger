@@ -59,6 +59,14 @@ Inject `generated_by: "google_sheets"` into `entity_metadata` on transaction PAT
 
 ### New features
 
+**Web client** *(planned)*
+
+Desktop-first React + TypeScript app in `clients/web/`, served same-origin with the API
+behind an nginx reverse proxy (no backend changes). Phase 1 replaces Google Sheets
+editing: transactions grid with inline edit, server-side split/unsplit, bulk
+recategorize, transaction editor, issues panel, and import. Later phases add the other
+entity pages and reporting dashboards. Full spec: [specs/web-client.md](specs/web-client.md).
+
 **Closing periods**
 
 A configured close date divides the ledger into a closed period (before the date) and an open period (on or after the date).
@@ -128,7 +136,6 @@ After a successful `POST /importers/{importer}:import` run, export the full ledg
 - automatic pad write-back into the ledger
 - richer booking methods beyond FIFO diagnostics in doctor
 - HTTP Beancount export endpoint (CLI is sufficient)
-- dedicated first-party web UI
 - period locking and audit-history workflows
 - spreadsheet-as-source-of-truth behavior
 - asynchronous import orchestration or staged import item models

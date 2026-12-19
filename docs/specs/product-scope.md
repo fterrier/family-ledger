@@ -57,4 +57,3 @@ These areas are explicitly deferred rather than part of the current contract:
 - automatic pad write-back into the ledger
 - richer booking methods beyond FIFO diagnostics in doctor
 - HTTP export endpoints; export is currently CLI-driven
-- a dedicated first-party web UI

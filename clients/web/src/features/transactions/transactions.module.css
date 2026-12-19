@@ -81,10 +81,9 @@
 }
 .row {
   display: grid;
-  grid-template-columns: 104px minmax(240px, 1fr) 150px minmax(
-      140px,
-      220px
-    ) 48px;
+  grid-template-columns:
+    104px minmax(240px, 1fr) 150px minmax(140px, 220px)
+    48px;
   align-items: center;
   height: 36px;
   padding: 0 12px;

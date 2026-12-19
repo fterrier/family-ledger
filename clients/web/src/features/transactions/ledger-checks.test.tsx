@@ -10,7 +10,7 @@ import { renderApp } from "../../testing/test-utils";
 type Screen = Awaited<ReturnType<typeof renderApp>>;
 
 const table = (screen: Screen) =>
-  screen.getByRole("table", { name: "Transactions" });
+  screen.getByRole("grid", { name: "Transactions" });
 
 describe("Doctor issues and balance assertions", () => {
   test("a transaction's doctor issues show on its row", async () => {

@@ -12,6 +12,14 @@ import {
   useTransactionsByName,
   useTransactionPages,
 } from "./api";
+import {
+  type Cursor,
+  type Field,
+  fieldAt,
+  findNext,
+  type Move,
+  moveCursor,
+} from "./cursor";
 import { type Account, applyEdit, type Edit, isActiveOn } from "./edit";
 import { matchesFilters } from "./filter";
 import {
@@ -21,9 +29,10 @@ import {
   type Row,
 } from "./rows";
 
+import styles from "./transactions.module.css";
+
 /** Rows that belong to a transaction (everything but balance assertions). */
 type TxRow = Exclude<Row, { kind: "balance" }>;
-import styles from "./transactions.module.css";
 
 const HEADER_HEIGHT = 36;
 const LINE_HEIGHT = 30;
@@ -32,8 +41,17 @@ const amountFormat = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 8,
 });
 
-type Field = "payee" | "narration" | "account" | "amount";
-type Editing = { key: string; field: Field } | null;
+/** The cell being edited; `seed` replaces its value when editing started by
+ * typing on it. */
+type Editing = { key: string; field: Field; seed?: string } | null;
+/** How an edit ended, which decides where the keyboard cursor goes. */
+type Exit = "enter" | "tab" | "shift-tab" | "escape" | "blur";
+const EXIT_MOVES: Partial<Record<Exit, Move>> = {
+  enter: "down",
+  tab: "next",
+  "shift-tab": "prev",
+};
+const cellId = (key: string, field: Field) => `cell:${key}:${field}`;
 
 type SetFilters = (patch: Filters) => void;
 
@@ -212,60 +230,83 @@ function CellInput({
   label: string;
   initial: string;
   list?: string;
-  /** Called once with the value, or null when cancelled. */
-  onDone: (value: string | null) => void;
+  /** Called once with the value (null when cancelled) and how it ended. */
+  onDone: (value: string | null, exit: Exit) => void;
 }) {
-  const cancelled = useRef(false);
+  const exit = useRef<Exit>("blur");
   return (
     <input
       aria-label={label}
       defaultValue={initial}
       list={list}
       autoFocus
+      onFocus={(e) => {
+        const end = e.currentTarget.value.length;
+        e.currentTarget.setSelectionRange(end, end);
+      }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") cancelled.current = true;
-        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+        const key =
+          e.key === "Tab" ? (e.shiftKey ? "shift-tab" : "tab") : e.key;
+        if (key === "Enter" || key === "Escape" || key.endsWith("tab")) {
+          e.preventDefault();
+          exit.current = key.toLowerCase() as Exit;
+          e.currentTarget.blur();
+        }
       }}
       onBlur={(e) => {
-        onDone(cancelled.current ? null : e.currentTarget.value.trim());
+        onDone(
+          exit.current === "escape" ? null : e.currentTarget.value.trim(),
+          exit.current,
+        );
       }}
     />
   );
 }
 
+type EditProps = {
+  rowKey: string;
+  editing: Editing;
+  active: Field | null;
+  onEdit: (field: Field) => void;
+  onDone: (field: Field, value: string | null, exit: Exit) => void;
+};
+
 /** A clickable value that turns into an input while being edited. */
 function Editable({
   field,
+  rowKey,
   editing,
+  active,
   initial,
   onEdit,
   onDone,
   className,
   children,
-}: {
+}: EditProps & {
   field: Field;
-  editing: Field | null;
   initial: string;
-  onEdit: (field: Field) => void;
-  onDone: (field: Field, value: string | null) => void;
   className?: string | undefined;
   children: ReactNode;
 }) {
-  if (editing === field) {
+  if (editing?.field === field) {
     return (
       <CellInput
         label={`Edit ${field}`}
-        initial={initial}
+        initial={editing.seed ?? initial}
         {...(field === "account" && { list: "account-options" })}
-        onDone={(value) => {
-          onDone(field, value);
+        onDone={(value, exit) => {
+          onDone(field, value, exit);
         }}
       />
     );
   }
   return (
     <span
-      className={`${styles.editable ?? ""} ${className ?? ""}`}
+      id={cellId(rowKey, field)}
+      aria-current={active === field || undefined}
+      className={[styles.editable, className, active === field && styles.active]
+        .filter(Boolean)
+        .join(" ")}
       onClick={() => {
         onEdit(field);
       }}
@@ -360,22 +401,22 @@ function BalanceLine({
       className={`${styles.row ?? ""} ${styles.balance ?? ""} ${issue ? (styles.failed ?? "") : ""}`}
       style={{ transform: `translateY(${String(top)}px)` }}
     >
-      <span role="cell" className={styles.date}>
+      <span role="gridcell" className={styles.date}>
         {assertion.assertion_date}
       </span>
-      <span role="cell" className={styles.description}>
+      <span role="gridcell" className={styles.description}>
         <span className={styles.balanceTag}>Balance</span>
         <AccountName name={accountName} />
       </span>
-      <span role="cell" className={styles.amount}>
+      <span role="gridcell" className={styles.amount}>
         {amountFormat.format(Number(assertion.amount.amount))}{" "}
         <span className={styles.symbol}>{assertion.amount.symbol}</span>
       </span>
-      <span role="cell" className={styles.annotation}>
+      <span role="gridcell" className={styles.annotation}>
         {details?.actual_amount &&
           `actual ${money({ amount: details.actual_amount, symbol: details.symbol ?? assertion.amount.symbol })} · off by ${amountFormat.format(Number(details.diff))}`}
       </span>
-      <span role="cell" />
+      <span role="gridcell" />
     </div>
   );
 }
@@ -385,6 +426,7 @@ function JournalLine({
   top,
   issues,
   editing,
+  active,
   onEdit,
   onDone,
   onAddPosting,
@@ -395,16 +437,17 @@ function JournalLine({
   row: TxRow;
   top: number;
   issues: DoctorIssue[] | undefined;
-  editing: Field | null;
+  editing: Editing;
+  active: Field | null;
   onEdit: (field: Field) => void;
-  onDone: (field: Field, value: string | null) => void;
+  onDone: (field: Field, value: string | null, exit: Exit) => void;
   onAddPosting: () => void;
   onRemovePosting: () => void;
   onAdd: (account: string, amount: string, symbol: string) => void;
   onCancelAdd: () => void;
 }) {
   const { transaction } = row;
-  const edit = { editing, onEdit, onDone };
+  const edit = { rowKey: row.key, editing, active, onEdit, onDone };
   const className = [
     styles.row,
     row.kind === "transaction" ? styles.header : styles.line,
@@ -418,10 +461,10 @@ function JournalLine({
   if (row.kind === "transaction") {
     return (
       <div role="row" className={className} style={style}>
-        <span role="cell" className={styles.date}>
+        <span role="gridcell" className={styles.date}>
           {transaction.transaction_date}
         </span>
-        <span role="cell" className={styles.description}>
+        <span role="gridcell" className={styles.description}>
           <Editable
             field="payee"
             initial={transaction.payee ?? ""}
@@ -430,7 +473,7 @@ function JournalLine({
           >
             {transaction.payee || "—"}
           </Editable>
-          {editing === "narration" || transaction.narration ? (
+          {editing?.field === "narration" || transaction.narration ? (
             <Editable
               field="narration"
               initial={transaction.narration ?? ""}
@@ -442,7 +485,16 @@ function JournalLine({
           ) : (
             <button
               type="button"
-              className={`ghost ${styles.reveal ?? ""}`}
+              id={cellId(row.key, "narration")}
+              aria-current={active === "narration" || undefined}
+              tabIndex={-1}
+              className={[
+                "ghost",
+                styles.reveal,
+                active === "narration" && styles.active,
+              ]
+                .filter(Boolean)
+                .join(" ")}
               onClick={() => {
                 onEdit("narration");
               }}
@@ -452,9 +504,9 @@ function JournalLine({
           )}
           {issues && <Issues issues={issues} />}
         </span>
-        <span role="cell" />
-        <span role="cell" />
-        <span role="cell" className={styles.actions}>
+        <span role="gridcell" />
+        <span role="gridcell" />
+        <span role="gridcell" className={styles.actions}>
           <button
             type="button"
             className={`ghost ${styles.reveal ?? ""}`}
@@ -472,8 +524,8 @@ function JournalLine({
   if (row.kind === "draft") {
     return (
       <div role="row" className={className} style={style}>
-        <span role="cell" />
-        <span role="cell" className={styles.draftCell}>
+        <span role="gridcell" />
+        <span role="gridcell" className={styles.draftCell}>
           <DraftLine
             symbol={transaction.postings[0]?.units.symbol ?? "CHF"}
             onAdd={onAdd}
@@ -487,8 +539,8 @@ function JournalLine({
   const { posting } = row;
   return (
     <div role="row" className={className} style={style}>
-      <span role="cell" />
-      <span role="cell" className={styles.account}>
+      <span role="gridcell" />
+      <span role="gridcell" className={styles.account}>
         <Editable
           field="account"
           initial={posting.account_name ?? ""}
@@ -501,16 +553,16 @@ function JournalLine({
           )}
         </Editable>
       </span>
-      <span role="cell" className={styles.amount}>
+      <span role="gridcell" className={styles.amount}>
         <Editable field="amount" initial={posting.units.amount} {...edit}>
           <span>{amountFormat.format(Number(posting.units.amount))}</span>{" "}
           <span className={styles.symbol}>{posting.units.symbol}</span>
         </Editable>
       </span>
-      <span role="cell" className={styles.annotation}>
+      <span role="gridcell" className={styles.annotation}>
         <Annotation posting={posting} />
       </span>
-      <span role="cell" className={styles.actions}>
+      <span role="gridcell" className={styles.actions}>
         {posting.account && (
           <button
             type="button"
@@ -530,6 +582,7 @@ function JournalLine({
 export function TransactionsPage() {
   const [filters, setFilters] = useFilters();
   const [editing, setEditing] = useState<Editing>(null);
+  const [cursor, setCursor] = useState<Cursor>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const issuesView = Boolean(filters.issues);
@@ -622,12 +675,95 @@ export function TransactionsPage() {
     save.mutate(applyEdit(row.transaction, edit));
   };
 
-  const finishEdit = (row: TxRow, field: Field, value: string | null) => {
+  /** Moves the keyboard cursor and scrolls its row into view. */
+  const goTo = (next: Cursor) => {
+    setCursor(next);
+    const index = next ? rows.findIndex((r) => r.key === next.key) : -1;
+    if (index >= 0) virtualizer.scrollToIndex(index, { align: "auto" });
+  };
+
+  /** Gives the keyboard back to the grid when an edit left focus nowhere. */
+  const refocusGrid = () => {
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        scrollRef.current?.focus({ preventScroll: true });
+      }
+    });
+  };
+
+  const finishEdit = (
+    row: TxRow,
+    field: Field,
+    value: string | null,
+    exit: Exit,
+  ) => {
     setEditing(null);
+    const move = EXIT_MOVES[exit];
+    if (move) goTo(moveCursor(rows, cursor, move));
+    refocusGrid();
     if (value === null) return;
     const edit = toEdit(row, field, value, accounts);
     if (typeof edit === "string") setError(edit);
     else if (edit) apply(row, edit);
+  };
+
+  const cursorRow = cursor && rows.find((r) => r.key === cursor.key);
+  const startEditing = (seed?: string) => {
+    const field = fieldAt(cursorRow ?? undefined, cursor?.column ?? 0);
+    if (cursor && field) {
+      setEditing({ key: cursor.key, field, ...(seed && { seed }) });
+    }
+  };
+
+  const ARROWS: Record<string, Move> = {
+    ArrowUp: "up",
+    ArrowDown: "down",
+    ArrowLeft: "left",
+    ArrowRight: "right",
+  };
+  const onGridKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) {
+      return;
+    }
+    const arrow = ARROWS[e.key];
+    let handled = true;
+    if (arrow) {
+      goTo(moveCursor(rows, cursor, arrow));
+    } else if (e.key === "Tab") {
+      const next = moveCursor(rows, cursor, e.shiftKey ? "prev" : "next");
+      // At either end, Tab leaves the grid as usual.
+      if (next?.key === cursor?.key && next?.column === cursor?.column) return;
+      goTo(next);
+    } else if (e.key === "Enter" || e.key === "F2") {
+      startEditing();
+    } else if (e.key === "u") {
+      goTo(
+        findNext(
+          rows,
+          cursor,
+          (r) => r.kind === "posting" && !r.posting.account,
+        ) ?? cursor,
+      );
+    } else if (e.key === "i") {
+      goTo(
+        findNext(
+          rows,
+          cursor,
+          (r) =>
+            r.kind === "transaction" &&
+            issues?.has(r.transaction.name) === true,
+        ) ?? cursor,
+      );
+    } else if (e.key === "+") {
+      if (cursorRow && cursorRow.kind !== "balance") {
+        setAddingTo(cursorRow.transaction.name);
+      }
+    } else if (e.key.length === 1) {
+      startEditing(e.key);
+    } else {
+      handled = false;
+    }
+    if (handled) e.preventDefault();
   };
 
   const addPosting = (
@@ -643,6 +779,7 @@ export function TransactionsPage() {
       setError(`Not a valid amount: ${amount}`);
     } else {
       setAddingTo(null);
+      refocusGrid();
       apply(row, { kind: "add", account, units: { amount, symbol } });
     }
   };
@@ -687,9 +824,19 @@ export function TransactionsPage() {
       <div className={styles.card}>
         <div
           ref={scrollRef}
-          role="table"
+          role="grid"
           aria-label="Transactions"
+          aria-activedescendant={
+            cursor && fieldAt(cursorRow ?? undefined, cursor.column)
+              ? cellId(
+                  cursor.key,
+                  fieldAt(cursorRow ?? undefined, cursor.column) ?? "payee",
+                )
+              : undefined
+          }
+          tabIndex={0}
           className={styles.grid}
+          onKeyDown={onGridKey}
         >
           <div role="rowgroup" className={styles.head}>
             <div role="row" className={styles.row}>
@@ -740,12 +887,21 @@ export function TransactionsPage() {
                     row={row}
                     top={item.start}
                     issues={issues?.get(row.transaction.name)}
-                    editing={editing?.key === row.key ? editing.field : null}
+                    editing={editing?.key === row.key ? editing : null}
+                    active={
+                      cursor?.key === row.key
+                        ? fieldAt(row, cursor.column)
+                        : null
+                    }
                     onEdit={(field) => {
+                      setCursor({
+                        key: row.key,
+                        column: fieldAt(row, 1) === field ? 1 : 0,
+                      });
                       setEditing({ key: row.key, field });
                     }}
-                    onDone={(field, value) => {
-                      finishEdit(row, field, value);
+                    onDone={(field, value, exit) => {
+                      finishEdit(row, field, value, exit);
                     }}
                     onAddPosting={() => {
                       setAddingTo(row.transaction.name);
@@ -760,6 +916,7 @@ export function TransactionsPage() {
                     }}
                     onCancelAdd={() => {
                       setAddingTo(null);
+                      refocusGrid();
                     }}
                   />
                 )

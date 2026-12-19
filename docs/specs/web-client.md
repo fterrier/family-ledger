@@ -238,8 +238,13 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
   accounts open on the transaction date
 - **posting actions**: add and remove postings; delete a transaction (with
   confirmation)
-- **keyboard**: arrow navigation, `Enter` to edit, `Esc` to cancel, `Tab` to the next
-  cell, a shortcut to jump to the next unassigned posting
+- **keyboard** (the journal is an ARIA grid with one tab stop): arrows move a cursor
+  over the editable cells (payee and narration on a header line, account and amount
+  on a posting line; balance lines are skipped); `Enter`/`F2` edits, and typing a
+  character starts an edit with it; in an edit `Enter` saves and moves down,
+  `Tab`/`Shift+Tab` save and move sideways, `Esc` cancels; `u` jumps to the next
+  unassigned posting, `i` to the next transaction with issues (both wrap around the
+  loaded rows), `+` adds a posting to the transaction under the cursor
 - **multi-select bulk actions**: set the account of unassigned postings, delete; applied as
   per-transaction API calls with bounded concurrency (4 in flight), applied
   optimistically, with a progress indicator and a per-row failure summary (no bulk

@@ -3,7 +3,7 @@ import { addTransaction } from "../../testing/mocks/ledger";
 import { renderApp } from "../../testing/test-utils";
 
 const table = (screen: Awaited<ReturnType<typeof renderApp>>) =>
-  screen.getByRole("table", { name: "Transactions" });
+  screen.getByRole("grid", { name: "Transactions" });
 
 describe("Transactions grid", () => {
   test("lists transactions newest first as a journal of postings", async () => {

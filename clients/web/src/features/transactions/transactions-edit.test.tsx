@@ -7,9 +7,7 @@ import { renderApp, worker } from "../../testing/test-utils";
 type Screen = Awaited<ReturnType<typeof renderApp>>;
 
 const rowOf = (screen: Screen, name: RegExp) =>
-  screen
-    .getByRole("table", { name: "Transactions" })
-    .getByRole("row", { name });
+  screen.getByRole("grid", { name: "Transactions" }).getByRole("row", { name });
 
 const postingsOf = (i = 0) =>
   ledger.transactions[i]?.postings.map((p) => [p.account_name, p.units.amount]);

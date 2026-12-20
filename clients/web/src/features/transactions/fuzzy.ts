@@ -10,31 +10,66 @@ const isBoundary = (name: string, at: number) =>
 const isSegmentEnd = (name: string, at: number) =>
   at === name.length || name[at] === ":";
 
-/** Matches every word of the query, in order: as a substring when it occurs,
- * otherwise letter by letter. Null when a word doesn't match. */
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from }, (_, i) => from + i);
+
+/** Positions where the word's letters start consecutive parts of the name,
+ * in order ("exfo" → EXpenses:FOod), or null. */
+function partPrefixes(word: string, lower: string, from: number) {
+  const starts = range(from, lower.length).filter((i) => isBoundary(lower, i));
+  const go = (w: number, k: number): number[] | null => {
+    if (w === word.length) return [];
+    for (; k < starts.length; k++) {
+      const start = starts[k] ?? 0;
+      let n = 0;
+      while (w + n < word.length && lower[start + n] === word[w + n]) n++;
+      for (; n >= 1; n--) {
+        const rest = go(w + n, k + 1);
+        if (rest) return [...range(start, start + n), ...rest];
+      }
+    }
+    return null;
+  };
+  return go(0, 0);
+}
+
+/** Where a word matches, best kind first: at the start of a part of the
+ * name, across part starts, anywhere as a substring, letter by letter. */
+function matchWord(word: string, lower: string, from: number) {
+  for (let at = lower.indexOf(word, from); at >= 0;) {
+    if (isBoundary(lower, at)) {
+      const end = at + word.length;
+      return {
+        positions: range(at, end),
+        score: isSegmentEnd(lower, end) ? 40 : 30,
+      };
+    }
+    at = lower.indexOf(word, at + 1);
+  }
+  const parts = partPrefixes(word, lower, from);
+  if (parts) return { positions: parts, score: 25 };
+  const at = lower.indexOf(word, from);
+  if (at >= 0) return { positions: range(at, at + word.length), score: 10 };
+  const positions: number[] = [];
+  for (const char of word) {
+    const i = lower.indexOf(char, (positions.at(-1) ?? from - 1) + 1);
+    if (i < 0) return null;
+    positions.push(i);
+  }
+  return { positions, score: 0 };
+}
+
+/** Matches every word of the query, in order. Null when a word doesn't. */
 export function fuzzyMatch(query: string, name: string): Match | null {
   const lower = name.toLowerCase();
   const leaf = name.lastIndexOf(":") + 1;
   const positions: number[] = [];
   let score = 0;
-  let from = 0;
   for (const word of query.toLowerCase().split(/\s+/).filter(Boolean)) {
-    const at = lower.indexOf(word, from);
-    if (at >= 0) {
-      const end = at + word.length;
-      score += 10;
-      if (isBoundary(name, at)) score += isSegmentEnd(name, end) ? 20 : 10;
-      if (at >= leaf) score += 5;
-      for (let i = at; i < end; i++) positions.push(i);
-      from = end;
-      continue;
-    }
-    for (const char of word) {
-      const i = lower.indexOf(char, from);
-      if (i < 0) return null;
-      positions.push(i);
-      from = i + 1;
-    }
+    const match = matchWord(word, lower, (positions.at(-1) ?? -1) + 1);
+    if (!match) return null;
+    positions.push(...match.positions);
+    score += match.score + ((match.positions[0] ?? 0) >= leaf ? 5 : 0);
   }
   if (query.trim().toLowerCase() === lower) score += 1000;
   return { name, positions, score };

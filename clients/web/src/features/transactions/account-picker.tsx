@@ -38,8 +38,9 @@ type Props = Omit<
   onPick?: (input: HTMLInputElement) => void;
 };
 
-/** An account input with a fuzzy-matching list. Enter or Tab takes the
- * highlighted account, then does what it does on the input. */
+/** An account input with a fuzzy-matching list of suggestions. Typing only
+ * suggests; arrows or a click put a suggestion in the box. Whatever is in
+ * the box is the value: nothing is ever picked for the user. */
 export function AccountPicker({
   options,
   value,
@@ -55,18 +56,18 @@ export function AccountPicker({
   const id = useId().replace(/[^\w-]/g, "");
   const anchor = `--picker-${id}`;
   const inputRef = useRef<HTMLInputElement>(null);
-  const [typed, setTyped] = useState(() => String(defaultValue ?? ""));
-  const text = value ?? typed;
+  // What was typed, which the list follows (the box may hold a suggestion).
+  const [query, setQuery] = useState(() => String(value ?? defaultValue ?? ""));
   const [focused, setFocused] = useState(false);
-  const [highlight, setHighlight] = useState(text.trim() ? 0 : -1);
+  const [highlight, setHighlight] = useState(-1);
 
   const open = useMemo(
-    () => rankAccounts(text, options.open, options.recent),
-    [text, options],
+    () => rankAccounts(query, options.open, options.recent),
+    [query, options],
   );
   const closed = useMemo(
-    () => (text.trim() ? rankAccounts(text, options.closed).slice(0, 3) : []),
-    [text, options],
+    () => (query.trim() ? rankAccounts(query, options.closed).slice(0, 3) : []),
+    [query, options],
   );
   const active = open[highlight];
   const shown = focused && open.length + closed.length > 0;
@@ -80,10 +81,10 @@ export function AccountPicker({
     }
   });
 
-  const choose = (name: string) => {
+  /** Puts an account in the box. */
+  const fill = (name: string) => {
     const input = inputRef.current;
     if (input) input.value = name;
-    setTyped(name);
     onValueChange?.(name);
   };
 
@@ -103,11 +104,13 @@ export function AccountPicker({
         {...(value === undefined ? { defaultValue } : { value })}
         style={{ ...style, anchorName: anchor }}
         onChange={(e) => {
-          setTyped(e.target.value);
-          setHighlight(e.target.value.trim() ? 0 : -1);
+          setQuery(e.target.value);
+          setHighlight(-1);
           onValueChange?.(e.target.value);
         }}
         onFocus={(e) => {
+          setQuery(e.currentTarget.value);
+          setHighlight(-1);
           setFocused(true);
           onFocus?.(e);
         }}
@@ -119,13 +122,13 @@ export function AccountPicker({
           const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
           if (step && open.length) {
             e.preventDefault();
-            setHighlight((h) => (h + step + open.length) % open.length);
-          } else if (
-            (e.key === "Enter" || e.key === "Tab") &&
-            shown &&
-            active
-          ) {
-            choose(active.name);
+            // From no highlight, ↓ goes to the first and ↑ to the last.
+            const next =
+              (Math.max(highlight, step > 0 ? -1 : 0) + step + open.length) %
+              open.length;
+            setHighlight(next);
+            fill(open[next]?.name ?? "");
+            return;
           }
           onKeyDown?.(e);
         }}
@@ -151,11 +154,8 @@ export function AccountPicker({
               id={optionId(i)}
               role="option"
               aria-selected={i === highlight}
-              onMouseEnter={() => {
-                setHighlight(i);
-              }}
               onClick={() => {
-                choose(match.name);
+                fill(match.name);
                 if (inputRef.current) onPick?.(inputRef.current);
               }}
             >

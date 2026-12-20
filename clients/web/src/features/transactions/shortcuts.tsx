@@ -19,7 +19,8 @@ const GROUPS: [title: string, shortcuts: [keys: string[], action: string][]][] =
     [
       "While editing",
       [
-        [["Enter"], "Save and move down"],
+        [["↓", "↑"], "In an account: put a suggestion in the box"],
+        [["Enter"], "Save what's in the box and move down"],
         [["Tab", "Shift Tab"], "Save and move to the next or previous cell"],
         [["Esc"], "Cancel (so does clicking elsewhere)"],
       ],

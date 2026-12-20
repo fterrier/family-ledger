@@ -34,21 +34,23 @@ const options = (screen: Screen) =>
     .map((o) => o.textContent);
 
 describe("Account picker", () => {
-  test("words match anywhere in order; Enter saves the best match", async () => {
+  test("typing only suggests: Enter saves exactly the text in the box", async () => {
     unassignedCoop();
     const screen = await renderApp();
     const input = await editAccount(screen);
 
     await input.fill("food groc");
 
-    await expect
-      .element(screen.getByRole("option", { selected: true }))
-      .toHaveTextContent("Expenses:Food:Groceries");
+    expect(options(screen)[0]).toBe("Expenses:Food:Groceries");
+    expect(screen.getByRole("option", { selected: true }).query()).toBeNull();
     await userEvent.keyboard("{Enter}");
-    await expect.poll(accountOf).toBe("Expenses:Food:Groceries");
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Unknown account: food groc");
+    expect(ledger.transactions[0]?.etag).toBe('"1"');
   });
 
-  test("the leaf-named account ranks first; arrows choose another", async () => {
+  test("arrows put a suggestion in the box; Enter saves it", async () => {
     unassignedCoop();
     const screen = await renderApp();
     const input = await editAccount(screen);
@@ -60,8 +62,26 @@ describe("Account picker", () => {
       "Expenses:Food:Groceries",
       "Expenses:Seafood",
     ]);
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Tab}");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    await expect.element(input).toHaveValue("Expenses:Seafood");
+    // The list still shows what was typed.
+    expect(options(screen)).toHaveLength(3);
+    await expect
+      .element(screen.getByRole("option", { selected: true }))
+      .toHaveTextContent("Expenses:Seafood");
+    await userEvent.keyboard("{Enter}");
     await expect.poll(accountOf).toBe("Expenses:Seafood");
+  });
+
+  test("exfo suggests Expenses:Food first", async () => {
+    unassignedCoop();
+    const screen = await renderApp();
+    const input = await editAccount(screen);
+
+    await input.fill("exfo");
+    await userEvent.keyboard("{ArrowDown}{Tab}");
+
+    await expect.poll(accountOf).toBe("Expenses:Food");
   });
 
   test("clicking an option saves it", async () => {
@@ -102,7 +122,7 @@ describe("Account picker", () => {
     await screen
       .getByRole("combobox", { name: "New posting account" })
       .fill("groc");
-    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
 
     await expect
       .element(screen.getByRole("combobox", { name: "New posting account" }))
@@ -122,7 +142,7 @@ describe("Account picker", () => {
     await expect.element(screen.getByText("Migros")).toBeVisible();
 
     await screen.getByRole("combobox", { name: "Account" }).fill("groc");
-    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
 
     await expect
       .element(screen.getByRole("combobox", { name: "Account" }))

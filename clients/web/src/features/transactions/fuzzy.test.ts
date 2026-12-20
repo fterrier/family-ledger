@@ -12,6 +12,12 @@ describe("fuzzyMatch", () => {
     expect(fuzzyMatch("xyz", "Expenses:Food")).toBeNull();
   });
 
+  test("letters can start consecutive parts of the name: exfo", () => {
+    expect(fuzzyMatch("exfo", "Expenses:Food")?.positions).toEqual([
+      0, 1, 9, 10,
+    ]);
+  });
+
   test("reports the matched positions for highlighting", () => {
     expect(fuzzyMatch("food", "Expenses:Food")?.positions).toEqual([
       9, 10, 11, 12,
@@ -34,6 +40,11 @@ describe("rankAccounts", () => {
       "Expenses:Food:Groceries",
       "Expenses:Seafood",
     ]);
+  });
+
+  test("part-prefix matches beat scattered letters, even recent ones", () => {
+    expect(names("exfo", all, ["Expenses:Seafood"])[0]).toBe("Expenses:Food");
+    expect(names("exfogr", all)).toEqual(["Expenses:Food:Groceries"]);
   });
 
   test("an exact name comes first", () => {

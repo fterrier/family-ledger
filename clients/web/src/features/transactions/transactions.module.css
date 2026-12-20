@@ -412,6 +412,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.picker li:hover {
+  background: var(--hover);
+}
 .picker li[aria-selected="true"] {
   background: var(--accent-soft);
 }

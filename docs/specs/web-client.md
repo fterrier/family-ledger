@@ -243,9 +243,12 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
 - **account picker** (posting accounts, the add-posting form, the account filter): each
   typed word matches in order, as a substring or letter by letter ("food groc" →
   `Expenses:Food:Groceries`), with the matched letters marked; whole path segments,
-  the leaf segment and accounts used in the latest transactions rank higher; `↑`/`↓`
-  choose, `Enter`/`Tab` take the highlighted account; accounts closed on the
-  transaction date are listed greyed out, not pickable
+  letters starting consecutive segments match too ("exfo" →
+  `Expenses:Food`); whole segments, the leaf and accounts used in the latest
+  transactions rank higher. Typing only suggests: `↓`/`↑` or a click put a
+  suggestion in the box, and `Enter`/`Tab` save exactly what is in the box (a name
+  that is not an account is refused), so nothing is ever picked for the user;
+  accounts closed on the transaction date are listed greyed out, not pickable
 - **posting actions**: add and remove postings; delete a transaction (with
   confirmation)
 - **keyboard** (the journal is an ARIA grid with one tab stop): arrows move a cursor

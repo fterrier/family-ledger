@@ -233,14 +233,19 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
 ### 2. Transactions grid
 
 - **filter bar**, kept in the URL and mapped onto the `GET /transactions`
-  `filter`: date range (year pills + custom range), account subtree (fuzzy
-  hierarchical search planned), currency, unassigned postings, last import; plus a
+  `filter`: date range (year pills + custom range), account subtree (with the
+  account picker), currency, unassigned postings, last import; plus a
   client-side text search over payee/narration among loaded rows
 - **paged loading**: pages fetched with `page_token`, the next one prefetched before
   the user reaches it; rows virtualized
 - **journal lines** with inline, optimistic editing (see
-  [Journal Display Model](#journal-display-model)); account suggestions list the
-  accounts open on the transaction date
+  [Journal Display Model](#journal-display-model))
+- **account picker** (posting accounts, the add-posting form, the account filter): each
+  typed word matches in order, as a substring or letter by letter ("food groc" →
+  `Expenses:Food:Groceries`), with the matched letters marked; whole path segments,
+  the leaf segment and accounts used in the latest transactions rank higher; `↑`/`↓`
+  choose, `Enter`/`Tab` take the highlighted account; accounts closed on the
+  transaction date are listed greyed out, not pickable
 - **posting actions**: add and remove postings; delete a transaction (with
   confirmation)
 - **keyboard** (the journal is an ARIA grid with one tab stop): arrows move a cursor
@@ -250,7 +255,8 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
   `Tab`/`Shift+Tab` save and move sideways, `Esc` cancels; `u` jumps to the next
   unassigned posting, `i` to the next transaction with issues (both wrap around the
   loaded rows), `+` adds a posting to the transaction under the cursor
-- **multi-select bulk actions**: set the account of unassigned postings, delete; applied as
+- **multi-select bulk actions**: set the account of unassigned postings, duplicate,
+  delete; applied as
   per-transaction API calls with bounded concurrency (4 in flight), applied
   optimistically, with a progress indicator and a per-row failure summary (no bulk
   endpoint needed)

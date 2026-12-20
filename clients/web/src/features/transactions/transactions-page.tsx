@@ -1,5 +1,14 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useSearchParams } from "react-router";
 import {
   FILTER_KEYS,
@@ -30,6 +39,11 @@ import {
   type Transaction,
 } from "./rows";
 
+import {
+  type AccountOptions,
+  AccountOptionsContext,
+  AccountPicker,
+} from "./account-picker";
 import { ShortcutsDialog } from "./shortcuts";
 import styles from "./transactions.module.css";
 
@@ -87,6 +101,7 @@ function FilterBar({
   filters: Filters;
   setFilters: SetFilters;
 }) {
+  const accountOptions = useContext(AccountOptionsContext);
   const field = (
     key: keyof Filters,
     label: string,
@@ -134,10 +149,20 @@ function FilterBar({
       </div>
       {field("from_date", "From", { type: "date" })}
       {field("to_date", "To", { type: "date" })}
-      {field("account_name", "Account", {
-        className: styles.search,
-        placeholder: "e.g. Expenses:Food",
-      })}
+      <label className={styles.field}>
+        Account
+        <AccountPicker
+          // Named explicitly: the label also holds the option list.
+          aria-label="Account"
+          options={accountOptions}
+          className={styles.search}
+          placeholder="e.g. Expenses:Food"
+          value={filters.account_name ?? ""}
+          onValueChange={(value) => {
+            setFilters({ account_name: value.trim() });
+          }}
+        />
+      </label>
       {field("currency", "Currency", {
         className: styles.currency,
         placeholder: "Any",
@@ -226,40 +251,48 @@ function toEdit(
 function CellInput({
   label,
   initial,
-  list,
+  picker,
   onDone,
 }: {
   label: string;
   initial: string;
-  list?: string;
+  /** Pick from these accounts, for an account cell. */
+  picker?: AccountOptions | undefined;
   /** Called once with the value (null when cancelled) and how it ended. */
   onDone: (value: string | null, exit: Exit) => void;
 }) {
   const exit = useRef<Exit>("blur");
+  const props = {
+    "aria-label": label,
+    defaultValue: initial,
+    autoFocus: true,
+    onFocus: (e: FocusEvent<HTMLInputElement>) => {
+      const end = e.currentTarget.value.length;
+      e.currentTarget.setSelectionRange(end, end);
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
+      const key = e.key === "Tab" ? (e.shiftKey ? "shift-tab" : "tab") : e.key;
+      if (key === "Enter" || key === "Escape" || key.endsWith("tab")) {
+        e.preventDefault();
+        exit.current = key.toLowerCase() as Exit;
+        e.currentTarget.blur();
+      }
+    },
+    onBlur: (e: FocusEvent<HTMLInputElement>) => {
+      // Only Enter and Tab save: a stray keypress followed by a click
+      // elsewhere must never write to the ledger.
+      const save = exit.current === "enter" || exit.current.endsWith("tab");
+      onDone(save ? e.currentTarget.value.trim() : null, exit.current);
+    },
+  };
+  if (!picker) return <input {...props} />;
   return (
-    <input
-      aria-label={label}
-      defaultValue={initial}
-      list={list}
-      autoFocus
-      onFocus={(e) => {
-        const end = e.currentTarget.value.length;
-        e.currentTarget.setSelectionRange(end, end);
-      }}
-      onKeyDown={(e) => {
-        const key =
-          e.key === "Tab" ? (e.shiftKey ? "shift-tab" : "tab") : e.key;
-        if (key === "Enter" || key === "Escape" || key.endsWith("tab")) {
-          e.preventDefault();
-          exit.current = key.toLowerCase() as Exit;
-          e.currentTarget.blur();
-        }
-      }}
-      onBlur={(e) => {
-        // Only Enter and Tab save: a stray keypress followed by a click
-        // elsewhere must never write to the ledger.
-        const save = exit.current === "enter" || exit.current.endsWith("tab");
-        onDone(save ? e.currentTarget.value.trim() : null, exit.current);
+    <AccountPicker
+      {...props}
+      options={picker}
+      onPick={(input) => {
+        exit.current = "enter";
+        input.blur();
       }}
     />
   );
@@ -290,12 +323,13 @@ function Editable({
   className?: string | undefined;
   children: ReactNode;
 }) {
+  const accountOptions = useContext(AccountOptionsContext);
   if (editing?.field === field) {
     return (
       <CellInput
         label={`Edit ${field}`}
         initial={editing.seed ?? initial}
-        {...(field === "account" && { list: "account-options" })}
+        picker={field === "account" ? accountOptions : undefined}
         onDone={(value, exit) => {
           onDone(field, value, exit);
         }}
@@ -337,6 +371,8 @@ function DraftLine({
   onAdd: (account: string, amount: string, symbol: string) => void;
   onCancel: () => void;
 }) {
+  const accountOptions = useContext(AccountOptionsContext);
+  const amountRef = useRef<HTMLInputElement>(null);
   return (
     <form
       className={styles.draft}
@@ -352,15 +388,24 @@ function DraftLine({
         if (e.key === "Escape") onCancel();
       }}
     >
-      <input
+      <AccountPicker
+        options={accountOptions}
         name="account"
         aria-label="New posting account"
         placeholder="Account"
-        list="account-options"
         autoFocus
         required
+        onPick={() => amountRef.current?.focus()}
+        onKeyDown={(e) => {
+          // Enter on the account goes on to the amount while it's empty.
+          if (e.key === "Enter" && !amountRef.current?.value) {
+            e.preventDefault();
+            amountRef.current?.focus();
+          }
+        }}
       />
       <input
+        ref={amountRef}
         name="amount"
         aria-label="New posting amount"
         placeholder={`Amount (${symbol})`}
@@ -674,11 +719,29 @@ export function TransactionsPage() {
   const editingRow =
     editing &&
     rows.find((r): r is TxRow => r.key === editing.key && r.kind !== "balance");
-  const pickingAccount =
-    (editingRow && editing.field === "account") || addingTo !== null;
   const pickingDate =
     editingRow?.transaction.transaction_date ??
     transactions.find((t) => t.name === addingTo)?.transaction_date;
+
+  // Accounts used in the latest transactions rank higher in the picker.
+  const recent = useMemo(() => {
+    const seen = new Set<string>();
+    for (const t of transactions.slice(0, 200)) {
+      for (const p of t.postings) if (p.account_name) seen.add(p.account_name);
+      if (seen.size >= 30) break;
+    }
+    return [...seen];
+  }, [transactions]);
+  const accountOptions = useMemo<AccountOptions>(() => {
+    const open: string[] = [];
+    const closed: string[] = [];
+    for (const a of accounts) {
+      (!pickingDate || isActiveOn(a, pickingDate) ? open : closed).push(
+        a.account_name,
+      );
+    }
+    return { open, closed, recent };
+  }, [accounts, pickingDate, recent]);
 
   const apply = (row: TxRow, edit: Edit) => {
     setError(null);
@@ -825,183 +888,179 @@ export function TransactionsPage() {
   };
 
   return (
-    <section className={styles.page}>
-      <header className={styles.pageHeader}>
-        <h1>Transactions</h1>
-        {query.isSuccess && (
-          <span className={styles.count}>
-            {transactions.length}
-            {hasNextPage ? "+" : ""}{" "}
-            {transactions.length === 1 && !hasNextPage
-              ? "transaction"
-              : "transactions"}
-          </span>
-        )}
-        <button
-          type="button"
-          className={`ghost ${styles.shortcutsButton ?? ""}`}
-          aria-label="Keyboard shortcuts"
-          title="Keyboard shortcuts (?)"
-          onClick={() => {
-            setShowShortcuts(true);
-          }}
-        >
-          <kbd>?</kbd> Shortcuts
-        </button>
-      </header>
-      {editing ? (
-        <div className={styles.toast}>Enter to save · Esc to cancel</div>
-      ) : (
-        undo && (
-          <div role="status" className={styles.toast}>
-            Saved {undo.label}.
-            <button
-              type="button"
-              className={`ghost ${styles.undo ?? ""}`}
-              onClick={undoLast}
-            >
-              Undo
-            </button>
-          </div>
-        )
-      )}
-      {showShortcuts && (
-        <ShortcutsDialog
-          onClose={() => {
-            setShowShortcuts(false);
-          }}
-        />
-      )}
-      <FilterBar filters={filters} setFilters={setFilters} />
-      {(error ?? query.isError) && (
-        <div className="banner">
-          <span role="alert">{error ?? "Could not load transactions."}</span>
-          {error && (
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => {
-                setError(null);
-              }}
-            >
-              Dismiss
-            </button>
+    <AccountOptionsContext value={accountOptions}>
+      <section className={styles.page}>
+        <header className={styles.pageHeader}>
+          <h1>Transactions</h1>
+          {query.isSuccess && (
+            <span className={styles.count}>
+              {transactions.length}
+              {hasNextPage ? "+" : ""}{" "}
+              {transactions.length === 1 && !hasNextPage
+                ? "transaction"
+                : "transactions"}
+            </span>
           )}
-        </div>
-      )}
-      {pickingAccount && (
-        <datalist id="account-options">
-          {accounts
-            .filter((a) => !pickingDate || isActiveOn(a, pickingDate))
-            .map((a) => (
-              <option key={a.name} value={a.account_name} />
-            ))}
-        </datalist>
-      )}
-      <div className={styles.card}>
-        <div
-          ref={scrollRef}
-          role="grid"
-          aria-label="Transactions"
-          aria-activedescendant={
-            cursor && fieldAt(cursorRow ?? undefined, cursor.column)
-              ? cellId(
-                  cursor.key,
-                  fieldAt(cursorRow ?? undefined, cursor.column) ?? "payee",
-                )
-              : undefined
-          }
-          tabIndex={0}
-          className={styles.grid}
-          onKeyDown={onGridKey}
-        >
-          <div role="rowgroup" className={styles.head}>
-            <div role="row" className={styles.row}>
-              <span role="columnheader">Date</span>
-              <span role="columnheader">Description / Account</span>
-              <span role="columnheader" className={styles.amount}>
-                Amount
-              </span>
-              <span role="columnheader">Cost / Price</span>
-              <span role="columnheader" />
+          <button
+            type="button"
+            className={`ghost ${styles.shortcutsButton ?? ""}`}
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+            onClick={() => {
+              setShowShortcuts(true);
+            }}
+          >
+            <kbd>?</kbd> Shortcuts
+          </button>
+        </header>
+        {editing ? (
+          <div className={styles.toast}>Enter to save · Esc to cancel</div>
+        ) : (
+          undo && (
+            <div role="status" className={styles.toast}>
+              Saved {undo.label}.
+              <button
+                type="button"
+                className={`ghost ${styles.undo ?? ""}`}
+                onClick={undoLast}
+              >
+                Undo
+              </button>
+            </div>
+          )
+        )}
+        {showShortcuts && (
+          <ShortcutsDialog
+            onClose={() => {
+              setShowShortcuts(false);
+            }}
+          />
+        )}
+        <FilterBar filters={filters} setFilters={setFilters} />
+        {(error ?? query.isError) && (
+          <div className="banner">
+            <span role="alert">{error ?? "Could not load transactions."}</span>
+            {error && (
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  setError(null);
+                }}
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        )}
+        <div className={styles.card}>
+          <div
+            ref={scrollRef}
+            role="grid"
+            aria-label="Transactions"
+            aria-activedescendant={
+              cursor && fieldAt(cursorRow ?? undefined, cursor.column)
+                ? cellId(
+                    cursor.key,
+                    fieldAt(cursorRow ?? undefined, cursor.column) ?? "payee",
+                  )
+                : undefined
+            }
+            tabIndex={0}
+            className={styles.grid}
+            onKeyDown={onGridKey}
+          >
+            <div role="rowgroup" className={styles.head}>
+              <div role="row" className={styles.row}>
+                <span role="columnheader">Date</span>
+                <span role="columnheader">Description / Account</span>
+                <span role="columnheader" className={styles.amount}>
+                  Amount
+                </span>
+                <span role="columnheader">Cost / Price</span>
+                <span role="columnheader" />
+              </div>
+            </div>
+            {query.isPending && (
+              <p className={styles.status}>Loading transactions…</p>
+            )}
+            {query.isSuccess && rows.length === 0 && (
+              <p className={styles.status}>
+                {issuesView
+                  ? "No issues match these filters."
+                  : "No transactions match these filters."}
+              </p>
+            )}
+            <div
+              role="rowgroup"
+              className={styles.body}
+              style={{ height: virtualizer.getTotalSize() }}
+            >
+              {items.map((item) => {
+                const row = rows[item.index];
+                if (row?.kind === "balance") {
+                  return (
+                    <BalanceLine
+                      key={row.key}
+                      assertion={row.assertion}
+                      accountName={
+                        accountNames.get(row.assertion.account) ??
+                        row.assertion.account
+                      }
+                      issue={issues?.get(row.assertion.name)?.[0]}
+                      top={item.start}
+                    />
+                  );
+                }
+                return (
+                  row && (
+                    <JournalLine
+                      key={row.key}
+                      row={row}
+                      top={item.start}
+                      issues={issues?.get(row.transaction.name)}
+                      editing={editing?.key === row.key ? editing : null}
+                      active={
+                        cursor?.key === row.key
+                          ? fieldAt(row, cursor.column)
+                          : null
+                      }
+                      onEdit={(field) => {
+                        setCursor({
+                          key: row.key,
+                          column: fieldAt(row, 1) === field ? 1 : 0,
+                        });
+                        setEditing({ key: row.key, field });
+                      }}
+                      onDone={(field, value, exit) => {
+                        finishEdit(row, field, value, exit);
+                      }}
+                      onAddPosting={() => {
+                        setAddingTo(row.transaction.name);
+                      }}
+                      onRemovePosting={() => {
+                        if (row.kind === "posting") {
+                          apply(row, {
+                            kind: "remove",
+                            postingIndex: row.index,
+                          });
+                        }
+                      }}
+                      onAdd={(account, amount, symbol) => {
+                        addPosting(row, account, amount, symbol);
+                      }}
+                      onCancelAdd={() => {
+                        setAddingTo(null);
+                        refocusGrid();
+                      }}
+                    />
+                  )
+                );
+              })}
             </div>
           </div>
-          {query.isPending && (
-            <p className={styles.status}>Loading transactions…</p>
-          )}
-          {query.isSuccess && rows.length === 0 && (
-            <p className={styles.status}>
-              {issuesView
-                ? "No issues match these filters."
-                : "No transactions match these filters."}
-            </p>
-          )}
-          <div
-            role="rowgroup"
-            className={styles.body}
-            style={{ height: virtualizer.getTotalSize() }}
-          >
-            {items.map((item) => {
-              const row = rows[item.index];
-              if (row?.kind === "balance") {
-                return (
-                  <BalanceLine
-                    key={row.key}
-                    assertion={row.assertion}
-                    accountName={
-                      accountNames.get(row.assertion.account) ??
-                      row.assertion.account
-                    }
-                    issue={issues?.get(row.assertion.name)?.[0]}
-                    top={item.start}
-                  />
-                );
-              }
-              return (
-                row && (
-                  <JournalLine
-                    key={row.key}
-                    row={row}
-                    top={item.start}
-                    issues={issues?.get(row.transaction.name)}
-                    editing={editing?.key === row.key ? editing : null}
-                    active={
-                      cursor?.key === row.key
-                        ? fieldAt(row, cursor.column)
-                        : null
-                    }
-                    onEdit={(field) => {
-                      setCursor({
-                        key: row.key,
-                        column: fieldAt(row, 1) === field ? 1 : 0,
-                      });
-                      setEditing({ key: row.key, field });
-                    }}
-                    onDone={(field, value, exit) => {
-                      finishEdit(row, field, value, exit);
-                    }}
-                    onAddPosting={() => {
-                      setAddingTo(row.transaction.name);
-                    }}
-                    onRemovePosting={() => {
-                      if (row.kind === "posting") {
-                        apply(row, { kind: "remove", postingIndex: row.index });
-                      }
-                    }}
-                    onAdd={(account, amount, symbol) => {
-                      addPosting(row, account, amount, symbol);
-                    }}
-                    onCancelAdd={() => {
-                      setAddingTo(null);
-                      refocusGrid();
-                    }}
-                  />
-                )
-              );
-            })}
-          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </AccountOptionsContext>
   );
 }

@@ -384,3 +384,50 @@
   background: rgb(255 255 255 / 0.12);
   color: #fff;
 }
+/* The account picker's list: in the top layer (so the grid's scrolling
+   doesn't clip it), anchored under its input. */
+.picker {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  min-width: max(anchor-size(width), 260px);
+  max-width: 480px;
+  max-height: 280px;
+  margin: 4px 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  font-size: 13px;
+}
+.picker li {
+  padding: 5px 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker li[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+.picker li[aria-disabled="true"] {
+  color: var(--faint);
+  cursor: default;
+}
+.picker mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.picker li[aria-disabled="true"] mark {
+  color: inherit;
+}
+.closedTag {
+  margin-left: 8px;
+  font-size: 11px;
+}

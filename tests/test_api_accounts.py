@@ -59,6 +59,8 @@ def test_create_and_list_accounts() -> None:
                 "effective_start_date": "2020-01-01",
                 "effective_end_date": None,
                 "entity_metadata": {},
+                "etag": create_response["etag"],
+                "update_time": create_response["update_time"],
             }
         ],
         "next_page_token": None,

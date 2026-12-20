@@ -3,9 +3,15 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from family_ledger.api.schemas import CommodityCreate, CommodityResource, ListCommoditiesResponse
+from family_ledger.api.schemas import (
+    CommodityCreate,
+    CommodityResource,
+    CommodityUpdate,
+    ListCommoditiesResponse,
+)
 from family_ledger.models import Commodity
 from family_ledger.services.errors import NotFoundError, commit_or_raise
+from family_ledger.services.etags import check_etag
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
 from family_ledger.services.update_mask import parse_update_mask
@@ -43,13 +49,14 @@ COMMODITY_UPDATE_FIELDS = ("symbol", "ticker", "entity_metadata")
 
 
 def update_commodity(
-    session: Session, commodity: str, payload: CommodityCreate, update_mask: str
+    session: Session, commodity: str, payload: CommodityUpdate, update_mask: str
 ) -> CommodityResource:
     mask = parse_update_mask(update_mask, COMMODITY_UPDATE_FIELDS)
     resource = resource_name("commodities", commodity)
     commodity_row = session.scalar(select(Commodity).where(Commodity.name == resource))
     if commodity_row is None:
         raise NotFoundError(code="commodity_not_found", message="Commodity not found")
+    check_etag(session, commodity_row, payload.etag)
     if "symbol" in mask:
         commodity_row.symbol = payload.symbol
     if "ticker" in mask:
@@ -61,11 +68,12 @@ def update_commodity(
     return serialize_commodity(commodity_row)
 
 
-def delete_commodity(session: Session, commodity: str) -> None:
+def delete_commodity(session: Session, commodity: str, etag: str | None = None) -> None:
     resource = resource_name("commodities", commodity)
     commodity_row = session.scalar(select(Commodity).where(Commodity.name == resource))
     if commodity_row is None:
         raise NotFoundError(code="commodity_not_found", message="Commodity not found")
+    check_etag(session, commodity_row, etag)
     session.delete(commodity_row)
     commit_or_raise(session)
 

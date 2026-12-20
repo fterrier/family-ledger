@@ -73,6 +73,8 @@ def test_create_attachment_without_url_returns_pending_upload(
         "document_url": None,
         "entity_metadata": {"source": "bank"},
         "storage_metadata": {},
+        "etag": body["etag"],
+        "update_time": body["update_time"],
     }
     assert body["name"].startswith("attachments/att_")
     assert "storage_backend" not in body

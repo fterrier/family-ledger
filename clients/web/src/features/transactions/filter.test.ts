@@ -1,3 +1,4 @@
+import { VERSION } from "../../testing/version";
 import { describe, expect, test } from "vitest";
 import { matchesFilters, toListQuery } from "./filter";
 import type { Transaction } from "./rows";
@@ -62,7 +63,7 @@ describe("matchesFilters", () => {
     postings: ReturnType<typeof posting>[],
   ): Transaction => ({
     name: "transactions/t",
-    etag: '"1"',
+    ...VERSION,
     transaction_date,
     tags: [],
     postings,

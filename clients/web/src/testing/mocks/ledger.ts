@@ -1,3 +1,4 @@
+import { VERSION } from "../version";
 import type { components } from "../../lib/api-schema";
 
 type Account = components["schemas"]["AccountResource"];
@@ -27,6 +28,7 @@ export function addAccount(
   dates: { start?: string; end?: string } = {},
 ): Account {
   const account: Account = {
+    ...VERSION,
     name: `accounts/acc-${String(ledger.accounts.length + 1)}`,
     account_name: accountName,
     effective_start_date: dates.start ?? "2000-01-01",
@@ -60,7 +62,7 @@ export function addTransaction(
     transaction_date: date,
     payee,
     narration: null,
-    etag: '"1"',
+    ...VERSION,
     postings: postings.map(([account, amount, symbol = "CHF"]) => ({
       account: account === null ? null : accountResource(account),
       account_name: account,
@@ -80,6 +82,7 @@ export function addBalanceAssertion(
   symbol = "CHF",
 ): BalanceAssertion {
   const assertion: BalanceAssertion = {
+    ...VERSION,
     name: `balanceAssertions/bal_${String(ledger.balanceAssertions.length + 1)}`,
     assertion_date: date,
     account: accountResource(accountName),

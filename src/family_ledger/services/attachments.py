@@ -11,6 +11,7 @@ from family_ledger.config import Settings
 from family_ledger.models import Attachment
 from family_ledger.services import paperless
 from family_ledger.services.errors import NotFoundError, commit_or_raise
+from family_ledger.services.etags import check_etag
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
 from family_ledger.services.update_mask import parse_update_mask
@@ -35,6 +36,8 @@ def serialize_attachment(attachment: Attachment) -> AttachmentResource:
         status=attachment.status,
         document_url=attachment.document_url,
         entity_metadata=attachment.entity_metadata,
+        etag=attachment.etag,
+        update_time=attachment.update_time,
     )
 
 
@@ -161,6 +164,7 @@ def update_attachment(
     document_url: str | None,
     entity_metadata: dict[str, Any],
     update_mask: str,
+    etag: str | None = None,
 ) -> AttachmentResource:
     mask = parse_update_mask(update_mask, ATTACHMENT_UPDATE_FIELDS)
     resolved_name = resource_name("attachments", attachment)
@@ -171,6 +175,7 @@ def update_attachment(
     )
     if attachment_row is None:
         raise NotFoundError(code="attachment_not_found", message="Attachment not found")
+    check_etag(session, attachment_row, etag)
     if "account" in mask:
         attachment_row.account = resolve_account(session, account)
     if "attachment_date" in mask:
@@ -196,11 +201,12 @@ def update_attachment(
     return serialize_attachment(attachment_row)
 
 
-def delete_attachment(session: Session, attachment: str) -> None:
+def delete_attachment(session: Session, attachment: str, etag: str | None = None) -> None:
     resolved_name = resource_name("attachments", attachment)
     attachment_row = session.scalar(select(Attachment).where(Attachment.name == resolved_name))
     if attachment_row is None:
         raise NotFoundError(code="attachment_not_found", message="Attachment not found")
+    check_etag(session, attachment_row, etag)
     session.delete(attachment_row)
     commit_or_raise(session)
 

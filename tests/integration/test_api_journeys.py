@@ -319,3 +319,51 @@ def test_unsplitting_an_accountless_posting_with_no_merge_target_is_a_no_op(
     assert len(body["postings"]) == 2
     assert body["postings"][1]["account"] is None
     assert body["postings"][1]["units"] == {"amount": "100.00", "symbol": "CHF"}
+
+
+def test_conditional_writes_on_postgres(integration_client: TestClient) -> None:
+    # check_etag locks the row (SELECT … FOR UPDATE), which only Postgres does.
+    client = integration_client
+    chf = create_commodity(client, "CHF")
+    checking = create_account(client, "Assets:Bank:Checking")
+    food = create_account(client, "Expenses:Food")
+
+    stale = client.patch(
+        f"/{chf['name']}",
+        json={
+            "commodity": {"symbol": "CHF", "ticker": "X", "etag": '"1"'},
+            "update_mask": "ticker",
+        },
+    )
+    assert stale.status_code == 409
+    current = client.patch(
+        f"/{chf['name']}",
+        json={
+            "commodity": {"symbol": "CHF", "ticker": "X", "etag": chf["etag"]},
+            "update_mask": "ticker",
+        },
+    )
+    assert current.status_code == 200
+    assert current.json()["etag"] != chf["etag"]
+
+    postings = [
+        {"account": checking["name"], "units": {"amount": "-5.00", "symbol": "CHF"}},
+        {"account": food["name"], "units": {"amount": "5.00", "symbol": "CHF"}},
+    ]
+    first = create_transaction(client, "2026-01-15", postings=postings)
+    second = create_transaction(client, "2026-01-16", postings=postings)
+    merged = client.post(
+        "/transactions:merge",
+        json={
+            "primary_transaction": first["name"],
+            "primary_etag": first["etag"],
+            "secondary_transaction": second["name"],
+            "secondary_etag": second["etag"],
+        },
+    )
+    assert merged.status_code == 200, merged.text
+    assert client.get(f"/{first['name']}").status_code == 404
+
+    third = create_transaction(client, "2026-01-17", postings=postings)
+    assert client.delete(f"/{third['name']}", params={"etag": '"1"'}).status_code == 409
+    assert client.delete(f"/{third['name']}", params={"etag": third["etag"]}).status_code == 204

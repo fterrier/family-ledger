@@ -3,9 +3,15 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from family_ledger.api.schemas import AccountCreate, AccountResource, ListAccountsResponse
+from family_ledger.api.schemas import (
+    AccountCreate,
+    AccountResource,
+    AccountUpdate,
+    ListAccountsResponse,
+)
 from family_ledger.models import Account
 from family_ledger.services.errors import NotFoundError, commit_or_raise
+from family_ledger.services.etags import check_etag
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
 from family_ledger.services.update_mask import parse_update_mask
@@ -48,13 +54,14 @@ ACCOUNT_UPDATE_FIELDS = (
 
 
 def update_account(
-    session: Session, account: str, payload: AccountCreate, update_mask: str
+    session: Session, account: str, payload: AccountUpdate, update_mask: str
 ) -> AccountResource:
     mask = parse_update_mask(update_mask, ACCOUNT_UPDATE_FIELDS)
     resource = resource_name("accounts", account)
     account_row = session.scalar(select(Account).where(Account.name == resource))
     if account_row is None:
         raise NotFoundError(code="account_not_found", message="Account not found")
+    check_etag(session, account_row, payload.etag)
     start = (
         payload.effective_start_date
         if "effective_start_date" in mask

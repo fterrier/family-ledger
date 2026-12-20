@@ -6,11 +6,13 @@ from sqlalchemy.orm import Session, selectinload
 from family_ledger.api.schemas import (
     BalanceAssertionCreate,
     BalanceAssertionResource,
+    BalanceAssertionUpdate,
     ListBalanceAssertionsResponse,
     MoneyValue,
 )
 from family_ledger.models import BalanceAssertion
 from family_ledger.services.errors import NotFoundError, commit_or_raise
+from family_ledger.services.etags import check_etag
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
 from family_ledger.services.update_mask import parse_update_mask
@@ -24,6 +26,8 @@ def serialize_balance_assertion(assertion: BalanceAssertion) -> BalanceAssertion
         account=assertion.account.name,
         amount=MoneyValue(amount=assertion.amount, symbol=assertion.symbol),
         entity_metadata=assertion.entity_metadata,
+        etag=assertion.etag,
+        update_time=assertion.update_time,
     )
 
 
@@ -72,7 +76,7 @@ BALANCE_ASSERTION_UPDATE_FIELDS = ("assertion_date", "account", "amount", "entit
 
 
 def update_balance_assertion(
-    session: Session, balance_assertion: str, payload: BalanceAssertionCreate, update_mask: str
+    session: Session, balance_assertion: str, payload: BalanceAssertionUpdate, update_mask: str
 ) -> BalanceAssertionResource:
     mask = parse_update_mask(update_mask, BALANCE_ASSERTION_UPDATE_FIELDS)
     resource = resource_name("balanceAssertions", balance_assertion)
@@ -85,6 +89,7 @@ def update_balance_assertion(
         raise NotFoundError(
             code="balance_assertion_not_found", message="Balance assertion not found"
         )
+    check_etag(session, assertion, payload.etag)
     if "assertion_date" in mask:
         assertion.assertion_date = payload.assertion_date
     if "account" in mask:
@@ -105,13 +110,16 @@ def update_balance_assertion(
     return serialize_balance_assertion(persisted)
 
 
-def delete_balance_assertion(session: Session, balance_assertion: str) -> None:
+def delete_balance_assertion(
+    session: Session, balance_assertion: str, etag: str | None = None
+) -> None:
     resource = resource_name("balanceAssertions", balance_assertion)
     assertion = session.scalar(select(BalanceAssertion).where(BalanceAssertion.name == resource))
     if assertion is None:
         raise NotFoundError(
             code="balance_assertion_not_found", message="Balance assertion not found"
         )
+    check_etag(session, assertion, etag)
     session.delete(assertion)
     commit_or_raise(session)
 

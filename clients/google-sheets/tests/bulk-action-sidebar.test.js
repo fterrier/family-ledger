@@ -585,8 +585,8 @@ const mergedTxApi = {
 
 function makeMergeTestEnv() {
   const rowStore = new Map([
-    [2, { resource_name: 'transactions/txn_1', transaction_date: '2026-01-01', payee: 'A', narration: '', source_account_name: 'Cash', destination_account_name: 'Food', symbol: 'CHF', amount: 10, split_off_amount: '', issues: '', narration_source: 'txn', edit: '' }],
-    [3, { resource_name: 'transactions/txn_2', transaction_date: '2026-01-01', payee: 'B', narration: '', source_account_name: 'Cash', destination_account_name: 'Food', symbol: 'CHF', amount: 20, split_off_amount: '', issues: '', narration_source: 'txn', edit: '' }],
+    [2, { resource_name: 'transactions/txn_1', etag: '"5"', transaction_date: '2026-01-01', payee: 'A', narration: '', source_account_name: 'Cash', destination_account_name: 'Food', symbol: 'CHF', amount: 10, split_off_amount: '', issues: '', narration_source: 'txn', edit: '' }],
+    [3, { resource_name: 'transactions/txn_2', etag: '"6"', transaction_date: '2026-01-01', payee: 'B', narration: '', source_account_name: 'Cash', destination_account_name: 'Food', symbol: 'CHF', amount: 20, split_off_amount: '', issues: '', narration_source: 'txn', edit: '' }],
   ]);
 
   const apiCalls = [];
@@ -625,6 +625,26 @@ test('mergeTransactions calls POST :merge with primary and secondary names', () 
   assert.equal(mergeCall.payload.secondary_transaction, 'transactions/txn_2');
 });
 
+test('mergeTransactions sends both rows\' etags, so a stale merge is refused', () => {
+  const { sandbox, apiCalls } = makeMergeTestEnv();
+  sandbox.mergeTransactions('transactions', [
+    { name: 'transactions/txn_1', span: { start: 2, count: 1 } },
+    { name: 'transactions/txn_2', span: { start: 3, count: 1 } },
+  ]);
+  const mergeCall = apiCalls.find(c => c.path.includes(':merge'));
+  assert.equal(mergeCall.payload.primary_etag, '"5"');
+  assert.equal(mergeCall.payload.secondary_etag, '"6"');
+});
+
+test('mergeTransactions leaves deleting the originals to the server (one atomic call)', () => {
+  const { sandbox, apiCalls } = makeMergeTestEnv();
+  sandbox.mergeTransactions('transactions', [
+    { name: 'transactions/txn_1', span: { start: 2, count: 1 } },
+    { name: 'transactions/txn_2', span: { start: 3, count: 1 } },
+  ]);
+  assert.deepEqual(apiCalls.map(c => c.method), ['post']);
+});
+
 test('mergeTransactions removes both source rows and inserts merged transaction', () => {
   const { sandbox, rowStore } = makeMergeTestEnv();
   sandbox.mergeTransactions('transactions', [
@@ -657,16 +677,6 @@ test('mergeTransactions opens edit sidebar for merged transaction', () => {
   assert.equal(editSidebarCalls[0].classKey, 'transactions');
   assert.equal(editSidebarCalls[0].name, 'transactions/txn_merged');
   assert.ok(editSidebarCalls[0].span && editSidebarCalls[0].span.start > 0, 'span is set');
-});
-
-test('mergeTransactions DELETEs both source transactions via API', () => {
-  const { sandbox, apiCalls } = makeMergeTestEnv();
-  sandbox.mergeTransactions('transactions', [
-    { name: 'transactions/txn_1', span: { start: 2, count: 1 } },
-    { name: 'transactions/txn_2', span: { start: 3, count: 1 } },
-  ]);
-  assert.ok(apiCalls.some(c => c.method === 'delete' && c.path === '/transactions/txn_1'), 'DELETE txn_1');
-  assert.ok(apiCalls.some(c => c.method === 'delete' && c.path === '/transactions/txn_2'), 'DELETE txn_2');
 });
 
 test('mergeTransactions removes both source rows even when session spans are stale', () => {

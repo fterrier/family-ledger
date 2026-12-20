@@ -84,7 +84,7 @@ def test_split_transaction_rejects_stale_etag_with_409() -> None:
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"]["code"] == "transaction_version_mismatch"
+    assert response.json()["detail"]["code"] == "etag_mismatch"
 
 
 def test_split_transaction_rejects_out_of_range_index_with_400() -> None:

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Any, cast
@@ -22,7 +21,7 @@ from family_ledger.api.schemas import (
     TransactionResource,
     UnsplitTransactionRequest,
 )
-from family_ledger.models import Account, Posting, Transaction, next_version
+from family_ledger.models import Account, Posting, Transaction
 from family_ledger.services.account_matching import account_subtree_clause
 from family_ledger.services.errors import (
     ConflictError,
@@ -30,6 +29,7 @@ from family_ledger.services.errors import (
     ValidationError,
     commit_or_raise,
 )
+from family_ledger.services.etags import check_etag
 from family_ledger.services.filtering import (
     Call,
     Composite,
@@ -136,7 +136,8 @@ def serialize_transaction(
         entity_metadata=transaction.entity_metadata,
         import_metadata=import_metadata,
         postings=postings,
-        etag=transaction_etag(transaction),
+        etag=transaction.etag,
+        update_time=transaction.update_time,
     )
 
 
@@ -174,7 +175,7 @@ def _source_id_like_clause(session: Session, pattern: str):
 
 
 def _check_source_ids_available(
-    session: Session, ids: list[str], exclude_names: Sequence[str] = ()
+    session: Session, ids: list[str], exclude_name: str | None = None
 ) -> None:
     if not ids:
         return
@@ -188,20 +189,18 @@ def _check_source_ids_available(
             " WHERE tv = c.v"
         )
         params: dict[str, Any] = {"ids_json": json.dumps(ids)}
-        if exclude_names:
-            exclude_placeholders = ", ".join(f":exclude{i}" for i in range(len(exclude_names)))
-            pg_sql += f" AND t.name NOT IN ({exclude_placeholders})"
-            params.update({f"exclude{i}": name for i, name in enumerate(exclude_names)})
+        if exclude_name:
+            pg_sql += " AND t.name != :exclude"
+            params["exclude"] = exclude_name
         pg_sql += " LIMIT 1"
         rows = session.execute(text(pg_sql).bindparams(**params)).all()
     else:
         id_placeholders = ", ".join(f":id{i}" for i in range(len(ids)))
         params = {f"id{i}": sid for i, sid in enumerate(ids)}
         exclude_sql = "1=1"
-        if exclude_names:
-            exclude_placeholders = ", ".join(f":exclude{i}" for i in range(len(exclude_names)))
-            exclude_sql = f"t.name NOT IN ({exclude_placeholders})"
-            params.update({f"exclude{i}": name for i, name in enumerate(exclude_names)})
+        if exclude_name:
+            exclude_sql = "t.name != :exclude"
+            params["exclude"] = exclude_name
         rows = session.execute(
             text(
                 "SELECT t.name, j.value"
@@ -236,8 +235,8 @@ def persist_transaction(
     # source_native_id uniqueness is deliberately NOT checked here, unlike
     # every other invariant above: it's a cross-transaction import-integrity
     # rule, not a fact about the postings/fields being written, and each
-    # caller's exclusion semantics genuinely differ (create: none; update:
-    # exclude self; merge: exclude both originals it's replacing). Making
+    # caller's exclusion semantics genuinely differ (create and merge: none,
+    # as merge deletes its originals first; update: exclude self). Making
     # persist_transaction itself accept a caller-controlled exclude list
     # for this one check was tried and reverted — it punched an
     # unconstrained hole through an otherwise-trusted chokepoint for the
@@ -258,10 +257,6 @@ def persist_transaction(
     if is_create:
         transaction = Transaction(name=generate_resource_name("transactions", "txn"))
         session.add(transaction)
-
-    # Every persist is a mutation, even a postings-only update_mask — bump
-    # unconditionally (see Transaction.updated_at in models/ledger.py).
-    transaction.updated_at = next_version(transaction.updated_at)
 
     if _masked("transaction_date"):
         transaction.transaction_date = prepared.transaction_date
@@ -306,43 +301,17 @@ def persist_transaction(
     return transaction
 
 
-def get_transaction_row(
-    session: Session, transaction: str, *, for_update: bool = False
-) -> Transaction:
+def get_transaction_row(session: Session, transaction: str) -> Transaction:
     resource = resource_name("transactions", transaction)
     query = (
         select(Transaction)
         .options(selectinload(Transaction.postings).selectinload(Posting.account))
         .where(Transaction.name == resource)
     )
-    if for_update:
-        # Real row lock on Postgres — a concurrent :split/:unsplit on the
-        # same transaction blocks until this one commits, then re-reads the
-        # now-changed updated_at and correctly fails its own precondition
-        # check. Silently dropped (harmless no-op) by SQLite's dialect,
-        # which doesn't support FOR UPDATE — fine, since SQLite's
-        # single-writer model doesn't need real row locking anyway.
-        query = query.with_for_update()
     transaction_row = session.scalar(query)
     if transaction_row is None:
         raise NotFoundError(code="transaction_not_found", message="Transaction not found")
     return transaction_row
-
-
-def transaction_etag(transaction: Transaction) -> str:
-    return f'"{transaction.updated_at}"'
-
-
-def _check_etag(transaction_row: Transaction, etag: str) -> None:
-    current = transaction_etag(transaction_row)
-    if etag != current:
-        raise ConflictError(
-            code="transaction_version_mismatch",
-            message=(
-                f"Transaction was modified since etag {etag}; current etag is {current}."
-                " Reload it and retry."
-            ),
-        )
 
 
 def _cost_or_price_key(
@@ -454,8 +423,8 @@ def _transaction_payload_from_row(
 def split_transaction(
     session: Session, transaction: str, request: SplitTransactionRequest
 ) -> TransactionResource:
-    transaction_row = get_transaction_row(session, transaction, for_update=True)
-    _check_etag(transaction_row, request.etag)
+    transaction_row = get_transaction_row(session, transaction)
+    check_etag(session, transaction_row, request.etag)
 
     postings = transaction_row.postings
     if not (0 <= request.posting_index < len(postings)):
@@ -508,8 +477,8 @@ def split_transaction(
 def unsplit_transaction(
     session: Session, transaction: str, request: UnsplitTransactionRequest
 ) -> TransactionResource:
-    transaction_row = get_transaction_row(session, transaction, for_update=True)
-    _check_etag(transaction_row, request.etag)
+    transaction_row = get_transaction_row(session, transaction)
+    check_etag(session, transaction_row, request.etag)
 
     postings = transaction_row.postings
     if not (0 <= request.posting_index < len(postings)):
@@ -589,12 +558,11 @@ def update_transaction(
     etag: str | None = None,
 ) -> TransactionResource:
     mask = parse_update_mask(update_mask, TRANSACTION_UPDATE_FIELDS)
-    transaction_row = get_transaction_row(session, transaction, for_update=etag is not None)
-    if etag is not None:
-        _check_etag(transaction_row, etag)
+    transaction_row = get_transaction_row(session, transaction)
+    check_etag(session, transaction_row, etag)
     if "import_metadata" in mask:
         _check_source_ids_available(
-            session, _import_metadata_ids(payload), exclude_names=[transaction_row.name]
+            session, _import_metadata_ids(payload), exclude_name=transaction_row.name
         )
     persist_transaction(
         session, payload, transaction=transaction_row, update_mask=",".join(sorted(mask))
@@ -762,8 +730,9 @@ def find_transactions_by_source_id_pattern(
     return [serialize_transaction(row) for row in session.scalars(q).all()]
 
 
-def delete_transaction(session: Session, transaction: str) -> None:
+def delete_transaction(session: Session, transaction: str, etag: str | None = None) -> None:
     transaction_row = get_transaction_row(session, transaction)
+    check_etag(session, transaction_row, etag)
     session.delete(transaction_row)
     commit_or_raise(session)
 
@@ -781,10 +750,27 @@ def _posting_key(p: Posting) -> tuple:
 
 
 def merge_transactions(
-    session: Session, primary_name: str, secondary_name: str
+    session: Session,
+    primary_name: str,
+    secondary_name: str,
+    *,
+    primary_etag: str | None = None,
+    secondary_etag: str | None = None,
 ) -> TransactionResource:
+    """Replaces two transactions with one holding both's postings, in a single
+    commit: the originals are deleted."""
     primary = get_transaction_row(session, primary_name)
     secondary = get_transaction_row(session, secondary_name)
+    if primary.id == secondary.id:
+        raise ValidationError(
+            code="invalid_merge", message="A transaction cannot be merged with itself."
+        )
+    # Locked in a fixed order, so two concurrent merges of the same pair
+    # cannot deadlock.
+    for row, etag in sorted(
+        [(primary, primary_etag), (secondary, secondary_etag)], key=lambda pair: pair[0].id
+    ):
+        check_etag(session, row, etag)
 
     merged_payee = primary.payee or secondary.payee
     merged_narration = primary.narration or secondary.narration
@@ -840,10 +826,10 @@ def merge_transactions(
             for p in result_postings
         ],
     )
-    # The merged transaction legitimately claims the same source_native_ids
-    # its two (still-existing — merge never deletes them) originals already
-    # hold; that's expected, not a real conflict, so both are excluded here.
-    _check_source_ids_available(session, merged_ids, exclude_names=[primary.name, secondary.name])
+    session.delete(primary)
+    session.delete(secondary)
+    session.flush()
+    _check_source_ids_available(session, merged_ids)
     merged = persist_transaction(session, payload)
     commit_or_raise(session)
     return serialize_transaction(_reload_transaction_by_id(session, merged.id))

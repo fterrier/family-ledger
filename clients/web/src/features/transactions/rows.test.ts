@@ -1,3 +1,4 @@
+import { VERSION } from "../../testing/version";
 import { describe, expect, test } from "vitest";
 import { journalRows, type Transaction } from "./rows";
 
@@ -7,7 +8,7 @@ const txn = (name: string, accounts: (string | null)[]): Transaction => ({
   name,
   transaction_date: "2026-03-01",
   payee: "Migros",
-  etag: '"1"',
+  ...VERSION,
   postings: accounts.map((account_name, i) => ({
     account: account_name && `accounts/${account_name}`,
     account_name,
@@ -67,6 +68,7 @@ describe("journalRows with balance assertions", () => {
     transaction_date: date,
   });
   const balance = (name: string, assertion_date: string) => ({
+    ...VERSION,
     name,
     assertion_date,
     account: "accounts/bank",

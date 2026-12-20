@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
 from api_helpers import (
     count_sql_statements,
     create_account,
@@ -10,6 +11,8 @@ from api_helpers import (
     create_transaction,
     make_client,
 )
+
+from family_ledger.services.errors import ValidationError
 
 # Every updatable field: the full replace these tests were written against.
 FULL_UPDATE_MASK = "transaction_date,payee,narration,tags,entity_metadata,import_metadata,postings"
@@ -2030,9 +2033,9 @@ def test_merge_combines_postings_and_source_ids() -> None:
         "zkb:transfer:456",
     ]
 
-    # Originals are NOT deleted
-    assert client.get(f"/{primary['name']}").status_code == 200
-    assert client.get(f"/{secondary['name']}").status_code == 200
+    # The merged transaction replaces the originals.
+    assert client.get(f"/{primary['name']}").status_code == 404
+    assert client.get(f"/{secondary['name']}").status_code == 404
 
 
 def test_merge_deduplicates_identical_postings() -> None:
@@ -2278,81 +2281,107 @@ def test_merge_secondary_source_id_blocks_reimport() -> None:
     assert response.status_code == 409
 
 
-def test_merge_originals_unchanged_after_merge() -> None:
-    client = make_client()
-    checking = create_account(client, "Assets:Checking")
-    equity = create_account(client, "Equity:Opening")
+def _two_mergeable(client, tag: str) -> tuple[dict, dict]:
+    checking = create_account(client, f"Assets:Checking:{tag}")
+    equity = create_account(client, f"Equity:Opening:{tag}")
     create_commodity(client, "CHF")
-
+    postings = [
+        {"account": checking["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
+        {"account": equity["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
+    ]
     primary = create_transaction(
-        client,
-        "2026-06-15",
-        [
-            {"account": checking["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
-            {"account": equity["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
-        ],
-        source_native_ids=["ibkr:orig:1"],
+        client, "2026-06-15", postings, source_native_ids=[f"ibkr:{tag}:1"]
     )
     secondary = create_transaction(
-        client,
-        "2026-06-15",
-        [
-            {"account": checking["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
-            {"account": equity["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
-        ],
-        source_native_ids=["zkb:orig:2"],
+        client, "2026-06-15", postings, source_native_ids=[f"zkb:{tag}:2"]
     )
+    return primary, secondary
 
-    merged_resp = client.post(
+
+def test_merge_replaces_the_originals_atomically() -> None:
+    client = make_client()
+    primary, secondary = _two_mergeable(client, "REPL")
+
+    response = client.post(
         "/transactions:merge",
         json={"primary_transaction": primary["name"], "secondary_transaction": secondary["name"]},
     )
-    assert merged_resp.status_code == 200
-    merged = merged_resp.json()
 
-    # Merged is a new transaction
+    assert response.status_code == 200, response.text
+    merged = response.json()
     assert merged["name"] not in {primary["name"], secondary["name"]}
-    # Originals are untouched
-    primary_after = client.get(f"/{primary['name']}").json()
-    secondary_after = client.get(f"/{secondary['name']}").json()
-    assert primary_after["import_metadata"]["source_native_ids"] == ["ibkr:orig:1"]
-    assert secondary_after["import_metadata"]["source_native_ids"] == ["zkb:orig:2"]
+    assert client.get(f"/{primary['name']}").status_code == 404
+    assert client.get(f"/{secondary['name']}").status_code == 404
+    assert client.get(f"/{merged['name']}").status_code == 200
+    names = [t["name"] for t in client.get("/transactions").json()["transactions"]]
+    assert names == [merged["name"]]
 
 
-def test_merge_originals_can_be_deleted_after_merge() -> None:
+def test_merging_a_transaction_with_itself_is_rejected() -> None:
     client = make_client()
-    checking = create_account(client, "Assets:Checking")
-    equity = create_account(client, "Equity:Opening")
-    create_commodity(client, "CHF")
+    primary, _ = _two_mergeable(client, "SELF")
 
-    primary = create_transaction(
-        client,
-        "2026-06-15",
-        [
-            {"account": checking["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
-            {"account": equity["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
-        ],
-        source_native_ids=["ibkr:del:1"],
-    )
-    secondary = create_transaction(
-        client,
-        "2026-06-15",
-        [
-            {"account": checking["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
-            {"account": equity["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
-        ],
-        source_native_ids=["zkb:del:2"],
+    response = client.post(
+        "/transactions:merge",
+        json={"primary_transaction": primary["name"], "secondary_transaction": primary["name"]},
     )
 
-    merged_resp = client.post(
+    assert response.status_code == 400, response.text
+    assert client.get(f"/{primary['name']}").status_code == 200
+
+
+def test_a_failed_merge_keeps_both_originals(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = make_client()
+    primary, secondary = _two_mergeable(client, "FAIL")
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise ValidationError(code="boom", message="boom")
+
+    monkeypatch.setattr("family_ledger.services.transactions.persist_transaction", fail)
+    response = client.post(
         "/transactions:merge",
         json={"primary_transaction": primary["name"], "secondary_transaction": secondary["name"]},
     )
-    merged_name = merged_resp.json()["name"]
 
-    assert client.delete(f"/{primary['name']}").status_code == 204
-    assert client.delete(f"/{secondary['name']}").status_code == 204
-    assert client.get(f"/{merged_name}").status_code == 200
+    assert response.status_code == 400, response.text
+    assert client.get(f"/{primary['name']}").status_code == 200
+    assert client.get(f"/{secondary['name']}").status_code == 200
+
+
+def test_merge_with_current_etags_succeeds() -> None:
+    client = make_client()
+    primary, secondary = _two_mergeable(client, "ETOK")
+
+    response = client.post(
+        "/transactions:merge",
+        json={
+            "primary_transaction": primary["name"],
+            "primary_etag": primary["etag"],
+            "secondary_transaction": secondary["name"],
+            "secondary_etag": secondary["etag"],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize("stale", ["primary_etag", "secondary_etag"])
+def test_merge_with_a_stale_etag_changes_nothing(stale: str) -> None:
+    client = make_client()
+    primary, secondary = _two_mergeable(client, "ESTALE")
+    body = {
+        "primary_transaction": primary["name"],
+        "primary_etag": primary["etag"],
+        "secondary_transaction": secondary["name"],
+        "secondary_etag": secondary["etag"],
+    }
+
+    response = client.post("/transactions:merge", json={**body, stale: '"1"'})
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "etag_mismatch"
+    names = {t["name"] for t in client.get("/transactions").json()["transactions"]}
+    assert names == {primary["name"], secondary["name"]}
 
 
 def test_list_transactions_last_import() -> None:
@@ -2641,7 +2670,7 @@ def test_transaction_responses_include_etag() -> None:
     created, _, _ = _food_transaction(client)
 
     assert isinstance(created["etag"], str) and created["etag"]
-    assert "update_time" not in created
+    assert created["update_time"]
     fetched = client.get(f"/{created['name']}")
     assert fetched.json()["etag"] == created["etag"]
     listed = client.get("/transactions")
@@ -2680,7 +2709,7 @@ def test_update_with_stale_etag_is_rejected_and_changes_nothing() -> None:
     stale = _patch_payee(client, created, "Coop", etag=created["etag"])
 
     assert stale.status_code == 409
-    assert stale.json()["detail"]["code"] == "transaction_version_mismatch"
+    assert stale.json()["detail"]["code"] == "etag_mismatch"
     assert client.get(f"/{created['name']}").json()["payee"] == "Migros"
 
 

@@ -305,6 +305,8 @@ def test_backfill_bumps_updated_at_only_for_backfilled_transactions(session: Ses
         Posting(account=food, posting_order=2, units_amount=Decimal("10"), units_symbol="CHF")
     )
     session.commit()
+    # Every write bumps the version, the setup's own included.
+    version_a, version_b = unbalanced.updated_at, balanced.updated_at
 
     backfill_unbalanced_transaction_fillers(session)
     session.commit()
@@ -315,8 +317,8 @@ def test_backfill_bumps_updated_at_only_for_backfilled_transactions(session: Ses
     reloaded_b = session.execute(
         select(Transaction).where(Transaction.name == "transactions/txn_b")
     ).scalar_one()
-    assert reloaded_a.updated_at > 1000
-    assert reloaded_b.updated_at == 1000
+    assert reloaded_a.updated_at > version_a
+    assert reloaded_b.updated_at == version_b
 
 
 def test_backfill_is_idempotent_when_run_twice(session: Session) -> None:

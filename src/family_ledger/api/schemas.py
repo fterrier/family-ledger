@@ -63,6 +63,20 @@ class ImportMetadata(BaseModel):
     import_timestamp: datetime | None = None
 
 
+class VersionedResource(BaseModel):
+    # Output-only, changed by every write: the etag (AIP-154) and update_time
+    # (AIP-148). Clients send the etag back to make a write conditional: on
+    # PATCH in the body, on DELETE as ?etag=.
+    etag: str
+    update_time: datetime
+
+
+class Conditional(BaseModel):
+    # PATCH only: when set, the update is rejected with 409 unless it is the
+    # resource's current etag; when omitted, the update is unconditional.
+    etag: str | None = None
+
+
 class AccountData(BaseModel):
     account_name: str
     effective_start_date: date
@@ -70,7 +84,7 @@ class AccountData(BaseModel):
     entity_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class AccountResource(AccountData):
+class AccountResource(AccountData, VersionedResource):
     model_config = ConfigDict(from_attributes=True)
 
     name: str
@@ -80,19 +94,27 @@ class AccountCreate(AccountData):
     pass
 
 
+class AccountUpdate(AccountCreate, Conditional):
+    pass
+
+
 class CommodityData(BaseModel):
     symbol: str
     ticker: str | None = None
     entity_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class CommodityResource(CommodityData):
+class CommodityResource(CommodityData, VersionedResource):
     model_config = ConfigDict(from_attributes=True)
 
     name: str
 
 
 class CommodityCreate(CommodityData):
+    pass
+
+
+class CommodityUpdate(CommodityCreate, Conditional):
     pass
 
 
@@ -103,7 +125,7 @@ class PriceData(BaseModel):
     entity_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class PriceResource(PriceData):
+class PriceResource(PriceData, VersionedResource):
     model_config = ConfigDict(from_attributes=True)
 
     name: str
@@ -113,8 +135,12 @@ class PriceCreate(PriceData):
     pass
 
 
+class PriceUpdate(PriceCreate, Conditional):
+    pass
+
+
 class UpdatePriceRequest(BaseModel):
-    price: PriceCreate
+    price: PriceUpdate
     update_mask: str
 
 
@@ -130,13 +156,17 @@ class BalanceAssertionData(BaseModel):
     entity_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class BalanceAssertionResource(BalanceAssertionData):
+class BalanceAssertionResource(BalanceAssertionData, VersionedResource):
     model_config = ConfigDict(from_attributes=True)
 
     name: str
 
 
 class BalanceAssertionCreate(BalanceAssertionData):
+    pass
+
+
+class BalanceAssertionUpdate(BalanceAssertionCreate, Conditional):
     pass
 
 
@@ -155,7 +185,7 @@ class AttachmentData(BaseModel):
     entity_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class AttachmentResource(AttachmentData):
+class AttachmentResource(AttachmentData, VersionedResource):
     model_config = ConfigDict(from_attributes=True)
 
     name: str
@@ -176,12 +206,16 @@ class AttachmentCreate(BaseModel):
     entity_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class AttachmentUpdate(AttachmentCreate, Conditional):
+    pass
+
+
 class CreateAttachmentRequest(BaseModel):
     attachment: AttachmentCreate
 
 
 class UpdateAttachmentRequest(BaseModel):
-    attachment: AttachmentCreate
+    attachment: AttachmentUpdate
     update_mask: str
 
 
@@ -195,12 +229,8 @@ class TransactionData(BaseModel):
     postings: list[PostingPayload]
 
 
-class TransactionResource(TransactionData):
+class TransactionResource(TransactionData, VersionedResource):
     name: str
-    # Opaque version token (AIP-154), output-only; changes on every write.
-    # Clients echo it back as the optimistic-concurrency precondition on
-    # PATCH (optional) and :split/:unsplit (required).
-    etag: str
 
 
 class TransactionCreate(TransactionData):
@@ -247,7 +277,7 @@ class CreateAccountRequest(BaseModel):
 
 
 class UpdateAccountRequest(BaseModel):
-    account: AccountCreate
+    account: AccountUpdate
     update_mask: str
 
 
@@ -261,7 +291,7 @@ class CreateCommodityRequest(BaseModel):
 
 
 class UpdateCommodityRequest(BaseModel):
-    commodity: CommodityCreate
+    commodity: CommodityUpdate
     update_mask: str
 
 
@@ -279,10 +309,8 @@ class CreateTransactionRequest(BaseModel):
     transaction: TransactionNormalizeData
 
 
-class TransactionUpdateData(TransactionNormalizeData):
-    # When set, the update is rejected with 409 unless it matches the
-    # transaction's current etag; when omitted, the update is unconditional.
-    etag: str | None = None
+class TransactionUpdateData(TransactionNormalizeData, Conditional):
+    pass
 
 
 class UpdateTransactionRequest(BaseModel):
@@ -316,7 +344,7 @@ class CreateBalanceAssertionRequest(BaseModel):
 
 
 class UpdateBalanceAssertionRequest(BaseModel):
-    balance_assertion: BalanceAssertionCreate
+    balance_assertion: BalanceAssertionUpdate
     update_mask: str
 
 
@@ -363,6 +391,10 @@ class ImportResponse(BaseModel):
 class MergeTransactionRequest(BaseModel):
     primary_transaction: str
     secondary_transaction: str
+    # When set, the merge is rejected with 409 unless they are the two
+    # transactions' current etags.
+    primary_etag: str | None = None
+    secondary_etag: str | None = None
 
 
 class SplitTransactionRequest(BaseModel):

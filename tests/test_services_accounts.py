@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
-from family_ledger.api.schemas import AccountCreate
+from family_ledger.api.schemas import AccountUpdate
 from family_ledger.models import Account, Base
 from family_ledger.services import accounts as accounts_service
 from family_ledger.services.errors import NotFoundError
@@ -42,7 +42,7 @@ def test_update_account_modifies_fields_and_returns_updated(session: Session) ->
     updated = accounts_service.update_account(
         session,
         "acc_one",
-        AccountCreate(
+        AccountUpdate(
             account_name="Assets:Bank:Savings",
             effective_start_date=date(2021, 1, 1),
         ),
@@ -59,7 +59,7 @@ def test_update_account_raises_for_missing_account(session: Session) -> None:
         accounts_service.update_account(
             session,
             "acc_missing",
-            AccountCreate(
+            AccountUpdate(
                 account_name="Assets:Bank",
                 effective_start_date=date(2020, 1, 1),
             ),

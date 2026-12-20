@@ -18,6 +18,8 @@ def test_create_and_get_commodity() -> None:
         "symbol": "CHF",
         "ticker": None,
         "entity_metadata": {},
+        "etag": create_response["etag"],
+        "update_time": create_response["update_time"],
     }
 
 

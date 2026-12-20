@@ -58,6 +58,12 @@ transaction_version_mismatch`. `:split` and `:unsplit` require it, because
 `max(now in milliseconds, previous + 1)`, so it strictly increases per
 transaction without a migration (older second-precision values are smaller).
 
+*Update (migration 0016):* every mutable resource except importers is now
+versioned the same way, through one `Versioned` model mixin whose version the
+ORM bumps on every change; `update_time` is back as a timestamp (AIP-148)
+alongside `etag`; `DELETE` accepts `?etag=`; the mismatch code is
+`etag_mismatch`; and `:merge` deletes its two originals in the same commit.
+
 **Balance assertions** are served at `/balanceAssertions`.
 
 ## Consequences

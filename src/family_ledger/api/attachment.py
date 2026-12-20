@@ -79,12 +79,13 @@ def update_attachment(
         document_url=a.document_url,
         entity_metadata=a.entity_metadata,
         update_mask=request.update_mask,
+        etag=a.etag,
     )
 
 
 @router.delete("/attachments/{attachment:path}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_attachment(attachment: str, session: DbSession) -> None:
-    _call_service(attachment_service.delete_attachment, session, attachment)
+def delete_attachment(attachment: str, session: DbSession, etag: str | None = None) -> None:
+    _call_service(attachment_service.delete_attachment, session, attachment, etag)
 
 
 @router.post(

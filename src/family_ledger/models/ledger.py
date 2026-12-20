@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     JSON,
@@ -16,9 +16,10 @@ from sqlalchemy import (
     Numeric,
     Text,
     UniqueConstraint,
+    event,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from family_ledger.models.base import Base
 
@@ -27,15 +28,50 @@ id_type = BigInteger().with_variant(Integer, "sqlite")
 
 
 def next_version(previous: int | None = None) -> int:
-    """The next value of Transaction.updated_at: the current time in epoch
-    milliseconds, but always strictly greater than the previous version, so
-    two writes within the same millisecond (or after a clock step back) still
-    produce different etags. Older rows hold epoch seconds, which are smaller
-    than any millisecond value, so the sequence stays increasing."""
+    """The next value of a Versioned row's updated_at: the current time in
+    epoch milliseconds, but always strictly greater than the previous version,
+    so two writes within the same millisecond (or after a clock step back)
+    still produce different etags."""
     return max(time.time_ns() // 1_000_000, (previous or 0) + 1)
 
 
-class Account(Base):
+class Versioned:
+    """A resource with an etag (AIP-154) and update_time (AIP-148), both
+    derived from `updated_at`, which every change bumps automatically (see
+    _bump_versions): no service has to remember to."""
+
+    updated_at: Mapped[int] = mapped_column(BigInteger, default=next_version)
+    if TYPE_CHECKING:
+        name: str
+
+    @property
+    def etag(self) -> str:
+        return f'"{self.updated_at}"'
+
+    @property
+    def update_time(self) -> datetime:
+        return datetime.fromtimestamp(self.updated_at / 1000, tz=timezone.utc)
+
+
+@event.listens_for(Session, "before_flush")
+def _bump_versions(session: Session, _context: object, _instances: object) -> None:
+    """Bumps the version of every changed Versioned row (each once per flush).
+    A transaction's postings are part of it, so adding, removing or editing one
+    bumps the transaction; other collections (an account's postings) are not."""
+    changed: set[Versioned] = {
+        row
+        for row in session.dirty
+        if isinstance(row, Versioned) and session.is_modified(row, include_collections=False)
+    }
+    for row in (*session.new, *session.dirty, *session.deleted):
+        if isinstance(row, Posting) and row.transaction is not None:
+            changed.add(row.transaction)
+    for row in changed:
+        if row not in session.new:
+            row.updated_at = next_version(row.updated_at)
+
+
+class Account(Versioned, Base):
     __tablename__ = "accounts"
     __table_args__ = (
         CheckConstraint(
@@ -56,7 +92,7 @@ class Account(Base):
     attachments: Mapped[list[Attachment]] = relationship(back_populates="account")
 
 
-class Commodity(Base):
+class Commodity(Versioned, Base):
     __tablename__ = "commodities"
 
     id: Mapped[int] = mapped_column(id_type, primary_key=True, autoincrement=True)
@@ -66,7 +102,7 @@ class Commodity(Base):
     entity_metadata: Mapped[dict[str, Any]] = mapped_column(json_type, default=dict)
 
 
-class Transaction(Base):
+class Transaction(Versioned, Base):
     __tablename__ = "transactions"
 
     id: Mapped[int] = mapped_column(id_type, primary_key=True, autoincrement=True)
@@ -78,11 +114,6 @@ class Transaction(Base):
     source_native_ids: Mapped[list[str]] = mapped_column(json_type, default=list)
     import_timestamp: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     tags: Mapped[list[str]] = mapped_column(json_type, default=list)
-    # Version counter behind the transaction's etag (AIP-154), bumped by
-    # services/transactions.py on every create/mutation via next_version().
-    # The Python-side default is only a safety net for inserts that bypass
-    # persist_transaction.
-    updated_at: Mapped[int] = mapped_column(BigInteger, default=next_version)
 
     postings: Mapped[list[Posting]] = relationship(
         back_populates="transaction",
@@ -129,7 +160,7 @@ class Posting(Base):
     account: Mapped[Account | None] = relationship(back_populates="postings")
 
 
-class Price(Base):
+class Price(Versioned, Base):
     __tablename__ = "prices"
     __table_args__ = (
         UniqueConstraint("price_date", "base_symbol", "quote_symbol", name="prices_date_pair_key"),
@@ -144,7 +175,7 @@ class Price(Base):
     entity_metadata: Mapped[dict[str, Any]] = mapped_column(json_type, default=dict)
 
 
-class BalanceAssertion(Base):
+class BalanceAssertion(Versioned, Base):
     __tablename__ = "balance_assertions"
     __table_args__ = (
         UniqueConstraint(
@@ -170,7 +201,7 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-class Attachment(Base):
+class Attachment(Versioned, Base):
     __tablename__ = "attachments"
     __table_args__ = (
         CheckConstraint(
@@ -204,7 +235,6 @@ class Attachment(Base):
     storage_backend: Mapped[str] = mapped_column(Text)
     storage_deadline_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     entity_metadata: Mapped[dict[str, Any]] = mapped_column(json_type, default=dict)
     storage_metadata: Mapped[dict[str, Any]] = mapped_column(json_type, default=dict)
 

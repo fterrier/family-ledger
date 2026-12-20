@@ -69,7 +69,7 @@ export function applyEdit(
 export function toUpdateBody(
   transaction: Transaction,
 ): Schemas["TransactionUpdateData"] {
-  const { name, postings, ...fields } = transaction;
+  const { name, update_time, postings, ...fields } = transaction;
   return {
     ...fields,
     postings: postings

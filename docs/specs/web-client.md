@@ -148,7 +148,7 @@ the Playwright provider for component tests and MSW for API mocking.
   each test.
 - **Fake ledger reproduces server rules that the UI depends on.** That means
   `update_mask` handling, `account: null` balance filling, `:split` and `:unsplit`
-  with `etag` and `409 transaction_version_mismatch`, and the AIP-160 `filter`
+  with `etag` and `409 etag_mismatch`, and the AIP-160 `filter`
   subset the client sends.
   E2E tests confirm the real backend does the same.
 - **One `renderApp(ui, { url })` helper** in `src/testing/test-utils.tsx` wraps the
@@ -258,7 +258,7 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
   `Tab`/`Shift+Tab` save and move sideways, `Esc` cancels; `u` jumps to the next
   unassigned posting, `i` to the next transaction with issues (both wrap around the
   loaded rows), `+` adds a posting to the transaction under the cursor
-- **multi-select bulk actions**: set the account of unassigned postings, duplicate,
+- **multi-select bulk actions**: set the account of unassigned postings, merge,
   delete; applied as
   per-transaction API calls with bounded concurrency (4 in flight), applied
   optimistically, with a progress indicator and a per-row failure summary (no bulk

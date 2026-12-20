@@ -228,13 +228,18 @@ function mergeTransactions(classKey, entities) {
   var sheet = getOrCreateSheet_(FAMILY_LEDGER_SHEET_NAMES[EntityClass.SHEET_KEY]);
   var sheetConfig = FAMILY_LEDGER_SHEET_REGISTRY[EntityClass.SHEET_KEY];
 
+  // The server replaces both originals with the merged transaction in one
+  // atomic call, refusing it (409) if either changed since it was loaded.
+  var etagOf = function(entity) {
+    var span = resolveEntitySpan_(sheet, sheetConfig, entity.name, entity.span);
+    var row = span && managedSheet_(sheet, sheetConfig).getRows({ start: span.start, count: 1 }, ['etag'])[0];
+    return (row && String(row.etag || '').trim()) || null;
+  };
   var merged = apiFetchJson_('post', '/' + EntityClass.API_COLLECTION_PATH + ':merge', {
     primary_transaction: entities[0].name,
+    primary_etag: etagOf(entities[0]),
     secondary_transaction: entities[1].name,
-  });
-
-  entities.forEach(function(entity) {
-    apiFetchJson_('delete', EntityClass.apiPath_(entity.name));
+    secondary_etag: etagOf(entities[1]),
   });
   deleteEntitySpansFromSheet_(sheet, sheetConfig, entities);
   var mergedSpan = EntityClass.insertFromApiIntoSheet_(merged, context, sheet);

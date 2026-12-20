@@ -107,8 +107,8 @@ def get_transaction(
 
 
 @router.delete("/transactions/{transaction:path}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_transaction(transaction: str, session: DbSession) -> None:
-    _call_service(transactions_service.delete_transaction, session, transaction)
+def delete_transaction(transaction: str, session: DbSession, etag: str | None = None) -> None:
+    _call_service(transactions_service.delete_transaction, session, transaction, etag)
 
 
 @router.post("/transactions:merge", response_model=TransactionResource)
@@ -118,6 +118,8 @@ def merge_transactions(body: MergeTransactionRequest, session: DbSession) -> Tra
         session,
         body.primary_transaction,
         body.secondary_transaction,
+        primary_etag=body.primary_etag,
+        secondary_etag=body.secondary_etag,
     )
 
 

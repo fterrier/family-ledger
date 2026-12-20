@@ -80,5 +80,9 @@ def update_balance_assertion(
     "/balanceAssertions/{balance_assertion:path}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-def delete_balance_assertion(balance_assertion: str, session: DbSession) -> None:
-    _call_service(balance_assertions_service.delete_balance_assertion, session, balance_assertion)
+def delete_balance_assertion(
+    balance_assertion: str, session: DbSession, etag: str | None = None
+) -> None:
+    _call_service(
+        balance_assertions_service.delete_balance_assertion, session, balance_assertion, etag
+    )

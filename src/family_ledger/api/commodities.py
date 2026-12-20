@@ -59,5 +59,5 @@ def update_commodity(
 
 
 @router.delete("/commodities/{commodity:path}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_commodity(commodity: str, session: DbSession) -> None:
-    _call_service(commodities_service.delete_commodity, session, commodity)
+def delete_commodity(commodity: str, session: DbSession, etag: str | None = None) -> None:
+    _call_service(commodities_service.delete_commodity, session, commodity, etag)

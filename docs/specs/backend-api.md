@@ -71,6 +71,12 @@ Updatable fields per resource:
 
 The body must still validate as a complete resource (required fields present), even for fields outside the mask.
 
+## Versions (etags)
+
+Every resource except importers carries two output-only fields that change whenever the stored resource changes: `etag` (AIP-154), an opaque quoted string, and `update_time` (AIP-148). A write can be made conditional on the version it was based on: `PATCH` takes the etag in the resource (`account.etag`, `transaction.etag`, …), `DELETE` as `?etag=`, and `:merge` as `primary_etag`/`secondary_etag`. A stale etag is rejected with `409 etag_mismatch` and nothing is written; without one (or with an empty one) the write is unconditional. Creates take no etag. `:split` and `:unsplit` require it, since `posting_index` is only meaningful for a known version.
+
+The version is bumped automatically by the ORM on every change to a row, a change to a transaction's postings included (`Versioned` in `models/ledger.py`), so no write path can forget it.
+
 ## Accounts
 
 - `GET /accounts`
@@ -136,13 +142,13 @@ weight in that currency (`converted_weights`).
 
 A posting's `account` is optional; `null` represents money not yet assigned to any account. Whenever a transaction's postings are (re)written by any of the routes below, the server appends one additional `account: null` posting per currency if the given postings don't already sum to zero within tolerance — a transaction's stored postings are therefore always fully balanced. There is no separate `issues`/imbalance field on a transaction response; any structural gap is represented directly as an `account: null` posting. See [domain-model.md](domain-model.md) and ADR 0012.
 
-Every transaction response includes an opaque `etag` string (AIP-154) that changes on every mutation, even two within the same second. `PATCH` accepts it as `transaction.etag`: when given, a stale value is rejected with `409 transaction_version_mismatch` and nothing is written; when omitted, the update is unconditional. `:split` and `:unsplit` require the `etag` of the version they were based on, since `posting_index` is only meaningful for a known version.
+Transactions carry an `etag` like every resource (see [Versions](#versions-etags)); `:split` and `:unsplit` require it.
 
 `POST /transactions/{transaction}:split` splits part of a posting's amount off into a new, unassigned posting, leaving the target's own account, cost, and price unchanged. Body: `posting_index` (0-based), `split_off_amount` (required — the remainder is always unassigned; there is no mode to redirect the split amount to an existing account or to set a posting's amount directly), `etag`. A cost- or price-bearing posting can be split; its rate is copied verbatim onto the new remainder posting.
 
 `POST /transactions/{transaction}:unsplit` removes `posting_index`, merging its amount into an auto-detected destination: the first other posting in the transaction that matches `posting_index`'s symbol, cost, price, **and weight sign**. The match can itself be an unassigned posting. If no such posting exists, an unassigned `posting_index` is simply removed (which, since storage is always balance-filled, immediately reopens and re-fills the same gap — a no-op on the resulting postings, though the `etag` still changes and the posting's own `entity_metadata`, if any, is not preserved); an accounted `posting_index` is rejected with `400 merge_target_not_found` rather than having its amount silently discarded. Merging never touches `narration` — the surviving posting's own narration is left exactly as it was, and no promotion to the transaction-level `narration` happens. Body: `posting_index`, `etag`.
 
-`POST /transactions:merge` combines two transactions' postings, deduplicating postings that already match on account/amount/symbol/cost/price and preferring the primary transaction's `payee`/`narration` when set.
+`POST /transactions:merge` replaces two transactions with one, in a single commit: the merged transaction combines their postings, deduplicating postings that already match on account/amount/symbol/cost/price, takes the primary's date, prefers the primary's `payee`/`narration` when set, and holds both's import ids; the two originals are deleted. Body: `primary_transaction`, `secondary_transaction`, and optionally `primary_etag`, `secondary_etag`. Merging a transaction with itself is rejected with `400 invalid_merge`.
 
 ## Prices
 

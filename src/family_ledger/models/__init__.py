@@ -8,7 +8,6 @@ from family_ledger.models.ledger import (
     Posting,
     Price,
     Transaction,
-    next_version,
 )
 
 __all__ = [
@@ -21,5 +20,4 @@ __all__ = [
     "Posting",
     "Price",
     "Transaction",
-    "next_version",
 ]

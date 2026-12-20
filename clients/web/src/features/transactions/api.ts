@@ -230,10 +230,7 @@ export function useSaveTransaction(onError: (message: string) => void) {
         `Could not save ${transaction.payee ?? "transaction"}: ${errorMessage(error)}`,
       );
       // Changed elsewhere: show the current version.
-      if (
-        error instanceof ApiError &&
-        error.code === "transaction_version_mismatch"
-      ) {
+      if (error instanceof ApiError && error.code === "etag_mismatch") {
         void queryClient.invalidateQueries({ queryKey: ["transactions"] });
       }
     },

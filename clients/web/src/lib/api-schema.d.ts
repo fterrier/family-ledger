@@ -464,8 +464,33 @@ export interface components {
       entity_metadata?: {
         [key: string]: unknown;
       };
+      /** Etag */
+      etag: string;
       /** Name */
       name: string;
+      /**
+       * Update Time
+       * Format: date-time
+       */
+      update_time: string;
+    };
+    /** AccountUpdate */
+    AccountUpdate: {
+      /** Account Name */
+      account_name: string;
+      /** Effective End Date */
+      effective_end_date?: string | null;
+      /**
+       * Effective Start Date
+       * Format: date
+       */
+      effective_start_date: string;
+      /** Entity Metadata */
+      entity_metadata?: {
+        [key: string]: unknown;
+      };
+      /** Etag */
+      etag?: string | null;
     };
     /** AttachmentCreate */
     AttachmentCreate: {
@@ -502,6 +527,8 @@ export interface components {
       entity_metadata?: {
         [key: string]: unknown;
       };
+      /** Etag */
+      etag: string;
       /** Media Type */
       media_type?: string | null;
       /** Name */
@@ -514,6 +541,33 @@ export interface components {
       storage_metadata?: {
         [key: string]: unknown;
       };
+      /**
+       * Update Time
+       * Format: date-time
+       */
+      update_time: string;
+    };
+    /** AttachmentUpdate */
+    AttachmentUpdate: {
+      /** Account */
+      account: string;
+      /**
+       * Attachment Date
+       * Format: date
+       */
+      attachment_date: string;
+      /** Document Url */
+      document_url?: string | null;
+      /** Entity Metadata */
+      entity_metadata?: {
+        [key: string]: unknown;
+      };
+      /** Etag */
+      etag?: string | null;
+      /** Media Type */
+      media_type?: string | null;
+      /** Original Filename */
+      original_filename: string;
     };
     /** BalanceAssertionCreate */
     BalanceAssertionCreate: {
@@ -544,8 +598,32 @@ export interface components {
       entity_metadata?: {
         [key: string]: unknown;
       };
+      /** Etag */
+      etag: string;
       /** Name */
       name: string;
+      /**
+       * Update Time
+       * Format: date-time
+       */
+      update_time: string;
+    };
+    /** BalanceAssertionUpdate */
+    BalanceAssertionUpdate: {
+      /** Account */
+      account: string;
+      amount: components["schemas"]["MoneyValue-Input"];
+      /**
+       * Assertion Date
+       * Format: date
+       */
+      assertion_date: string;
+      /** Entity Metadata */
+      entity_metadata?: {
+        [key: string]: unknown;
+      };
+      /** Etag */
+      etag?: string | null;
     };
     /** Body_upload_attachment_attachments__attachment__upload_post */
     Body_upload_attachment_attachments__attachment__upload_post: {
@@ -571,8 +649,28 @@ export interface components {
       entity_metadata?: {
         [key: string]: unknown;
       };
+      /** Etag */
+      etag: string;
       /** Name */
       name: string;
+      /** Symbol */
+      symbol: string;
+      /** Ticker */
+      ticker?: string | null;
+      /**
+       * Update Time
+       * Format: date-time
+       */
+      update_time: string;
+    };
+    /** CommodityUpdate */
+    CommodityUpdate: {
+      /** Entity Metadata */
+      entity_metadata?: {
+        [key: string]: unknown;
+      };
+      /** Etag */
+      etag?: string | null;
       /** Symbol */
       symbol: string;
       /** Ticker */
@@ -751,8 +849,12 @@ export interface components {
     };
     /** MergeTransactionRequest */
     MergeTransactionRequest: {
+      /** Primary Etag */
+      primary_etag?: string | null;
       /** Primary Transaction */
       primary_transaction: string;
+      /** Secondary Etag */
+      secondary_etag?: string | null;
       /** Secondary Transaction */
       secondary_transaction: string;
     };
@@ -878,6 +980,8 @@ export interface components {
       entity_metadata?: {
         [key: string]: unknown;
       };
+      /** Etag */
+      etag: string;
       /** Name */
       name: string;
       /**
@@ -886,6 +990,28 @@ export interface components {
        */
       price_date: string;
       quote: components["schemas"]["MoneyValue-Output"];
+      /**
+       * Update Time
+       * Format: date-time
+       */
+      update_time: string;
+    };
+    /** PriceUpdate */
+    PriceUpdate: {
+      /** Base Symbol */
+      base_symbol: string;
+      /** Entity Metadata */
+      entity_metadata?: {
+        [key: string]: unknown;
+      };
+      /** Etag */
+      etag?: string | null;
+      /**
+       * Price Date
+       * Format: date
+       */
+      price_date: string;
+      quote: components["schemas"]["MoneyValue-Input"];
     };
     /** QueryColumn */
     QueryColumn: {
@@ -994,6 +1120,11 @@ export interface components {
        * Format: date
        */
       transaction_date: string;
+      /**
+       * Update Time
+       * Format: date-time
+       */
+      update_time: string;
     };
     /** TransactionUpdateData */
     TransactionUpdateData: {
@@ -1027,25 +1158,25 @@ export interface components {
     };
     /** UpdateAccountRequest */
     UpdateAccountRequest: {
-      account: components["schemas"]["AccountCreate"];
+      account: components["schemas"]["AccountUpdate"];
       /** Update Mask */
       update_mask: string;
     };
     /** UpdateAttachmentRequest */
     UpdateAttachmentRequest: {
-      attachment: components["schemas"]["AttachmentCreate"];
+      attachment: components["schemas"]["AttachmentUpdate"];
       /** Update Mask */
       update_mask: string;
     };
     /** UpdateBalanceAssertionRequest */
     UpdateBalanceAssertionRequest: {
-      balance_assertion: components["schemas"]["BalanceAssertionCreate"];
+      balance_assertion: components["schemas"]["BalanceAssertionUpdate"];
       /** Update Mask */
       update_mask: string;
     };
     /** UpdateCommodityRequest */
     UpdateCommodityRequest: {
-      commodity: components["schemas"]["CommodityCreate"];
+      commodity: components["schemas"]["CommodityUpdate"];
       /** Update Mask */
       update_mask: string;
     };
@@ -1064,7 +1195,7 @@ export interface components {
     };
     /** UpdatePriceRequest */
     UpdatePriceRequest: {
-      price: components["schemas"]["PriceCreate"];
+      price: components["schemas"]["PriceUpdate"];
       /** Update Mask */
       update_mask: string;
     };
@@ -1374,7 +1505,9 @@ export interface operations {
   };
   delete_attachment_attachments__attachment__delete: {
     parameters: {
-      query?: never;
+      query?: {
+        etag?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -1581,7 +1714,9 @@ export interface operations {
   };
   delete_balance_assertion_balanceAssertions__balance_assertion__delete: {
     parameters: {
-      query?: never;
+      query?: {
+        etag?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -1751,7 +1886,9 @@ export interface operations {
   };
   delete_commodity_commodities__commodity__delete: {
     parameters: {
-      query?: never;
+      query?: {
+        etag?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -2114,7 +2251,9 @@ export interface operations {
   };
   delete_price_prices__price__delete: {
     parameters: {
-      query?: never;
+      query?: {
+        etag?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -2291,7 +2430,9 @@ export interface operations {
   };
   delete_transaction_transactions__transaction__delete: {
     parameters: {
-      query?: never;
+      query?: {
+        etag?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };

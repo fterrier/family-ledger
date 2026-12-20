@@ -140,7 +140,7 @@ export const handlers = [
       return HttpResponse.json(
         {
           detail: {
-            code: "transaction_version_mismatch",
+            code: "etag_mismatch",
             message: `Transaction was modified since etag ${etag}; current etag is ${stored.etag}.`,
           },
         },

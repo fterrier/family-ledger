@@ -55,5 +55,5 @@ def update_price(
 
 
 @router.delete("/prices/{price:path}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_price(price: str, session: DbSession) -> None:
-    _call_service(prices_service.delete_price, session, price)
+def delete_price(price: str, session: DbSession, etag: str | None = None) -> None:
+    _call_service(prices_service.delete_price, session, price, etag)

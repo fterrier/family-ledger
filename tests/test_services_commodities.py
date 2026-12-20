@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
-from family_ledger.api.schemas import CommodityCreate
+from family_ledger.api.schemas import CommodityUpdate
 from family_ledger.models import Base, Commodity
 from family_ledger.services import commodities as commodities_service
 from family_ledger.services.errors import NotFoundError
@@ -35,7 +35,7 @@ def test_update_commodity_modifies_symbol_and_returns_updated(session: Session) 
     updated = commodities_service.update_commodity(
         session,
         "cmd_old",
-        CommodityCreate(symbol="CHF"),
+        CommodityUpdate(symbol="CHF"),
         update_mask=",".join(commodities_service.COMMODITY_UPDATE_FIELDS),
     )
 
@@ -48,7 +48,7 @@ def test_update_commodity_raises_for_missing_commodity(session: Session) -> None
         commodities_service.update_commodity(
             session,
             "cmd_missing",
-            CommodityCreate(symbol="CHF"),
+            CommodityUpdate(symbol="CHF"),
             update_mask=",".join(commodities_service.COMMODITY_UPDATE_FIELDS),
         )
 

@@ -1,3 +1,4 @@
+import { VERSION } from "../../testing/version";
 import { describe, expect, test } from "vitest";
 import { type Cursor, fieldAt, findNext, moveCursor } from "./cursor";
 import { journalRows, type Transaction } from "./rows";
@@ -6,7 +7,7 @@ const txn = (name: string, accounts: (string | null)[]): Transaction => ({
   name,
   transaction_date: "2026-03-01",
   payee: "Migros",
-  etag: '"1"',
+  ...VERSION,
   postings: accounts.map((account_name) => ({
     account: account_name && `accounts/${account_name}`,
     account_name,
@@ -24,6 +25,7 @@ const rows = journalRows(
   {
     balances: [
       {
+        ...VERSION,
         name: "b/1",
         account: "accounts/Assets:Bank",
         assertion_date: "2026-03-01",

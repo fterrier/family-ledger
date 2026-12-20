@@ -8,9 +8,16 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from family_ledger.api.schemas import ListPricesResponse, MoneyValue, PriceCreate, PriceResource
+from family_ledger.api.schemas import (
+    ListPricesResponse,
+    MoneyValue,
+    PriceCreate,
+    PriceResource,
+    PriceUpdate,
+)
 from family_ledger.models import Price
 from family_ledger.services.errors import NotFoundError, commit_or_raise
+from family_ledger.services.etags import check_etag
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
 from family_ledger.services.update_mask import parse_update_mask
@@ -150,6 +157,8 @@ def serialize_price(price: Price) -> PriceResource:
         base_symbol=price.base_symbol,
         quote=MoneyValue(amount=price.price_per_unit, symbol=price.quote_symbol),
         entity_metadata=price.entity_metadata,
+        etag=price.etag,
+        update_time=price.update_time,
     )
 
 
@@ -176,11 +185,12 @@ def get_price_by_name(session: Session, price: str) -> PriceResource:
     return serialize_price(price_row)
 
 
-def delete_price(session: Session, price: str) -> None:
+def delete_price(session: Session, price: str, etag: str | None = None) -> None:
     resource = resource_name("prices", price)
     price_row = session.scalar(select(Price).where(Price.name == resource))
     if price_row is None:
         raise NotFoundError(code="price_not_found", message="Price not found")
+    check_etag(session, price_row, etag)
     session.delete(price_row)
     commit_or_raise(session)
 
@@ -205,13 +215,14 @@ PRICE_UPDATE_FIELDS = ("price_date", "base_symbol", "quote", "entity_metadata")
 
 
 def update_price(
-    session: Session, price: str, payload: PriceCreate, update_mask: str
+    session: Session, price: str, payload: PriceUpdate, update_mask: str
 ) -> PriceResource:
     mask = parse_update_mask(update_mask, PRICE_UPDATE_FIELDS)
     resource = resource_name("prices", price)
     price_row = session.scalar(select(Price).where(Price.name == resource))
     if price_row is None:
         raise NotFoundError(code="price_not_found", message="Price not found")
+    check_etag(session, price_row, payload.etag)
     symbols = set()
     if "base_symbol" in mask:
         symbols.add(payload.base_symbol)

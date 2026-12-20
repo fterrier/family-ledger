@@ -1,3 +1,4 @@
+import { VERSION } from "../../testing/version";
 import { describe, expect, test } from "vitest";
 import { applyEdit, isActiveOn, toUpdateBody } from "./edit";
 import type { Transaction } from "./rows";
@@ -10,6 +11,7 @@ const transaction: Transaction = {
   payee: "Migros",
   narration: "Groceries",
   etag: '"7"',
+  update_time: VERSION.update_time,
   tags: ["food"],
   postings: [
     {
@@ -129,6 +131,7 @@ describe("toUpdateBody", () => {
 
 describe("isActiveOn", () => {
   const account = {
+    ...VERSION,
     name: "accounts/a",
     account_name: "Expenses:Food",
     effective_start_date: "2026-01-01",

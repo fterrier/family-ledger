@@ -1267,7 +1267,7 @@ def test_split_transaction_rejects_stale_etag(session: Session) -> None:
                 etag=created.etag,
             ),
         )
-    assert exc_info.value.code == "transaction_version_mismatch"
+    assert exc_info.value.code == "etag_mismatch"
 
 
 def test_unsplit_transaction_auto_merges_into_first_sign_matching_posting(
@@ -1652,7 +1652,7 @@ def test_unsplit_transaction_rejects_stale_etag(session: Session) -> None:
             # must be rejected rather than merging against shifted indexes.
             UnsplitTransactionRequest(posting_index=2, etag=created.etag),
         )
-    assert exc_info.value.code == "transaction_version_mismatch"
+    assert exc_info.value.code == "etag_mismatch"
 
 
 def test_unsplit_transaction_no_match_on_symbol_mismatch_rejects_accounted_posting(
@@ -1879,38 +1879,12 @@ def test_check_source_ids_available_postgresql_omits_is_null_when_exclude_none()
 
 
 def test_check_source_ids_available_postgresql_omits_is_null_when_exclude_given() -> None:
-    # When exclude_names is provided the clause must be "t.name NOT IN (...)"
-    # (no IS NULL), so psycopg3 can infer the type from the VARCHAR column comparison.
+    # The exclusion compares to the VARCHAR column (no IS NULL), so psycopg3
+    # can infer the parameter's type.
     fake = _CapturingFakeSession("postgresql")
     transactions_service._check_source_ids_available(
-        cast(Session, fake), ["ibkr:12345678"], exclude_names=["transactions/txn_abc"]
+        cast(Session, fake), ["ibkr:12345678"], exclude_name="transactions/txn_abc"
     )
     assert fake.captured_sql, "expected SQL to be executed"
-    assert "IS NULL" not in fake.captured_sql[0], (
-        "PostgreSQL SQL must not use 'IS NULL' for the exclude parameter even "
-        "when exclude_names is provided"
-    )
-    assert "NOT IN" in fake.captured_sql[0]
-
-
-def test_check_source_ids_available_excludes_multiple_names() -> None:
-    # merge_transactions excludes both the primary and secondary transaction
-    # names at once (they legitimately already hold the source ids the
-    # merged transaction is about to claim) — exercised at the API/
-    # integration level by the merge tests, this pins the underlying
-    # multi-name SQL directly for both dialects.
-    pg = _CapturingFakeSession("postgresql")
-    transactions_service._check_source_ids_available(
-        cast(Session, pg),
-        ["ibkr:12345678"],
-        exclude_names=["transactions/txn_a", "transactions/txn_b"],
-    )
-    assert "NOT IN" in pg.captured_sql[0]
-
-    sqlite = _CapturingFakeSession("sqlite")
-    transactions_service._check_source_ids_available(
-        cast(Session, sqlite),
-        ["ibkr:12345678"],
-        exclude_names=["transactions/txn_a", "transactions/txn_b"],
-    )
-    assert "NOT IN" in sqlite.captured_sql[0]
+    assert "IS NULL" not in fake.captured_sql[0]
+    assert "t.name != :exclude" in fake.captured_sql[0]

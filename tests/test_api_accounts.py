@@ -7,6 +7,7 @@ from api_helpers import (
     create_balance_assertion,
     create_commodity,
     create_transaction,
+    error_reason,
     make_client,
     make_unauthenticated_client,
     pad,
@@ -19,7 +20,7 @@ def test_ledger_routes_require_authentication() -> None:
     response = client.get("/accounts")
 
     assert response.status_code == 401
-    assert response.json()["detail"]["code"] == "unauthenticated"
+    assert error_reason(response) == "UNAUTHENTICATED"
 
 
 def test_ledger_routes_reject_invalid_token() -> None:
@@ -28,7 +29,7 @@ def test_ledger_routes_reject_invalid_token() -> None:
     response = client.get("/accounts")
 
     assert response.status_code == 401
-    assert response.json()["detail"]["code"] == "unauthenticated"
+    assert error_reason(response) == "UNAUTHENTICATED"
 
 
 def test_ledger_routes_reject_partial_token() -> None:
@@ -37,7 +38,7 @@ def test_ledger_routes_reject_partial_token() -> None:
     response = client.get("/accounts")
 
     assert response.status_code == 401
-    assert response.json()["detail"]["code"] == "unauthenticated"
+    assert error_reason(response) == "UNAUTHENTICATED"
 
 
 def test_create_and_list_accounts() -> None:
@@ -63,7 +64,7 @@ def test_create_and_list_accounts() -> None:
                 "update_time": create_response["update_time"],
             }
         ],
-        "next_page_token": None,
+        "next_page_token": "",
     }
 
 
@@ -88,7 +89,7 @@ def test_list_accounts_supports_pagination() -> None:
 
     assert second_page.status_code == 200
     assert len(second_page.json()["accounts"]) == 1
-    assert second_page.json()["next_page_token"] is None
+    assert second_page.json()["next_page_token"] == ""
 
 
 def test_patch_account_updates_name_and_dates() -> None:
@@ -99,13 +100,11 @@ def test_patch_account_updates_name_and_dates() -> None:
     patch_resp = client.patch(
         f"/{account_name}",
         json={
-            "account": {
-                "account_name": "Assets:Bank:Checking:Family:Renamed",
-                "effective_start_date": "2020-01-01",
-                "effective_end_date": "2024-12-31",
-            },
-            "update_mask": "account_name,effective_start_date,effective_end_date",
+            "account_name": "Assets:Bank:Checking:Family:Renamed",
+            "effective_start_date": "2020-01-01",
+            "effective_end_date": "2024-12-31",
         },
+        params={"update_mask": "account_name,effective_start_date,effective_end_date"},
     )
 
     assert patch_resp.status_code == 200
@@ -122,16 +121,14 @@ def test_patch_account_not_found_returns_404() -> None:
     resp = client.patch(
         "/accounts/acc_nonexistent",
         json={
-            "account": {
-                "account_name": "Assets:Bank:Checking",
-                "effective_start_date": "2020-01-01",
-            },
-            "update_mask": "account_name",
+            "account_name": "Assets:Bank:Checking",
+            "effective_start_date": "2020-01-01",
         },
+        params={"update_mask": "account_name"},
     )
 
     assert resp.status_code == 404
-    assert resp.json()["detail"]["code"] == "account_not_found"
+    assert error_reason(resp) == "ACCOUNT_NOT_FOUND"
 
 
 def test_patch_account_rejects_end_before_start() -> None:
@@ -141,17 +138,15 @@ def test_patch_account_rejects_end_before_start() -> None:
     resp = client.patch(
         f"/{created['name']}",
         json={
-            "account": {
-                "account_name": "Assets:Bank:Checking:Family",
-                "effective_start_date": "2020-06-01",
-                "effective_end_date": "2020-01-01",
-            },
-            "update_mask": "account_name,effective_start_date,effective_end_date",
+            "account_name": "Assets:Bank:Checking:Family",
+            "effective_start_date": "2020-06-01",
+            "effective_end_date": "2020-01-01",
         },
+        params={"update_mask": "account_name,effective_start_date,effective_end_date"},
     )
 
     assert resp.status_code == 400
-    assert resp.json()["detail"]["code"] == "invalid_effective_date_range"
+    assert error_reason(resp) == "INVALID_EFFECTIVE_DATE_RANGE"
 
 
 # ---------------------------------------------------------------------------
@@ -194,7 +189,7 @@ def test_pad_rejects_unknown_account() -> None:
     response = client.get("/accounts/acc_missing:pad?date=2026-01-01")
 
     assert response.status_code == 404
-    assert response.json()["detail"]["code"] == "account_not_found"
+    assert error_reason(response) == "ACCOUNT_NOT_FOUND"
 
 
 def test_pad_cost_tracked_account_returns_400() -> None:
@@ -220,7 +215,7 @@ def test_pad_cost_tracked_account_returns_400() -> None:
     response = client.get(f"/{portfolio['name']}:pad?date=2026-01-01")
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "pad_cost_tracked_account"
+    assert error_reason(response) == "PAD_COST_TRACKED_ACCOUNT"
 
 
 def test_pad_transaction_with_multiple_postings_to_same_account_not_double_counted() -> None:

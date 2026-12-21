@@ -19,12 +19,13 @@ from family_ledger.api.schemas import (
     TransactionCreate,
     TransactionNormalizeData,
     TransactionResource,
+    TransactionUpdateData,
     UnsplitTransactionRequest,
 )
 from family_ledger.models import Account, Posting, Transaction
 from family_ledger.services.account_matching import account_subtree_clause
 from family_ledger.services.errors import (
-    ConflictError,
+    AlreadyExistsError,
     NotFoundError,
     ValidationError,
     commit_or_raise,
@@ -48,7 +49,7 @@ from family_ledger.services.transaction_balancing import (
     decimal_to_string,
     persisted_posting_weight,
 )
-from family_ledger.services.update_mask import parse_update_mask
+from family_ledger.services.update_mask import apply_patch, parse_update_mask
 from family_ledger.services.validation import resource_name
 
 
@@ -212,8 +213,8 @@ def _check_source_ids_available(
         ).all()
     if rows:
         owner, sid = rows[0]
-        raise ConflictError(
-            code="integrity_error",
+        raise AlreadyExistsError(
+            code="already_exists",
             message=f"source_native_ids already contains: {sid!r} (on {owner})",
         )
 
@@ -553,13 +554,15 @@ TRANSACTION_UPDATE_FIELDS = (
 def update_transaction(
     session: Session,
     transaction: str,
-    payload: TransactionCreate | TransactionNormalizeData,
-    update_mask: str,
-    etag: str | None = None,
+    patch: TransactionUpdateData,
+    update_mask: str | None,
 ) -> TransactionResource:
-    mask = parse_update_mask(update_mask, TRANSACTION_UPDATE_FIELDS)
+    mask = parse_update_mask(update_mask, TRANSACTION_UPDATE_FIELDS, patch.model_fields_set)
     transaction_row = get_transaction_row(session, transaction)
-    check_etag(session, transaction_row, etag)
+    check_etag(session, transaction_row, patch.etag)
+    payload = apply_patch(
+        serialize_transaction(transaction_row), patch, mask, TransactionNormalizeData
+    )
     if "import_metadata" in mask:
         _check_source_ids_available(
             session, _import_metadata_ids(payload), exclude_name=transaction_row.name

@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
 
-from family_ledger.api._helpers import DbSession, _call_service
+from family_ledger.api._helpers import DbSession, UpdateMask
 from family_ledger.api.auth import require_api_token
 from family_ledger.api.schemas import (
+    CommodityCreate,
     CommodityResource,
-    CreateCommodityRequest,
+    CommodityUpdate,
     ListCommoditiesResponse,
-    UpdateCommodityRequest,
 )
 from family_ledger.services import commodities as commodities_service
 
@@ -21,8 +21,7 @@ def list_commodities(
     page_size: int | None = None,
     page_token: str | None = None,
 ) -> ListCommoditiesResponse:
-    return _call_service(
-        commodities_service.list_commodities_page,
+    return commodities_service.list_commodities_page(
         session,
         page_size=page_size,
         page_token=page_token,
@@ -34,30 +33,30 @@ def list_commodities(
     response_model=CommodityResource,
     status_code=status.HTTP_201_CREATED,
 )
-def create_commodity(request: CreateCommodityRequest, session: DbSession) -> CommodityResource:
-    return _call_service(commodities_service.create_commodity, session, request.commodity)
+def create_commodity(body: CommodityCreate, session: DbSession) -> CommodityResource:
+    return commodities_service.create_commodity(session, body)
 
 
 @router.get("/commodities/{commodity:path}", response_model=CommodityResource)
 def get_commodity(commodity: str, session: DbSession) -> CommodityResource:
-    return _call_service(commodities_service.get_commodity_by_name, session, commodity)
+    return commodities_service.get_commodity_by_name(session, commodity)
 
 
 @router.patch("/commodities/{commodity:path}", response_model=CommodityResource)
 def update_commodity(
     commodity: str,
-    request: UpdateCommodityRequest,
+    body: CommodityUpdate,
     session: DbSession,
+    update_mask: UpdateMask = None,
 ) -> CommodityResource:
-    return _call_service(
-        commodities_service.update_commodity,
+    return commodities_service.update_commodity(
         session,
         commodity,
-        request.commodity,
-        request.update_mask,
+        body,
+        update_mask,
     )
 
 
 @router.delete("/commodities/{commodity:path}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_commodity(commodity: str, session: DbSession, etag: str | None = None) -> None:
-    _call_service(commodities_service.delete_commodity, session, commodity, etag)
+    commodities_service.delete_commodity(session, commodity, etag)

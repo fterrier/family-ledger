@@ -37,7 +37,7 @@ export function useTransactionPages(filters: Filters, enabled = true) {
       if (!data) throw new ApiError(error);
       return {
         transactions: data.transactions,
-        next: data.next_page_token ?? null,
+        next: data.next_page_token || null, // "" is the last page
       };
     },
     getNextPageParam: (last) => last.next ?? undefined,
@@ -96,7 +96,7 @@ export function useAccounts() {
         });
         if (!data) throw new ApiError(error);
         accounts.push(...data.accounts);
-        page_token = data.next_page_token ?? undefined;
+        page_token = data.next_page_token;
       } while (page_token);
       return accounts;
     },
@@ -119,7 +119,7 @@ export function useBalanceAssertions() {
         });
         if (!data) throw new ApiError(error);
         assertions.push(...data.balance_assertions);
-        page_token = data.next_page_token ?? undefined;
+        page_token = data.next_page_token;
       } while (page_token);
       return assertions;
     },
@@ -205,11 +205,11 @@ export function useSaveTransaction(onError: (message: string) => void) {
       const etag =
         cachedEtag(queryClient, transaction.name) ?? transaction.etag;
       const { data, error } = await api.PATCH("/transactions/{transaction}", {
-        params: { path: { transaction: transactionId(transaction.name) } },
-        body: {
-          transaction: { ...toUpdateBody(transaction), etag },
-          update_mask: mask,
+        params: {
+          path: { transaction: transactionId(transaction.name) },
+          query: { update_mask: mask },
         },
+        body: { ...toUpdateBody(transaction), etag },
       });
       if (!data) throw new ApiError(error);
       return data;
@@ -230,7 +230,7 @@ export function useSaveTransaction(onError: (message: string) => void) {
         `Could not save ${transaction.payee ?? "transaction"}: ${errorMessage(error)}`,
       );
       // Changed elsewhere: show the current version.
-      if (error instanceof ApiError && error.code === "etag_mismatch") {
+      if (error instanceof ApiError && error.reason === "ETAG_MISMATCH") {
         void queryClient.invalidateQueries({ queryKey: ["transactions"] });
       }
     },

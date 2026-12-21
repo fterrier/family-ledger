@@ -30,7 +30,7 @@ void main() {
                 'effective_end_date': null,
               },
             ],
-            'next_page_token': null,
+            'next_page_token': '',
           },
           error: null,
         ),
@@ -43,7 +43,7 @@ void main() {
       expect(result.data!.first.accountName, 'Assets:Cash:Wallet');
     });
 
-    test('follows pagination until next_page_token is null', () async {
+    test('follows pagination until next_page_token is empty', () async {
       when(
         () => mockClient.get(
           any(),
@@ -92,7 +92,7 @@ void main() {
                 'effective_end_date': null,
               },
             ],
-            'next_page_token': null,
+            'next_page_token': '',
           },
           error: null,
         ),
@@ -121,7 +121,7 @@ void main() {
                 'effective_end_date': null,
               },
             ],
-            'next_page_token': null,
+            'next_page_token': '',
           },
           error: null,
         ),
@@ -140,7 +140,7 @@ void main() {
         () => mockClient.get(any(), queryParams: any(named: 'queryParams')),
       ).thenAnswer(
         (_) async =>
-            (data: {'accounts': [], 'next_page_token': null}, error: null),
+            (data: {'accounts': [], 'next_page_token': ''}, error: null),
       );
 
       await repo.getAllAccounts();

@@ -1,10 +1,21 @@
 """Service-layer modules."""
 
 from family_ledger.services.errors import (
-    ConflictError,
+    AbortedError,
+    AlreadyExistsError,
+    FailedPreconditionError,
     NotFoundError,
     ServiceError,
+    UnavailableError,
     ValidationError,
 )
 
-__all__ = ["ConflictError", "NotFoundError", "ServiceError", "ValidationError"]
+__all__ = [
+    "AbortedError",
+    "AlreadyExistsError",
+    "FailedPreconditionError",
+    "NotFoundError",
+    "ServiceError",
+    "UnavailableError",
+    "ValidationError",
+]

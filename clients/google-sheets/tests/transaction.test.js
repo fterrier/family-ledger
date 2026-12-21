@@ -967,7 +967,7 @@ test('Transaction.save() sends every posting including null-account ones, unfilt
   const apiCalls = [];
   sandbox.apiFetchJson_ = function(method, path, payload) {
     apiCalls.push({ method, path, payload });
-    const posted = payload.transaction;
+    const posted = payload;
     return { name: 'transactions/txn_1', transaction_date: posted.transaction_date, payee: null, narration: null, postings: posted.postings };
   };
   const props = {};
@@ -986,7 +986,7 @@ test('Transaction.save() sends every posting including null-account ones, unfilt
   tx.save({});
 
   assert.equal(apiCalls.length, 1);
-  const sentPostings = apiCalls[0].payload.transaction.postings;
+  const sentPostings = apiCalls[0].payload.postings;
   assert.equal(sentPostings.length, 3, 'no client-side filtering — the server accepts null accounts directly');
   assert.equal(tx._api.postings.length, 3);
   assert.equal(committed.length, 1, '_commitToSheet_ called after API');
@@ -997,7 +997,7 @@ test('Transaction.save() with a mix of null and non-null destinations sends all 
   const apiCalls = [];
   sandbox.apiFetchJson_ = function(method, path, payload) {
     apiCalls.push({ method, path, payload });
-    const posted = payload.transaction;
+    const posted = payload;
     return { name: 'transactions/txn_1', transaction_date: posted.transaction_date, payee: null, narration: null, postings: posted.postings };
   };
   const props = {};
@@ -1016,7 +1016,7 @@ test('Transaction.save() with a mix of null and non-null destinations sends all 
   tx.save({});
 
   assert.equal(apiCalls.length, 1);
-  const sentPostings = apiCalls[0].payload.transaction.postings;
+  const sentPostings = apiCalls[0].payload.postings;
   assert.equal(sentPostings.length, 3);
   assert.equal(sentPostings[1].account, 'accounts/food');
   assert.equal(sentPostings[2].account, null);
@@ -1652,7 +1652,7 @@ test('Transaction.save() uses payee-only update_mask after payee edit', () => {
   const apiCalls = [];
   sandbox.apiFetchJson_ = function(method, path, payload) {
     apiCalls.push({ method, path, payload });
-    const posted = payload.transaction;
+    const posted = payload;
     return { name: 'transactions/txn_buy', transaction_date: posted.transaction_date, payee: posted.payee, narration: posted.narration, postings: [] };
   };
   const props = {};
@@ -1665,7 +1665,7 @@ test('Transaction.save() uses payee-only update_mask after payee edit', () => {
   tx.save({});
 
   assert.equal(apiCalls.length, 1);
-  assert.equal(apiCalls[0].payload.update_mask, 'payee');
+  assert.equal(apiCalls[0].path, '/transactions/txn_buy?update_mask=payee');
 });
 
 test('Transaction.save() uses full update_mask for tags inline edit', () => {
@@ -1673,7 +1673,7 @@ test('Transaction.save() uses full update_mask for tags inline edit', () => {
   const apiCalls = [];
   sandbox.apiFetchJson_ = function(method, path, payload) {
     apiCalls.push({ method, path, payload });
-    const posted = payload.transaction;
+    const posted = payload;
     return { name: 'transactions/txn_1', transaction_date: posted.transaction_date, payee: posted.payee, narration: posted.narration, postings: posted.postings || [], tags: posted.tags || [] };
   };
   const props = {};
@@ -1685,8 +1685,8 @@ test('Transaction.save() uses full update_mask for tags inline edit', () => {
   tx.save({});
 
   assert.equal(apiCalls.length, 1);
-  assert.equal(apiCalls[0].payload.update_mask, 'tags');
-  assert.deepEqual(JSON.parse(JSON.stringify(apiCalls[0].payload.transaction.tags)), ['salary2024']);
+  assert.equal(apiCalls[0].path, '/transactions/txn_1?update_mask=tags');
+  assert.deepEqual(JSON.parse(JSON.stringify(apiCalls[0].payload.tags)), ['salary2024']);
 });
 
 test('Transaction.save() uses postings update_mask (no tags) for destination_account edit', () => {
@@ -1694,7 +1694,7 @@ test('Transaction.save() uses postings update_mask (no tags) for destination_acc
   const apiCalls = [];
   sandbox.apiFetchJson_ = function(method, path, payload) {
     apiCalls.push({ method, path, payload });
-    const posted = payload.transaction;
+    const posted = payload;
     return { name: 'transactions/txn_1', transaction_date: posted.transaction_date, payee: posted.payee, narration: posted.narration, postings: posted.postings || [] };
   };
   const props = {};
@@ -1706,7 +1706,7 @@ test('Transaction.save() uses postings update_mask (no tags) for destination_acc
   tx.save({});
 
   assert.equal(apiCalls.length, 1);
-  assert.equal(apiCalls[0].payload.update_mask, 'postings');
+  assert.equal(apiCalls[0].path, '/transactions/txn_1?update_mask=postings');
 });
 
 // --- handleEntitySheetEdit_ ---
@@ -1875,10 +1875,12 @@ test('handleEntitySheetEdit_ sets posting narration for first row of split trans
   sandbox.refreshDoctorIssueSheets_ = function() {};
   sandbox.applyAccountValidationToSpan_ = function() {};
   let patchPayload = null;
+  let patchPath = null;
   sandbox.apiFetchJson_ = function(method, path, payload) {
     if (method === 'patch') {
       patchPayload = payload;
-      const posted = payload.transaction;
+      patchPath = path;
+      const posted = payload;
       return {
         name: 'transactions/txn_1',
         transaction_date: posted.transaction_date,
@@ -1901,9 +1903,9 @@ test('handleEntitySheetEdit_ sets posting narration for first row of split trans
 
   assert.ok(!toasts.some(t => /error/i.test(t.msg)), 'no error toast: ' + JSON.stringify(toasts));
   assert.ok(patchPayload, 'expected a PATCH call');
-  assert.equal(patchPayload.transaction.narration, 'Groceries', 'txn narration must remain Groceries in PATCH');
-  assert.equal(patchPayload.transaction.postings[1].narration, 'Coffee time', 'food posting must carry narration Coffee time');
-  assert.equal(patchPayload.transaction.postings[2].narration, null, 'coffee posting must keep narration null');
+  assert.equal(patchPayload.narration, 'Groceries', 'txn narration must remain Groceries in PATCH');
+  assert.equal(patchPayload.postings[1].narration, 'Coffee time', 'food posting must carry narration Coffee time');
+  assert.equal(patchPayload.postings[2].narration, null, 'coffee posting must keep narration null');
   assert.equal(rowStore.get(2).narration_source, 'post', 'row 2 should be narration_source=post');
   assert.equal(rowStore.get(2).narration, 'Coffee time');
   assert.equal(rowStore.get(3).narration_source, 'txn', 'row 3 should keep narration_source=txn');
@@ -1947,10 +1949,12 @@ test('handleEntitySheetEdit_ saves a tags edit and writes it back to the sheet',
   sandbox.refreshDoctorIssueSheets_ = function() {};
   sandbox.applyAccountValidationToSpan_ = function() {};
   let patchPayload = null;
+  let patchPath = null;
   sandbox.apiFetchJson_ = function(method, path, payload) {
     if (method === 'patch') {
       patchPayload = payload;
-      const posted = payload.transaction;
+      patchPath = path;
+      const posted = payload;
       // Real server response: update_mask is 'tags', so postings aren't
       // touched — this reflects a DB reload with the original (unchanged,
       // fully-specified) postings, not an echo of the client's request
@@ -1975,8 +1979,8 @@ test('handleEntitySheetEdit_ saves a tags edit and writes it back to the sheet',
 
   assert.ok(!toasts.some(t => /error/i.test(t.msg)), 'no error toast: ' + JSON.stringify(toasts));
   assert.ok(patchPayload, 'expected a PATCH call');
-  assert.equal(patchPayload.update_mask, 'tags');
-  assert.deepEqual(JSON.parse(JSON.stringify(patchPayload.transaction.tags)), ['vacation', '2026']);
+  assert.equal(patchPath, '/transactions/txn_1?update_mask=tags');
+  assert.deepEqual(JSON.parse(JSON.stringify(patchPayload.tags)), ['vacation', '2026']);
   assert.equal(rowStore.get(2).tags, 'vacation, 2026');
 });
 
@@ -2034,10 +2038,12 @@ test('handleEntitySheetEdit_ editing payee on one row of a split transaction doe
   sandbox.refreshDoctorIssueSheets_ = function() {};
   sandbox.applyAccountValidationToSpan_ = function() {};
   let patchPayload = null;
+  let patchPath = null;
   sandbox.apiFetchJson_ = function(method, path, payload) {
     if (method === 'patch') {
       patchPayload = payload;
-      const posted = payload.transaction;
+      patchPath = path;
+      const posted = payload;
       return {
         name: 'transactions/txn_1',
         transaction_date: posted.transaction_date,
@@ -2057,7 +2063,7 @@ test('handleEntitySheetEdit_ editing payee on one row of a split transaction doe
 
   assert.ok(!toasts.some(t => /inconsistent/i.test(t.msg)), 'no inconsistent-payee toast: ' + JSON.stringify(toasts));
   assert.ok(patchPayload, 'expected a PATCH call');
-  assert.equal(patchPayload.transaction.payee, 'Coop');
+  assert.equal(patchPayload.payee, 'Coop');
   assert.equal(rowStore.get(2).payee, 'Coop');
   assert.equal(rowStore.get(3).payee, 'Coop');
 });

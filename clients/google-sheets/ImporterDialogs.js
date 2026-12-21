@@ -74,12 +74,7 @@ function runImportFromDialog(importerName, filesMap, configOverride) {
 }
 
 function saveImporterSettingsFromDialog(importerName, config) {
-  return apiFetchJson_('patch', importerName, {
-    importer: {
-      config: config || {},
-    },
-    update_mask: 'config',
-  });
+  return apiFetchJson_('patch', importerName + '?update_mask=config', { config: config || {} });
 }
 
 function buildImportToastSummary_(result) {

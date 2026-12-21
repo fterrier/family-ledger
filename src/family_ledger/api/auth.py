@@ -17,9 +17,6 @@ def require_api_token(
     if authorization is None or not secrets.compare_digest(authorization, expected):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={
-                "code": "unauthenticated",
-                "message": "Missing or invalid API token",
-            },
+            detail="Missing or invalid API token",
             headers={"WWW-Authenticate": "Bearer"},
         )

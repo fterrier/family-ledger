@@ -148,7 +148,7 @@ the Playwright provider for component tests and MSW for API mocking.
   each test.
 - **Fake ledger reproduces server rules that the UI depends on.** That means
   `update_mask` handling, `account: null` balance filling, `:split` and `:unsplit`
-  with `etag` and `409 etag_mismatch`, and the AIP-160 `filter`
+  with `etag` and `409 ETAG_MISMATCH`, and the AIP-160 `filter`
   subset the client sends.
   E2E tests confirm the real backend does the same.
 - **One `renderApp(ui, { url })` helper** in `src/testing/test-utils.tsx` wraps the

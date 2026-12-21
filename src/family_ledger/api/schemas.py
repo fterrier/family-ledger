@@ -72,8 +72,12 @@ class VersionedResource(BaseModel):
 
 
 class Conditional(BaseModel):
-    # PATCH only: when set, the update is rejected with 409 unless it is the
-    # resource's current etag; when omitted, the update is unconditional.
+    """A PATCH body (AIP-134). Every field is optional: only the fields in the
+    update_mask (by default, the fields sent) are written, and the result is
+    validated as the whole resource."""
+
+    # When set, the update is rejected with 409 unless it is the resource's
+    # current etag; when omitted, the update is unconditional.
     etag: str | None = None
 
 
@@ -94,8 +98,11 @@ class AccountCreate(AccountData):
     pass
 
 
-class AccountUpdate(AccountCreate, Conditional):
-    pass
+class AccountUpdate(Conditional):
+    account_name: str | None = None
+    effective_start_date: date | None = None
+    effective_end_date: date | None = None
+    entity_metadata: dict[str, Any] | None = None
 
 
 class CommodityData(BaseModel):
@@ -114,8 +121,10 @@ class CommodityCreate(CommodityData):
     pass
 
 
-class CommodityUpdate(CommodityCreate, Conditional):
-    pass
+class CommodityUpdate(Conditional):
+    symbol: str | None = None
+    ticker: str | None = None
+    entity_metadata: dict[str, Any] | None = None
 
 
 class PriceData(BaseModel):
@@ -135,18 +144,16 @@ class PriceCreate(PriceData):
     pass
 
 
-class PriceUpdate(PriceCreate, Conditional):
-    pass
-
-
-class UpdatePriceRequest(BaseModel):
-    price: PriceUpdate
-    update_mask: str
+class PriceUpdate(Conditional):
+    price_date: date | None = None
+    base_symbol: str | None = None
+    quote: MoneyValue | None = None
+    entity_metadata: dict[str, Any] | None = None
 
 
 class ListPricesResponse(BaseModel):
     prices: list[PriceResource]
-    next_page_token: str | None = None
+    next_page_token: str = ""
 
 
 class BalanceAssertionData(BaseModel):
@@ -166,13 +173,16 @@ class BalanceAssertionCreate(BalanceAssertionData):
     pass
 
 
-class BalanceAssertionUpdate(BalanceAssertionCreate, Conditional):
-    pass
+class BalanceAssertionUpdate(Conditional):
+    assertion_date: date | None = None
+    account: str | None = None
+    amount: MoneyValue | None = None
+    entity_metadata: dict[str, Any] | None = None
 
 
 class ListBalanceAssertionsResponse(BaseModel):
     balance_assertions: list[BalanceAssertionResource]
-    next_page_token: str | None = None
+    next_page_token: str = ""
 
 
 class AttachmentData(BaseModel):
@@ -194,7 +204,7 @@ class AttachmentResource(AttachmentData, VersionedResource):
 
 class ListAttachmentsResponse(BaseModel):
     attachments: list[AttachmentResource]
-    next_page_token: str | None = None
+    next_page_token: str = ""
 
 
 class AttachmentCreate(BaseModel):
@@ -206,17 +216,13 @@ class AttachmentCreate(BaseModel):
     entity_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class AttachmentUpdate(AttachmentCreate, Conditional):
-    pass
-
-
-class CreateAttachmentRequest(BaseModel):
-    attachment: AttachmentCreate
-
-
-class UpdateAttachmentRequest(BaseModel):
-    attachment: AttachmentUpdate
-    update_mask: str
+class AttachmentUpdate(Conditional):
+    account: str | None = None
+    attachment_date: date | None = None
+    original_filename: str | None = None
+    media_type: str | None = None
+    document_url: str | None = None
+    entity_metadata: dict[str, Any] | None = None
 
 
 class TransactionData(BaseModel):
@@ -272,50 +278,29 @@ class NormalizeTransactionResponse(BaseModel):
     transaction: TransactionCreate
 
 
-class CreateAccountRequest(BaseModel):
-    account: AccountCreate
-
-
-class UpdateAccountRequest(BaseModel):
-    account: AccountUpdate
-    update_mask: str
-
-
 class ListAccountsResponse(BaseModel):
     accounts: list[AccountResource]
-    next_page_token: str | None = None
-
-
-class CreateCommodityRequest(BaseModel):
-    commodity: CommodityCreate
-
-
-class UpdateCommodityRequest(BaseModel):
-    commodity: CommodityUpdate
-    update_mask: str
+    next_page_token: str = ""
 
 
 class ListCommoditiesResponse(BaseModel):
     commodities: list[CommodityResource]
-    next_page_token: str | None = None
+    next_page_token: str = ""
 
 
 class ListTransactionsResponse(BaseModel):
     transactions: list[TransactionResource]
-    next_page_token: str | None = None
+    next_page_token: str = ""
 
 
-class CreateTransactionRequest(BaseModel):
-    transaction: TransactionNormalizeData
-
-
-class TransactionUpdateData(TransactionNormalizeData, Conditional):
-    pass
-
-
-class UpdateTransactionRequest(BaseModel):
-    transaction: TransactionUpdateData
-    update_mask: str
+class TransactionUpdateData(Conditional):
+    transaction_date: date | None = None
+    payee: str | None = None
+    narration: str | None = None
+    tags: list[str] | None = None
+    entity_metadata: dict[str, Any] | None = None
+    import_metadata: ImportMetadata | None = None
+    postings: list[PostingNormalizePayload] | None = None
 
 
 class DoctorIssue(BaseModel):
@@ -333,19 +318,6 @@ class DoctorLedgerRequest(BaseModel):
 
 class DoctorLedgerResponse(BaseModel):
     issues: list[DoctorIssue] = Field(default_factory=list)
-
-
-class CreatePriceRequest(BaseModel):
-    price: PriceCreate
-
-
-class CreateBalanceAssertionRequest(BaseModel):
-    balance_assertion: BalanceAssertionCreate
-
-
-class UpdateBalanceAssertionRequest(BaseModel):
-    balance_assertion: BalanceAssertionUpdate
-    update_mask: str
 
 
 class PadEntry(BaseModel):
@@ -377,11 +349,6 @@ class ListImportersResponse(BaseModel):
 
 class UpdateImporterData(BaseModel):
     config: dict[str, Any] = Field(default_factory=dict)
-
-
-class UpdateImporterRequest(BaseModel):
-    importer: UpdateImporterData
-    update_mask: str
 
 
 class ImportResponse(BaseModel):

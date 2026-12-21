@@ -55,9 +55,11 @@ class ApiClient {
 
   Future<Result<Map<String, dynamic>>> patch(
     String path,
-    Map<String, dynamic> body,
-  ) => _call(
+    Map<String, dynamic> body, {
+    Map<String, String>? queryParams,
+  }) => _call(
     path,
+    queryParams: queryParams,
     makeRequest: (uri, headers) => _client
         .patch(uri, headers: headers, body: jsonEncode(body))
         .timeout(const Duration(seconds: 15)),
@@ -135,7 +137,7 @@ class ApiClient {
         );
       }
       try {
-        return _errorFromDecoded(
+        return errorFromBody(
           response.statusCode,
           jsonDecode(response.body) as Map<String, dynamic>,
         );
@@ -195,21 +197,25 @@ class ApiClient {
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode >= 400) {
-      return (
-        data: null,
-        error: _errorFromDecoded(response.statusCode, decoded),
-      );
+      return (data: null, error: errorFromBody(response.statusCode, decoded));
     }
     return (data: decoded, error: null);
   }
 
-  static ApiError _errorFromDecoded(int statusCode, Map<String, dynamic> body) {
-    final detail = body['detail'];
-    final code = (detail is Map ? detail['code'] : null) as String? ?? 'error';
-    final message =
-        (detail is Map ? detail['message'] : detail?.toString()) as String? ??
-        'Unknown error';
+  /// Reads an AIP-193 error body: {"error": {"status", "message",
+  /// "details": [{"reason", ...}]}}. The ErrorInfo reason (e.g.
+  /// ETAG_MISMATCH) becomes the error's code.
+  static ApiError errorFromBody(int statusCode, Map<String, dynamic> body) {
+    final error = body['error'];
+    final fields = error is Map ? error : const {};
+    final details = fields['details'];
+    final info = details is List && details.isNotEmpty && details.first is Map
+        ? details.first as Map
+        : const {};
+    final message = fields['message'] as String? ?? 'Unknown error';
     if (statusCode == 400) return ValidationError(message);
+    final code =
+        info['reason'] as String? ?? fields['status'] as String? ?? 'UNKNOWN';
     return ServerError(statusCode, code, message);
   }
 

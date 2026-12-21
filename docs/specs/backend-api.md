@@ -6,29 +6,54 @@
 - all other routes require `Authorization: Bearer <token>`
 - dates use `YYYY-MM-DD`
 - decimal values are serialized as strings
-- service errors are returned as:
+- every error, a malformed request or an unknown route included, has the AIP-193 shape (`api/errors.py`):
 
 ```json
 {
-  "detail": {
-    "code": "...",
-    "message": "..."
+  "error": {
+    "code": 409,
+    "status": "ABORTED",
+    "message": "transactions/txn_x was modified since etag \"1\"; ...",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "ETAG_MISMATCH",
+        "domain": "family-ledger",
+        "metadata": {}
+      }
+    ]
   }
 }
 ```
 
-- list endpoints use `page_size` and `page_token` when implemented
+  `status` is the canonical code and `reason` the specific cause; clients branch on `reason`. The statuses used:
+
+  | HTTP | `status` | When |
+  |---|---|---|
+  | 400 | `INVALID_ARGUMENT` | a malformed request (`INVALID_REQUEST`, also for what FastAPI would report as 422) or a value the service rejects |
+  | 400 | `FAILED_PRECONDITION` | the ledger's state forbids the write, e.g. a reference to a row that doesn't exist (`INTEGRITY_ERROR`) |
+  | 401 | `UNAUTHENTICATED` | missing or wrong token |
+  | 404 | `NOT_FOUND` | unknown resource or route |
+  | 405 | `UNIMPLEMENTED` | a method the route doesn't have |
+  | 409 | `ALREADY_EXISTS` | a create or update collides with a unique key (`ALREADY_EXISTS`) |
+  | 409 | `ABORTED` | a stale etag (`ETAG_MISMATCH`) |
+  | 500 | `INTERNAL` | an unexpected failure; details are logged, not returned |
+  | 503 | `UNAVAILABLE` | a dependency (Paperless) is down |
+
+  The OpenAPI schema documents this as the `default` response (`ErrorResponse`).
+
+- list endpoints take `page_size` and `page_token` (AIP-158): an unset or `0` `page_size` is the default (50), the maximum is 100, a negative one is `400 INVALID_PAGE_SIZE`. `next_page_token` is `""` on the last page.
 
 ## Consistent Create Semantics
 
 All standard create endpoints share the same shape:
 
 - method: `POST /{collection}`
-- body: `application/json` with a wrapper object `{"<entity>": {...}}`
+- body: the resource itself (AIP-133), e.g. `{"account_name": "Assets:Bank", "effective_start_date": "2020-01-01"}`; output-only fields (`name`, `etag`, `update_time`, …) are ignored
 - success: `201 Created` with the created resource
-- duplicate: `409 Conflict`
+- duplicate: `409 ALREADY_EXISTS`
 
-The duplicate check is enforced by a database unique constraint. Any attempt to create a record that violates the constraint returns `409` with `"code": "integrity_error"`. The unique keys are:
+The duplicate check is enforced by a database unique constraint. The unique keys are:
 
 | Entity | Unique key |
 |---|---|
@@ -55,7 +80,7 @@ Response:
 
 ## Updates (PATCH)
 
-Every `PATCH` body carries the resource under its key plus a required `update_mask`: a comma-separated list of the fields to write. Only those fields change; every other field keeps its stored value, whatever the body says. A missing mask is rejected with `422`; an empty mask or one naming a field the resource doesn't allow is rejected with `400 invalid_update_mask`. The mask is mandatory because without it an update would be a full replace, silently wiping fields a client didn't send (for example a transaction's `import_metadata`, which the importers dedupe on).
+A `PATCH` body is the resource itself (AIP-134); the optional `update_mask` query parameter is a comma-separated list of the fields to write, e.g. `PATCH /transactions/txn_x?update_mask=payee`, or `*` for every field. Only the masked fields change; every other field keeps its stored value, whatever the body says, and need not be sent. A masked field left out of the body is cleared to its default (a required one is `400 INVALID_REQUEST`). Without a mask, the fields present in the body are written, so a field a client didn't send is never wiped (for example a transaction's `import_metadata`, which the importers dedupe on). A mask naming a field the resource doesn't allow, an empty mask, or no mask with no updatable field in the body is `400 INVALID_UPDATE_MASK`. A resource as returned by `GET` is a valid body: its output-only fields are ignored.
 
 Updatable fields per resource:
 
@@ -69,11 +94,11 @@ Updatable fields per resource:
 | attachment | `account`, `attachment_date`, `original_filename`, `media_type`, `document_url`, `entity_metadata` |
 | importer | `config` |
 
-The body must still validate as a complete resource (required fields present), even for fields outside the mask.
+The service merges the masked fields into the stored resource and validates the result as a whole resource (`apply_patch` in `services/update_mask.py`).
 
 ## Versions (etags)
 
-Every resource except importers carries two output-only fields that change whenever the stored resource changes: `etag` (AIP-154), an opaque quoted string, and `update_time` (AIP-148). A write can be made conditional on the version it was based on: `PATCH` takes the etag in the resource (`account.etag`, `transaction.etag`, …), `DELETE` as `?etag=`, and `:merge` as `primary_etag`/`secondary_etag`. A stale etag is rejected with `409 etag_mismatch` and nothing is written; without one (or with an empty one) the write is unconditional. Creates take no etag. `:split` and `:unsplit` require it, since `posting_index` is only meaningful for a known version.
+Every resource except importers carries two output-only fields that change whenever the stored resource changes: `etag` (AIP-154), an opaque quoted string, and `update_time` (AIP-148). A write can be made conditional on the version it was based on: `PATCH` takes the etag in the resource body, `DELETE` as `?etag=`, and `:merge` as `primary_etag`/`secondary_etag`. A stale etag is rejected with `409 ABORTED` (reason `ETAG_MISMATCH`) and nothing is written; without one (or with an empty one) the write is unconditional. Creates take no etag. `:split` and `:unsplit` require it, since `posting_index` is only meaningful for a known version.
 
 The version is bumped automatically by the ORM on every change to a row, a change to a transaction's postings included (`Versioned` in `models/ledger.py`), so no write path can forget it.
 
@@ -129,11 +154,11 @@ implicit AND), values quoted (`"…"`, with `\"` escapes) or bare.
 Separate `postings.…` terms are independent ("some posting … and some
 posting …"); use `postings:(…)` when one posting must match several
 conditions, e.g. a broker account's USD leg. Any other field, operator or
-function is rejected with `400 invalid_filter`.
+function is rejected with `400 INVALID_FILTER`.
 
 `order_by` is `transaction_date` (default, oldest first) or
 `transaction_date desc`; ties are broken by resource name. Anything else is
-`400 invalid_order_by`. `convert` (a currency) still values each posting's
+`400 INVALID_ORDER_BY`. `convert` (a currency) still values each posting's
 weight in that currency (`converted_weights`).
 
 `POST /transactions:normalize` validates and normalizes a candidate transaction payload without persisting it. The persisted create and update routes use the same transaction shape but store canonical rows.
@@ -146,9 +171,9 @@ Transactions carry an `etag` like every resource (see [Versions](#versions-etags
 
 `POST /transactions/{transaction}:split` splits part of a posting's amount off into a new, unassigned posting, leaving the target's own account, cost, and price unchanged. Body: `posting_index` (0-based), `split_off_amount` (required — the remainder is always unassigned; there is no mode to redirect the split amount to an existing account or to set a posting's amount directly), `etag`. A cost- or price-bearing posting can be split; its rate is copied verbatim onto the new remainder posting.
 
-`POST /transactions/{transaction}:unsplit` removes `posting_index`, merging its amount into an auto-detected destination: the first other posting in the transaction that matches `posting_index`'s symbol, cost, price, **and weight sign**. The match can itself be an unassigned posting. If no such posting exists, an unassigned `posting_index` is simply removed (which, since storage is always balance-filled, immediately reopens and re-fills the same gap — a no-op on the resulting postings, though the `etag` still changes and the posting's own `entity_metadata`, if any, is not preserved); an accounted `posting_index` is rejected with `400 merge_target_not_found` rather than having its amount silently discarded. Merging never touches `narration` — the surviving posting's own narration is left exactly as it was, and no promotion to the transaction-level `narration` happens. Body: `posting_index`, `etag`.
+`POST /transactions/{transaction}:unsplit` removes `posting_index`, merging its amount into an auto-detected destination: the first other posting in the transaction that matches `posting_index`'s symbol, cost, price, **and weight sign**. The match can itself be an unassigned posting. If no such posting exists, an unassigned `posting_index` is simply removed (which, since storage is always balance-filled, immediately reopens and re-fills the same gap — a no-op on the resulting postings, though the `etag` still changes and the posting's own `entity_metadata`, if any, is not preserved); an accounted `posting_index` is rejected with `400 MERGE_TARGET_NOT_FOUND` rather than having its amount silently discarded. Merging never touches `narration` — the surviving posting's own narration is left exactly as it was, and no promotion to the transaction-level `narration` happens. Body: `posting_index`, `etag`.
 
-`POST /transactions:merge` replaces two transactions with one, in a single commit: the merged transaction combines their postings, deduplicating postings that already match on account/amount/symbol/cost/price, takes the primary's date, prefers the primary's `payee`/`narration` when set, and holds both's import ids; the two originals are deleted. Body: `primary_transaction`, `secondary_transaction`, and optionally `primary_etag`, `secondary_etag`. Merging a transaction with itself is rejected with `400 invalid_merge`.
+`POST /transactions:merge` replaces two transactions with one, in a single commit: the merged transaction combines their postings, deduplicating postings that already match on account/amount/symbol/cost/price, takes the primary's date, prefers the primary's `payee`/`narration` when set, and holds both's import ids; the two originals are deleted. Body: `primary_transaction`, `secondary_transaction`, and optionally `primary_etag`, `secondary_etag`. Merging a transaction with itself is rejected with `400 INVALID_MERGE`.
 
 ## Prices
 
@@ -176,7 +201,7 @@ There is currently no `GET /prices` list endpoint.
 
 Attachments are canonical ledger records that reference documents stored by an external backend.
 
-`POST /attachments` accepts `application/json` and returns `201 Created`. It creates the metadata record only — no file is transferred. Supply `document_url` to link a pre-existing document directly (`stored` status), or omit it to create a record in `pending_upload` status awaiting a subsequent `:upload` call. Returns `409 Conflict` on duplicate `(account, original_filename, attachment_date)`.
+`POST /attachments` accepts `application/json` and returns `201 Created`. It creates the metadata record only — no file is transferred. Supply `document_url` to link a pre-existing document directly (`stored` status), or omit it to create a record in `pending_upload` status awaiting a subsequent `:upload` call. Returns `409 ALREADY_EXISTS` on duplicate `(account, original_filename, attachment_date)`.
 
 `POST /attachments/{attachment}:upload` accepts `multipart/form-data` with a `file` field (and optional `title`). It uploads the file to the configured document backend and returns `202 Accepted`. Allowed from any attachment status; always resets to `pending_storage`.
 
@@ -245,7 +270,7 @@ ADR 0011.
 
 Importer resource names use the installed plugin name, for example `importers/beancount`.
 
-`PATCH /importers/{importer}` stores sparse persistent config for that importer (`update_mask: config`).
+`PATCH /importers/{importer}` stores sparse persistent config for that importer (body `{"config": {...}}`).
 
 `GET /importers` response includes a `file_descriptors` array per importer. Each descriptor has `name`, `label`, `description`, `accept`, and `required` fields. Importers that need more than one file declare multiple descriptors.
 

@@ -165,9 +165,11 @@ function buildApiError_(statusCode, body, method, path) {
   }
 
   try {
-    const parsed = JSON.parse(body);
-    if (parsed.detail && parsed.detail.message) {
-      return new Error(statusCode + ' ' + parsed.detail.code + ': ' + parsed.detail.message + context);
+    // AIP-193: {"error": {"status", "message", "details": [{"reason", ...}]}}
+    const error = JSON.parse(body).error;
+    if (error && error.message) {
+      const info = (error.details || [])[0] || {};
+      return new Error(statusCode + ' ' + (info.reason || error.status) + ': ' + error.message + context);
     }
   } catch {
     // Fall through to the raw body error below.

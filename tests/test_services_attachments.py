@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy import select as sa_select
 from sqlalchemy.orm import Session
 
+from family_ledger.api.schemas import AttachmentUpdate
 from family_ledger.config import Settings
 from family_ledger.models import Account, Attachment, Base
 from family_ledger.services import attachments, doctor, paperless
@@ -477,7 +478,7 @@ def test_create_attachment_raises_conflict_on_duplicate(session: Session) -> Non
 
     _create()
 
-    from family_ledger.services.errors import ConflictError as CE
+    from family_ledger.services.errors import AlreadyExistsError as CE
 
     with pytest.raises(CE):
         _create()
@@ -555,13 +556,15 @@ def test_update_attachment_changes_fields(session: Session) -> None:
     updated = attachments.update_attachment(
         session,
         att.name,
-        account="accounts/acc_two",
-        attachment_date=date(2026, 6, 1),
-        original_filename="new.pdf",
-        media_type="text/plain",
-        document_url=None,
-        entity_metadata={"source": "corrected"},
-        update_mask=",".join(attachments.ATTACHMENT_UPDATE_FIELDS),
+        AttachmentUpdate(
+            account="accounts/acc_two",
+            attachment_date=date(2026, 6, 1),
+            original_filename="new.pdf",
+            media_type="text/plain",
+            document_url=None,
+            entity_metadata={"source": "corrected"},
+        ),
+        ",".join(attachments.ATTACHMENT_UPDATE_FIELDS),
     )
 
     assert updated.account == "accounts/acc_two"
@@ -589,13 +592,15 @@ def test_update_attachment_with_document_url_sets_stored_status(session: Session
     updated = attachments.update_attachment(
         session,
         att.name,
-        account="accounts/acc_one",
-        attachment_date=date(2026, 5, 19),
-        original_filename="statement.pdf",
-        media_type="application/pdf",
-        document_url="https://paperless.example.com/documents/42",
-        entity_metadata={},
-        update_mask=",".join(attachments.ATTACHMENT_UPDATE_FIELDS),
+        AttachmentUpdate(
+            account="accounts/acc_one",
+            attachment_date=date(2026, 5, 19),
+            original_filename="statement.pdf",
+            media_type="application/pdf",
+            document_url="https://paperless.example.com/documents/42",
+            entity_metadata={},
+        ),
+        ",".join(attachments.ATTACHMENT_UPDATE_FIELDS),
     )
 
     assert updated.status == Attachment.STATUS_STORED
@@ -610,18 +615,20 @@ def test_update_attachment_raises_not_found(session: Session) -> None:
         attachments.update_attachment(
             session,
             "attachments/att_missing",
-            account="accounts/acc_one",
-            attachment_date=date(2026, 5, 19),
-            original_filename="x.pdf",
-            media_type=None,
-            document_url=None,
-            entity_metadata={},
-            update_mask=",".join(attachments.ATTACHMENT_UPDATE_FIELDS),
+            AttachmentUpdate(
+                account="accounts/acc_one",
+                attachment_date=date(2026, 5, 19),
+                original_filename="x.pdf",
+                media_type=None,
+                document_url=None,
+                entity_metadata={},
+            ),
+            ",".join(attachments.ATTACHMENT_UPDATE_FIELDS),
         )
 
 
 def test_update_attachment_raises_conflict_on_duplicate_key(session: Session) -> None:
-    from family_ledger.services.errors import ConflictError
+    from family_ledger.services.errors import AlreadyExistsError
 
     seed_account(session)
 
@@ -644,17 +651,19 @@ def test_update_attachment_raises_conflict_on_duplicate_key(session: Session) ->
         entity_metadata={},
     )
 
-    with pytest.raises(ConflictError):
+    with pytest.raises(AlreadyExistsError):
         attachments.update_attachment(
             session,
             att_b.name,
-            account="accounts/acc_one",
-            attachment_date=date(2026, 5, 19),
-            original_filename="a.pdf",
-            media_type=None,
-            document_url=None,
-            entity_metadata={},
-            update_mask=",".join(attachments.ATTACHMENT_UPDATE_FIELDS),
+            AttachmentUpdate(
+                account="accounts/acc_one",
+                attachment_date=date(2026, 5, 19),
+                original_filename="a.pdf",
+                media_type=None,
+                document_url=None,
+                entity_metadata={},
+            ),
+            ",".join(attachments.ATTACHMENT_UPDATE_FIELDS),
         )
 
 

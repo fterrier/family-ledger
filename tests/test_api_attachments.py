@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 
 import pytest
+from api_helpers import error_reason
 from fastapi.testclient import TestClient
 
 # Every updatable field: the full replace these tests were written against.
@@ -31,10 +32,8 @@ def create_account(client: TestClient) -> str:
     response = client.post(
         "/accounts",
         json={
-            "account": {
-                "account_name": "Assets:Bank:Checking",
-                "effective_start_date": "2020-01-01",
-            }
+            "account_name": "Assets:Bank:Checking",
+            "effective_start_date": "2020-01-01",
         },
     )
     assert response.status_code == 201
@@ -51,13 +50,11 @@ def test_create_attachment_without_url_returns_pending_upload(
     response = client.post(
         "/attachments",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-05-19",
-                "original_filename": "statement.pdf",
-                "media_type": "application/pdf",
-                "entity_metadata": {"source": "bank"},
-            }
+            "account": account,
+            "attachment_date": "2026-05-19",
+            "original_filename": "statement.pdf",
+            "media_type": "application/pdf",
+            "entity_metadata": {"source": "bank"},
         },
     )
 
@@ -87,12 +84,10 @@ def test_create_attachment_with_url_returns_stored(monkeypatch: pytest.MonkeyPat
     response = client.post(
         "/attachments",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-05-19",
-                "original_filename": "statement.pdf",
-                "document_url": "https://paperless.example.com/documents/42",
-            }
+            "account": account,
+            "attachment_date": "2026-05-19",
+            "original_filename": "statement.pdf",
+            "document_url": "https://paperless.example.com/documents/42",
         },
     )
 
@@ -113,10 +108,10 @@ def test_create_attachment_duplicate_returns_409(monkeypatch: pytest.MonkeyPatch
         }
     }
 
-    first = client.post("/attachments", json=payload)
+    first = client.post("/attachments", json=payload["attachment"])
     assert first.status_code == 201
 
-    second = client.post("/attachments", json=payload)
+    second = client.post("/attachments", json=payload["attachment"])
     assert second.status_code == 409
 
 
@@ -126,16 +121,14 @@ def test_create_attachment_requires_existing_account(monkeypatch: pytest.MonkeyP
     response = client.post(
         "/attachments",
         json={
-            "attachment": {
-                "account": "accounts/missing",
-                "attachment_date": "2026-05-19",
-                "original_filename": "statement.pdf",
-            }
+            "account": "accounts/missing",
+            "attachment_date": "2026-05-19",
+            "original_filename": "statement.pdf",
         },
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "account_not_found"
+    assert error_reason(response) == "ACCOUNT_NOT_FOUND"
 
 
 def test_upload_attachment_transitions_to_pending_storage(
@@ -150,12 +143,10 @@ def test_upload_attachment_transitions_to_pending_storage(
     create_resp = client.post(
         "/attachments",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-05-19",
-                "original_filename": "statement.pdf",
-                "media_type": "application/pdf",
-            }
+            "account": account,
+            "attachment_date": "2026-05-19",
+            "original_filename": "statement.pdf",
+            "media_type": "application/pdf",
         },
     )
     assert create_resp.status_code == 201
@@ -189,11 +180,9 @@ def test_upload_attachment_returns_503_when_paperless_fails(
     create_resp = client.post(
         "/attachments",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-05-19",
-                "original_filename": "statement.pdf",
-            }
+            "account": account,
+            "attachment_date": "2026-05-19",
+            "original_filename": "statement.pdf",
         },
     )
     assert create_resp.status_code == 201
@@ -205,7 +194,7 @@ def test_upload_attachment_returns_503_when_paperless_fails(
     )
 
     assert upload_resp.status_code == 503
-    assert upload_resp.json()["detail"]["code"] == "paperless_unreachable"
+    assert error_reason(upload_resp) == "PAPERLESS_UNREACHABLE"
 
 
 def test_upload_attachment_returns_404_for_unknown_name(
@@ -228,11 +217,9 @@ def test_get_and_list_attachments(monkeypatch: pytest.MonkeyPatch) -> None:
     create_response = client.post(
         "/attachments",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-05-19",
-                "original_filename": "statement.pdf",
-            }
+            "account": account,
+            "attachment_date": "2026-05-19",
+            "original_filename": "statement.pdf",
         },
     )
     assert create_response.status_code == 201
@@ -246,7 +233,7 @@ def test_get_and_list_attachments(monkeypatch: pytest.MonkeyPatch) -> None:
     assert list_response.status_code == 200
     assert list_response.json() == {
         "attachments": [get_response.json()],
-        "next_page_token": None,
+        "next_page_token": "",
     }
 
 
@@ -257,11 +244,9 @@ def test_patch_attachment_updates_fields(monkeypatch: pytest.MonkeyPatch) -> Non
     create_resp = client.post(
         "/attachments",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-05-19",
-                "original_filename": "old.pdf",
-            }
+            "account": account,
+            "attachment_date": "2026-05-19",
+            "original_filename": "old.pdf",
         },
     )
     assert create_resp.status_code == 201
@@ -270,14 +255,12 @@ def test_patch_attachment_updates_fields(monkeypatch: pytest.MonkeyPatch) -> Non
     patch_resp = client.patch(
         f"/{name}",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-06-01",
-                "original_filename": "new.pdf",
-                "entity_metadata": {"k": "v"},
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "account": account,
+            "attachment_date": "2026-06-01",
+            "original_filename": "new.pdf",
+            "entity_metadata": {"k": "v"},
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert patch_resp.status_code == 200
@@ -295,11 +278,9 @@ def test_patch_attachment_with_document_url_sets_stored(monkeypatch: pytest.Monk
     create_resp = client.post(
         "/attachments",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-05-19",
-                "original_filename": "statement.pdf",
-            }
+            "account": account,
+            "attachment_date": "2026-05-19",
+            "original_filename": "statement.pdf",
         },
     )
     name = create_resp.json()["name"]
@@ -307,14 +288,12 @@ def test_patch_attachment_with_document_url_sets_stored(monkeypatch: pytest.Monk
     patch_resp = client.patch(
         f"/{name}",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-05-19",
-                "original_filename": "statement.pdf",
-                "document_url": "https://paperless.example.com/documents/42",
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "account": account,
+            "attachment_date": "2026-05-19",
+            "original_filename": "statement.pdf",
+            "document_url": "https://paperless.example.com/documents/42",
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert patch_resp.status_code == 200
@@ -329,13 +308,11 @@ def test_patch_attachment_returns_404_for_unknown(monkeypatch: pytest.MonkeyPatc
     response = client.patch(
         "/attachments/att_missing",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-05-19",
-                "original_filename": "x.pdf",
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "account": account,
+            "attachment_date": "2026-05-19",
+            "original_filename": "x.pdf",
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert response.status_code == 404
@@ -348,11 +325,9 @@ def test_delete_attachment_removes_record(monkeypatch: pytest.MonkeyPatch) -> No
     create_resp = client.post(
         "/attachments",
         json={
-            "attachment": {
-                "account": account,
-                "attachment_date": "2026-05-19",
-                "original_filename": "statement.pdf",
-            }
+            "account": account,
+            "attachment_date": "2026-05-19",
+            "original_filename": "statement.pdf",
         },
     )
     assert create_resp.status_code == 201
@@ -381,11 +356,9 @@ def test_list_attachments_ordered_by_date_ascending(monkeypatch: pytest.MonkeyPa
         client.post(
             "/attachments",
             json={
-                "attachment": {
-                    "account": account,
-                    "attachment_date": attachment_date,
-                    "original_filename": f"{attachment_date}.pdf",
-                }
+                "account": account,
+                "attachment_date": attachment_date,
+                "original_filename": f"{attachment_date}.pdf",
             },
         )
 
@@ -411,4 +384,4 @@ def test_attachment_routes_require_authentication(monkeypatch: pytest.MonkeyPatc
     response = client.get("/attachments")
 
     assert response.status_code == 401
-    assert response.json()["detail"]["code"] == "unauthenticated"
+    assert error_reason(response) == "UNAUTHENTICATED"

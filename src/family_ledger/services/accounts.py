@@ -14,7 +14,7 @@ from family_ledger.services.errors import NotFoundError, commit_or_raise
 from family_ledger.services.etags import check_etag
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
-from family_ledger.services.update_mask import parse_update_mask
+from family_ledger.services.update_mask import apply_patch, parse_update_mask
 from family_ledger.services.validation import resource_name, validate_account_effective_dates
 
 
@@ -54,14 +54,15 @@ ACCOUNT_UPDATE_FIELDS = (
 
 
 def update_account(
-    session: Session, account: str, payload: AccountUpdate, update_mask: str
+    session: Session, account: str, patch: AccountUpdate, update_mask: str | None
 ) -> AccountResource:
-    mask = parse_update_mask(update_mask, ACCOUNT_UPDATE_FIELDS)
+    mask = parse_update_mask(update_mask, ACCOUNT_UPDATE_FIELDS, patch.model_fields_set)
     resource = resource_name("accounts", account)
     account_row = session.scalar(select(Account).where(Account.name == resource))
     if account_row is None:
         raise NotFoundError(code="account_not_found", message="Account not found")
-    check_etag(session, account_row, payload.etag)
+    check_etag(session, account_row, patch.etag)
+    payload = apply_patch(serialize_account(account_row), patch, mask, AccountCreate)
     start = (
         payload.effective_start_date
         if "effective_start_date" in mask

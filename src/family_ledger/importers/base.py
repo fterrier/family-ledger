@@ -30,7 +30,7 @@ from family_ledger.services import balance_assertions as balance_assertions_serv
 from family_ledger.services import commodities as commodities_service
 from family_ledger.services import prices as prices_service
 from family_ledger.services import transactions as transactions_service
-from family_ledger.services.errors import ConflictError
+from family_ledger.services.errors import AlreadyExistsError
 
 _MAX_ERROR_EXAMPLES = 10
 
@@ -80,14 +80,14 @@ class ImportContext:
 
     def _track(self, entity_key: str, resource_key: str, creator: Callable[[], Any]) -> str | None:
         """Call creator(), record the result's .name in entities and created_resources.
-        Returns the resource name if created, None if duplicate (ConflictError).
+        Returns the resource name if created, None if it already exists.
         """
         try:
             resource = creator()
             self._result.entities.setdefault(entity_key, EntityCounts()).created += 1
             self._result.created_resources.setdefault(resource_key, []).append(resource.name)
             return resource.name
-        except ConflictError:
+        except AlreadyExistsError:
             self._result.entities.setdefault(entity_key, EntityCounts()).duplicate += 1
             return None
 

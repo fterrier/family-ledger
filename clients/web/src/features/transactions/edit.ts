@@ -64,21 +64,13 @@ export function applyEdit(
   );
 }
 
-/** PATCH body: stored fields only. Unassigned postings are left out; the
- * server re-fills whatever remainder is still unassigned. */
-export function toUpdateBody(
-  transaction: Transaction,
-): Schemas["TransactionUpdateData"] {
-  const { name, update_time, postings, ...fields } = transaction;
-  return {
-    ...fields,
-    postings: postings
-      .filter((p) => p.account)
-      .map(
-        ({ account_name, weight, converted_weights, ...posting }) => posting,
-      ),
-  };
-}
+/** PATCH body: the transaction as stored (the server ignores its output-only
+ * fields), without unassigned postings: the server re-fills whatever
+ * remainder is still unassigned. */
+export const toUpdateBody = (transaction: Transaction): Transaction => ({
+  ...transaction,
+  postings: transaction.postings.filter((p) => p.account),
+});
 
 /** Effective dates are inclusive at both ends, as in the backend's doctor. */
 export const isActiveOn = (account: Account, date: string): boolean =>

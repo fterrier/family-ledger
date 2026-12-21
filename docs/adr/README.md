@@ -16,5 +16,6 @@ Current ADRs:
 - `0011-reporting-query-language.md`
 - `0012-accountless-postings-and-balance-filling.md`
 - `0013-list-filtering-and-etags.md`
+- `0014-aip-conformance-and-deviations.md`
 
 Add an ADR when a decision is structural, non-obvious, expensive to reverse, or likely to be revisited.

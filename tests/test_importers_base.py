@@ -13,6 +13,7 @@ from family_ledger.api.schemas import MoneyValue, PadEntry, PadResponse
 from family_ledger.config import Settings
 from family_ledger.importers.base import ImportContext
 from family_ledger.models import Account, Attachment, Base, Commodity
+from family_ledger.services.errors import AlreadyExistsError, FailedPreconditionError
 
 
 @pytest.fixture
@@ -265,3 +266,25 @@ def test_create_and_upload_attachment_skips_retry_for_stored_duplicate(
         )
 
     mock_retry.assert_not_called()
+
+
+def test_a_create_that_already_exists_counts_as_a_duplicate(session: Session) -> None:
+    ctx = ImportContext(session)
+
+    def exists() -> None:
+        raise AlreadyExistsError(code="already_exists", message="duplicate")
+
+    assert ctx._track("price", "prices", exists) is None  # pyright: ignore[reportPrivateUsage]
+    assert ctx._result.entities["price"].duplicate == 1  # pyright: ignore[reportPrivateUsage]
+
+
+def test_any_other_failed_create_is_not_a_duplicate(session: Session) -> None:
+    # Only a unique-key collision is a duplicate; e.g. a missing account must
+    # fail the import rather than be skipped silently.
+    ctx = ImportContext(session)
+
+    def missing_account() -> None:
+        raise FailedPreconditionError(code="integrity_error", message="no such account")
+
+    with pytest.raises(FailedPreconditionError):
+        ctx._track("price", "prices", missing_account)  # pyright: ignore[reportPrivateUsage]

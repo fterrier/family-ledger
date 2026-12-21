@@ -14,23 +14,22 @@ async function post(request: APIRequestContext, path: string, data: object) {
 }
 
 async function seedTransaction(request: APIRequestContext, payee: string) {
-  await post(request, "/commodities", { commodity: { symbol: "CHF" } });
+  await post(request, "/commodities", { symbol: "CHF" });
   const account = (name: string) =>
     post(request, "/accounts", {
-      account: { account_name: name, effective_start_date: "2000-01-01" },
+      account_name: name,
+      effective_start_date: "2000-01-01",
     });
   const bank = await account(`Assets:E2E${run}:Bank`);
   const food = await account(`Expenses:E2E${run}:Food`);
   return post(request, "/transactions", {
-    transaction: {
-      // Far in the future so it is first in the journal.
-      transaction_date: "2099-01-01",
-      payee,
-      postings: [
-        { account: bank?.name, units: { amount: "-12.50", symbol: "CHF" } },
-        { account: food?.name, units: { amount: "12.50", symbol: "CHF" } },
-      ],
-    },
+    // Far in the future so it is first in the journal.
+    transaction_date: "2099-01-01",
+    payee,
+    postings: [
+      { account: bank?.name, units: { amount: "-12.50", symbol: "CHF" } },
+      { account: food?.name, units: { amount: "12.50", symbol: "CHF" } },
+    ],
   });
 }
 

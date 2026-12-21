@@ -5,13 +5,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from starlette.datastructures import UploadFile
 
-from family_ledger.api._helpers import DbSession, _call_service
+from family_ledger.api._helpers import DbSession, UpdateMask
 from family_ledger.api.auth import require_api_token
 from family_ledger.api.schemas import (
     ImporterResource,
     ImportResponse,
     ListImportersResponse,
-    UpdateImporterRequest,
+    UpdateImporterData,
 )
 from family_ledger.config import Settings, get_settings
 from family_ledger.services import importer as importer_service
@@ -23,22 +23,22 @@ AppSettings = Annotated[Settings, Depends(get_settings)]
 
 @router.get("/importers", response_model=ListImportersResponse)
 def list_importers(session: DbSession) -> ListImportersResponse:
-    return _call_service(importer_service.list_importers, session)
+    return importer_service.list_importers(session)
 
 
 @router.patch("/importers/{importer:path}", response_model=ImporterResource)
 def update_importer(
     importer: str,
-    request: UpdateImporterRequest,
+    body: UpdateImporterData,
     session: DbSession,
+    update_mask: UpdateMask = None,
 ) -> ImporterResource:
     plugin_name = importer.removeprefix("importers/")
-    return _call_service(
-        importer_service.update_importer_config,
+    return importer_service.update_importer_config(
         session,
         plugin_name,
-        request.importer.config,
-        request.update_mask,
+        body,
+        update_mask,
     )
 
 
@@ -61,8 +61,7 @@ async def run_import(
             if value.filename:
                 files[f"__filename__{key}__"] = value.filename.encode()
 
-    result = _call_service(
-        importer_service.execute_import,
+    result = importer_service.execute_import(
         session,
         plugin_name,
         files,

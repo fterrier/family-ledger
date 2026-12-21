@@ -6,7 +6,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from family_ledger.api.schemas import AttachmentResource, ListAttachmentsResponse
+from family_ledger.api.schemas import (
+    AttachmentCreate,
+    AttachmentResource,
+    AttachmentUpdate,
+    ListAttachmentsResponse,
+)
 from family_ledger.config import Settings
 from family_ledger.models import Attachment
 from family_ledger.services import paperless
@@ -14,7 +19,7 @@ from family_ledger.services.errors import NotFoundError, commit_or_raise
 from family_ledger.services.etags import check_etag
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
-from family_ledger.services.update_mask import parse_update_mask
+from family_ledger.services.update_mask import apply_patch, parse_update_mask
 from family_ledger.services.validation import resolve_account, resource_name
 
 
@@ -156,17 +161,10 @@ ATTACHMENT_UPDATE_FIELDS = (
 def update_attachment(
     session: Session,
     attachment: str,
-    *,
-    account: str,
-    attachment_date: date,
-    original_filename: str,
-    media_type: str | None,
-    document_url: str | None,
-    entity_metadata: dict[str, Any],
-    update_mask: str,
-    etag: str | None = None,
+    patch: AttachmentUpdate,
+    update_mask: str | None,
 ) -> AttachmentResource:
-    mask = parse_update_mask(update_mask, ATTACHMENT_UPDATE_FIELDS)
+    mask = parse_update_mask(update_mask, ATTACHMENT_UPDATE_FIELDS, patch.model_fields_set)
     resolved_name = resource_name("attachments", attachment)
     attachment_row = session.scalar(
         select(Attachment)
@@ -175,17 +173,19 @@ def update_attachment(
     )
     if attachment_row is None:
         raise NotFoundError(code="attachment_not_found", message="Attachment not found")
-    check_etag(session, attachment_row, etag)
+    check_etag(session, attachment_row, patch.etag)
+    payload = apply_patch(serialize_attachment(attachment_row), patch, mask, AttachmentCreate)
     if "account" in mask:
-        attachment_row.account = resolve_account(session, account)
+        attachment_row.account = resolve_account(session, payload.account)
     if "attachment_date" in mask:
-        attachment_row.attachment_date = attachment_date
+        attachment_row.attachment_date = payload.attachment_date
     if "original_filename" in mask:
-        attachment_row.original_filename = original_filename
+        attachment_row.original_filename = payload.original_filename
     if "media_type" in mask:
-        attachment_row.media_type = media_type
+        attachment_row.media_type = payload.media_type
     if "entity_metadata" in mask:
-        attachment_row.entity_metadata = entity_metadata
+        attachment_row.entity_metadata = payload.entity_metadata
+    document_url = payload.document_url
     if "document_url" in mask:
         attachment_row.document_url = document_url
     if "document_url" in mask and document_url is not None:

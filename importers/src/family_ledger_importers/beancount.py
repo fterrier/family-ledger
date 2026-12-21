@@ -34,7 +34,6 @@ from family_ledger.config import Settings
 from family_ledger.importers.base import BaseImporter, ImportContext, ImportResult
 from family_ledger.models import Commodity
 from family_ledger.services.errors import (
-    ConflictError,
     NotFoundError,
     UnavailableError,
     ValidationError,
@@ -387,7 +386,7 @@ class BeancountImporter(BaseImporter):
 
         if errors:
             messages = "; ".join(str(getattr(e, "message", e)) for e in errors)
-            raise ConflictError(
+            raise ValidationError(
                 code="beancount_parse_error",
                 message=f"Beancount parse errors: {messages}",
             )

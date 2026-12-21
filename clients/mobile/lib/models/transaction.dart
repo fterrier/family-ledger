@@ -112,14 +112,12 @@ class TransactionCreate {
     required this.postings,
   });
 
-  Map<String, dynamic> toJson() => {
-    'transaction': _transactionJson(
-      transactionDate: transactionDate,
-      payee: payee,
-      narration: narration,
-      postings: postings,
-    ),
-  };
+  Map<String, dynamic> toJson() => _transactionJson(
+    transactionDate: transactionDate,
+    payee: payee,
+    narration: narration,
+    postings: postings,
+  );
 }
 
 class TransactionUpdate {
@@ -140,21 +138,18 @@ class TransactionUpdate {
     this.etag,
   });
 
-  // Without a mask the server treats PATCH as a full replace and wipes fields
-  // this edit doesn't carry: import_metadata (the importer's dedup source
-  // ids), entity_metadata and tags.
+  // The fields this edit writes; the server keeps the others, such as
+  // import_metadata (the importer's dedup source ids), entity_metadata and
+  // tags. Sent as the PATCH's update_mask query parameter.
   static const updateMask = 'transaction_date,payee,narration,postings';
 
   Map<String, dynamic> toJson() => {
-    'transaction': {
-      ..._transactionJson(
-        transactionDate: transactionDate,
-        payee: payee,
-        narration: narration,
-        postings: postings,
-      ),
-      if (etag != null) 'etag': etag,
-    },
-    'update_mask': updateMask,
+    ..._transactionJson(
+      transactionDate: transactionDate,
+      payee: payee,
+      narration: narration,
+      postings: postings,
+    ),
+    if (etag != null) 'etag': etag,
   };
 }

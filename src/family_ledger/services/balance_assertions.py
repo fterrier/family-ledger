@@ -15,7 +15,7 @@ from family_ledger.services.errors import NotFoundError, commit_or_raise
 from family_ledger.services.etags import check_etag
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
-from family_ledger.services.update_mask import parse_update_mask
+from family_ledger.services.update_mask import apply_patch, parse_update_mask
 from family_ledger.services.validation import resolve_account, resource_name, validate_symbols_exist
 
 
@@ -76,9 +76,12 @@ BALANCE_ASSERTION_UPDATE_FIELDS = ("assertion_date", "account", "amount", "entit
 
 
 def update_balance_assertion(
-    session: Session, balance_assertion: str, payload: BalanceAssertionUpdate, update_mask: str
+    session: Session,
+    balance_assertion: str,
+    patch: BalanceAssertionUpdate,
+    update_mask: str | None,
 ) -> BalanceAssertionResource:
-    mask = parse_update_mask(update_mask, BALANCE_ASSERTION_UPDATE_FIELDS)
+    mask = parse_update_mask(update_mask, BALANCE_ASSERTION_UPDATE_FIELDS, patch.model_fields_set)
     resource = resource_name("balanceAssertions", balance_assertion)
     assertion = session.scalar(
         select(BalanceAssertion)
@@ -89,7 +92,10 @@ def update_balance_assertion(
         raise NotFoundError(
             code="balance_assertion_not_found", message="Balance assertion not found"
         )
-    check_etag(session, assertion, payload.etag)
+    check_etag(session, assertion, patch.etag)
+    payload = apply_patch(
+        serialize_balance_assertion(assertion), patch, mask, BalanceAssertionCreate
+    )
     if "assertion_date" in mask:
         assertion.assertion_date = payload.assertion_date
     if "account" in mask:

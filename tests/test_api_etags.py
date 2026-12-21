@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any
 
 import pytest
-from api_helpers import make_client
+from api_helpers import error_reason, make_client
 from fastapi.testclient import TestClient
 from test_api_update_mask import FACTORIES, _path
 
@@ -42,7 +42,7 @@ def _patch_metadata(
     sent = {**body, "entity_metadata": {"edited": "yes"}}
     if etag is not None:
         sent["etag"] = before["etag"] if etag == "current" else etag
-    response = client.patch(_path(name), json={key: sent, "update_mask": "entity_metadata"})
+    response = client.patch(_path(name), json=sent, params={"update_mask": "entity_metadata"})
     return name, before, response
 
 
@@ -74,7 +74,7 @@ def test_patch_with_a_stale_etag_is_rejected_and_changes_nothing(
     name, _, response = _patch_metadata(client, kind, STALE)
 
     assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == "etag_mismatch"
+    assert error_reason(response) == "ETAG_MISMATCH"
     assert _get(client, name)["entity_metadata"] != {"edited": "yes"}
 
 
@@ -92,7 +92,7 @@ def test_delete_with_a_stale_etag_is_rejected(client: TestClient, kind: str) -> 
     response = client.delete(_path(name), params={"etag": STALE})
 
     assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == "etag_mismatch"
+    assert error_reason(response) == "ETAG_MISMATCH"
     _get(client, name)
 
 

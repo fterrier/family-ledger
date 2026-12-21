@@ -18,12 +18,13 @@ from family_ledger.api.schemas import (
     PostingPayload,
     SplitTransactionRequest,
     TransactionCreate,
+    TransactionUpdateData,
     UnsplitTransactionRequest,
 )
 from family_ledger.models import Account, Base, Commodity
 from family_ledger.services import doctor as doctor_service
 from family_ledger.services import transactions as transactions_service
-from family_ledger.services.errors import ConflictError, NotFoundError, ValidationError
+from family_ledger.services.errors import AbortedError, NotFoundError, ValidationError
 
 
 @pytest.fixture
@@ -40,6 +41,11 @@ def session() -> Generator[Session, None, None]:
 
     with Session(engine) as session:
         yield session
+
+
+def _patch(transaction: TransactionCreate) -> TransactionUpdateData:
+    """A PATCH body carrying every field of the transaction."""
+    return TransactionUpdateData.model_validate(transaction.model_dump())
 
 
 def make_transaction_payload() -> TransactionCreate:
@@ -226,24 +232,26 @@ def test_update_transaction_preserves_identity_and_rewrites_postings(session: Se
     updated = transactions_service.update_transaction(
         session,
         created.name,
-        TransactionCreate(
-            transaction_date=date(2026, 4, 19),
-            payee="Migros",
-            narration="Food split",
-            postings=[
-                PostingPayload(
-                    account="accounts/acc_one",
-                    units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
-                ),
-                PostingPayload(
-                    account="accounts/acc_three",
-                    units=MoneyValue(amount=Decimal("60.00"), symbol="CHF"),
-                ),
-                PostingPayload(
-                    account="accounts/acc_two",
-                    units=MoneyValue(amount=Decimal("40.00"), symbol="CHF"),
-                ),
-            ],
+        _patch(
+            TransactionCreate(
+                transaction_date=date(2026, 4, 19),
+                payee="Migros",
+                narration="Food split",
+                postings=[
+                    PostingPayload(
+                        account="accounts/acc_one",
+                        units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
+                    ),
+                    PostingPayload(
+                        account="accounts/acc_three",
+                        units=MoneyValue(amount=Decimal("60.00"), symbol="CHF"),
+                    ),
+                    PostingPayload(
+                        account="accounts/acc_two",
+                        units=MoneyValue(amount=Decimal("40.00"), symbol="CHF"),
+                    ),
+                ],
+            )
         ),
         update_mask=",".join(transactions_service.TRANSACTION_UPDATE_FIELDS),
     )
@@ -290,20 +298,22 @@ def test_update_transaction_with_mask_preserves_unlisted_metadata(
     updated = transactions_service.update_transaction(
         session,
         created.name,
-        TransactionCreate(
-            transaction_date=date(2026, 4, 19),
-            payee="Migros",
-            narration="Groceries updated",
-            postings=[
-                PostingPayload(
-                    account="accounts/acc_one",
-                    units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
-                ),
-                PostingPayload(
-                    account="accounts/acc_two",
-                    units=MoneyValue(amount=Decimal("100.00"), symbol="CHF"),
-                ),
-            ],
+        _patch(
+            TransactionCreate(
+                transaction_date=date(2026, 4, 19),
+                payee="Migros",
+                narration="Groceries updated",
+                postings=[
+                    PostingPayload(
+                        account="accounts/acc_one",
+                        units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
+                    ),
+                    PostingPayload(
+                        account="accounts/acc_two",
+                        units=MoneyValue(amount=Decimal("100.00"), symbol="CHF"),
+                    ),
+                ],
+            )
         ),
         update_mask="transaction_date,payee,narration,postings",
     )
@@ -341,20 +351,22 @@ def test_update_transaction_with_mask_clears_masked_field(
     updated = transactions_service.update_transaction(
         session,
         created.name,
-        TransactionCreate(
-            transaction_date=date(2026, 4, 19),
-            payee=None,
-            narration="Groceries",
-            postings=[
-                PostingPayload(
-                    account="accounts/acc_one",
-                    units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
-                ),
-                PostingPayload(
-                    account="accounts/acc_two",
-                    units=MoneyValue(amount=Decimal("100.00"), symbol="CHF"),
-                ),
-            ],
+        _patch(
+            TransactionCreate(
+                transaction_date=date(2026, 4, 19),
+                payee=None,
+                narration="Groceries",
+                postings=[
+                    PostingPayload(
+                        account="accounts/acc_one",
+                        units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
+                    ),
+                    PostingPayload(
+                        account="accounts/acc_two",
+                        units=MoneyValue(amount=Decimal("100.00"), symbol="CHF"),
+                    ),
+                ],
+            )
         ),
         update_mask="transaction_date,payee,narration,postings",
     )
@@ -388,25 +400,27 @@ def test_update_transaction_round_trips_posting_narration(session: Session) -> N
     updated = transactions_service.update_transaction(
         session,
         created.name,
-        TransactionCreate(
-            transaction_date=date(2026, 4, 19),
-            payee="Migros",
-            narration="Groceries",
-            postings=[
-                PostingPayload(
-                    account="accounts/acc_one",
-                    units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
-                ),
-                PostingPayload(
-                    account="accounts/acc_two",
-                    units=MoneyValue(amount=Decimal("60.00"), symbol="CHF"),
-                    narration="Produce",
-                ),
-                PostingPayload(
-                    account="accounts/acc_two",
-                    units=MoneyValue(amount=Decimal("40.00"), symbol="CHF"),
-                ),
-            ],
+        _patch(
+            TransactionCreate(
+                transaction_date=date(2026, 4, 19),
+                payee="Migros",
+                narration="Groceries",
+                postings=[
+                    PostingPayload(
+                        account="accounts/acc_one",
+                        units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
+                    ),
+                    PostingPayload(
+                        account="accounts/acc_two",
+                        units=MoneyValue(amount=Decimal("60.00"), symbol="CHF"),
+                        narration="Produce",
+                    ),
+                    PostingPayload(
+                        account="accounts/acc_two",
+                        units=MoneyValue(amount=Decimal("40.00"), symbol="CHF"),
+                    ),
+                ],
+            )
         ),
         update_mask=",".join(transactions_service.TRANSACTION_UPDATE_FIELDS),
     )
@@ -440,20 +454,22 @@ def test_update_transaction_clears_posting_narration(session: Session) -> None:
     updated = transactions_service.update_transaction(
         session,
         created.name,
-        TransactionCreate(
-            transaction_date=date(2026, 4, 19),
-            payee="Migros",
-            narration="Groceries",
-            postings=[
-                PostingPayload(
-                    account="accounts/acc_one",
-                    units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
-                ),
-                PostingPayload(
-                    account="accounts/acc_two",
-                    units=MoneyValue(amount=Decimal("100.00"), symbol="CHF"),
-                ),
-            ],
+        _patch(
+            TransactionCreate(
+                transaction_date=date(2026, 4, 19),
+                payee="Migros",
+                narration="Groceries",
+                postings=[
+                    PostingPayload(
+                        account="accounts/acc_one",
+                        units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
+                    ),
+                    PostingPayload(
+                        account="accounts/acc_two",
+                        units=MoneyValue(amount=Decimal("100.00"), symbol="CHF"),
+                    ),
+                ],
+            )
         ),
         update_mask=",".join(transactions_service.TRANSACTION_UPDATE_FIELDS),
     )
@@ -500,20 +516,22 @@ def test_update_transaction_allows_total_change_without_lock(session: Session) -
     updated = transactions_service.update_transaction(
         session,
         created.name,
-        TransactionCreate(
-            transaction_date=date(2026, 4, 19),
-            payee="Migros",
-            narration="Groceries",
-            postings=[
-                PostingPayload(
-                    account="accounts/acc_one",
-                    units=MoneyValue(amount=Decimal("-120.00"), symbol="CHF"),
-                ),
-                PostingPayload(
-                    account="accounts/acc_two",
-                    units=MoneyValue(amount=Decimal("120.00"), symbol="CHF"),
-                ),
-            ],
+        _patch(
+            TransactionCreate(
+                transaction_date=date(2026, 4, 19),
+                payee="Migros",
+                narration="Groceries",
+                postings=[
+                    PostingPayload(
+                        account="accounts/acc_one",
+                        units=MoneyValue(amount=Decimal("-120.00"), symbol="CHF"),
+                    ),
+                    PostingPayload(
+                        account="accounts/acc_two",
+                        units=MoneyValue(amount=Decimal("120.00"), symbol="CHF"),
+                    ),
+                ],
+            )
         ),
         update_mask=",".join(transactions_service.TRANSACTION_UPDATE_FIELDS),
     )
@@ -654,7 +672,7 @@ def test_update_transaction_raises_for_missing_transaction(session: Session) -> 
         transactions_service.update_transaction(
             session,
             "transactions/txn_missing",
-            make_transaction_payload(),
+            _patch(make_transaction_payload()),
             update_mask=",".join(transactions_service.TRANSACTION_UPDATE_FIELDS),
         )
     assert exc_info.value.code == "transaction_not_found"
@@ -715,9 +733,11 @@ def test_update_transaction_round_trip_preserves_accountless_posting(session: Se
     reloaded = transactions_service.update_transaction(
         session,
         created.name,
-        TransactionCreate(
-            transaction_date=date(2026, 4, 19),
-            postings=[p for p in created.postings],
+        _patch(
+            TransactionCreate(
+                transaction_date=date(2026, 4, 19),
+                postings=[p for p in created.postings],
+            )
         ),
         update_mask=",".join(transactions_service.TRANSACTION_UPDATE_FIELDS),
     )
@@ -748,22 +768,24 @@ def test_update_transaction_can_introduce_accountless_posting(session: Session) 
     updated = transactions_service.update_transaction(
         session,
         created.name,
-        TransactionCreate(
-            transaction_date=date(2026, 4, 19),
-            postings=[
-                PostingPayload(
-                    account="accounts/acc_one",
-                    units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
-                ),
-                PostingPayload(
-                    account="accounts/acc_two",
-                    units=MoneyValue(amount=Decimal("60.00"), symbol="CHF"),
-                ),
-                PostingPayload(
-                    account=None,
-                    units=MoneyValue(amount=Decimal("40.00"), symbol="CHF"),
-                ),
-            ],
+        _patch(
+            TransactionCreate(
+                transaction_date=date(2026, 4, 19),
+                postings=[
+                    PostingPayload(
+                        account="accounts/acc_one",
+                        units=MoneyValue(amount=Decimal("-100.00"), symbol="CHF"),
+                    ),
+                    PostingPayload(
+                        account="accounts/acc_two",
+                        units=MoneyValue(amount=Decimal("60.00"), symbol="CHF"),
+                    ),
+                    PostingPayload(
+                        account=None,
+                        units=MoneyValue(amount=Decimal("40.00"), symbol="CHF"),
+                    ),
+                ],
+            )
         ),
         update_mask=",".join(transactions_service.TRANSACTION_UPDATE_FIELDS),
     )
@@ -1006,7 +1028,7 @@ def test_update_transaction_changes_etag(session: Session) -> None:
     updated = transactions_service.update_transaction(
         session,
         created.name,
-        _seeded_transaction_payload().model_copy(update={"narration": "Changed"}),
+        _patch(_seeded_transaction_payload().model_copy(update={"narration": "Changed"})),
         update_mask=",".join(transactions_service.TRANSACTION_UPDATE_FIELDS),
     )
 
@@ -1257,7 +1279,7 @@ def test_split_transaction_rejects_stale_etag(session: Session) -> None:
         ),
     )
 
-    with pytest.raises(ConflictError) as exc_info:
+    with pytest.raises(AbortedError) as exc_info:
         transactions_service.split_transaction(
             session,
             created.name,
@@ -1643,7 +1665,7 @@ def test_unsplit_transaction_rejects_stale_etag(session: Session) -> None:
     )
     assert len(split_result.postings) == 4
 
-    with pytest.raises(ConflictError) as exc_info:
+    with pytest.raises(AbortedError) as exc_info:
         transactions_service.unsplit_transaction(
             session,
             created.name,

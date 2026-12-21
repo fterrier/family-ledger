@@ -51,7 +51,8 @@ void main() {
       call.called(1);
       final args = call.captured;
       expect(args[0], '/transactions');
-      expect((args[1] as Map)['transaction'], isA<Map>());
+      // AIP-133: the body is the transaction itself.
+      expect((args[1] as Map)['transaction_date'], isA<String>());
     });
 
     test('propagates auth error from client', () async {
@@ -145,7 +146,7 @@ void main() {
         (_) async => (
           data: <String, dynamic>{
             'transactions': <dynamic>[],
-            'next_page_token': null,
+            'next_page_token': '',
           },
           error: null,
         ),
@@ -203,7 +204,7 @@ void main() {
           (_) async => (
             data: <String, dynamic>{
               'transactions': [foreignTx],
-              'next_page_token': null,
+              'next_page_token': '',
             },
             error: null,
           ),
@@ -236,6 +237,26 @@ void main() {
         expect(secondParams.containsKey('convert'), isFalse);
       },
     );
+  });
+
+  group('TransactionRepository.listTransactions last page', () {
+    test('an empty next_page_token means there is no next page', () async {
+      when(
+        () => mockClient.get(any(), queryParams: any(named: 'queryParams')),
+      ).thenAnswer(
+        (_) async => (
+          data: <String, dynamic>{
+            'transactions': <dynamic>[],
+            'next_page_token': '',
+          },
+          error: null,
+        ),
+      );
+
+      final result = await repo.listTransactions();
+
+      expect(result.data!.$2, isNull);
+    });
   });
 
   group('TransactionRepository.getTransaction', () {
@@ -376,7 +397,11 @@ void main() {
 
     test('patches /transactions/{name} and returns updated resource', () async {
       when(
-        () => mockClient.patch(any(), any()),
+        () => mockClient.patch(
+          any(),
+          any(),
+          queryParams: any(named: 'queryParams'),
+        ),
       ).thenAnswer((_) async => (data: updatedJson, error: null));
 
       final result = await repo.updateTransaction('transactions/t1', update);
@@ -385,11 +410,18 @@ void main() {
       expect(result.data?.name, 'transactions/t1');
       expect(result.data?.payee, 'Migros Updated');
 
-      final call = verify(() => mockClient.patch(captureAny(), captureAny()));
+      final call = verify(
+        () => mockClient.patch(
+          captureAny(),
+          captureAny(),
+          queryParams: any(named: 'queryParams'),
+        ),
+      );
       call.called(1);
       final args = call.captured;
       expect(args[0], '/transactions/t1');
-      expect((args[1] as Map)['transaction'], isA<Map>());
+      // AIP-134: the body is the transaction itself.
+      expect((args[1] as Map)['payee'], 'Migros Updated');
     });
 
     test(
@@ -397,18 +429,26 @@ void main() {
       'import_metadata, entity_metadata and tags',
       () async {
         when(
-          () => mockClient.patch(any(), any()),
+          () => mockClient.patch(
+            any(),
+            any(),
+            queryParams: any(named: 'queryParams'),
+          ),
         ).thenAnswer((_) async => (data: updatedJson, error: null));
 
         await repo.updateTransaction('transactions/t1', update);
 
-        final body =
-            verify(() => mockClient.patch(any(), captureAny())).captured.single
+        final params =
+            verify(
+                  () => mockClient.patch(
+                    any(),
+                    any(),
+                    queryParams: captureAny(named: 'queryParams'),
+                  ),
+                ).captured.single
                 as Map;
-        // Without a mask the PATCH is a full replace: import_metadata (the
-        // importer's dedup source ids), entity_metadata and tags are wiped.
         expect(
-          body['update_mask'],
+          params['update_mask'],
           'transaction_date,payee,narration,postings',
         );
       },
@@ -417,7 +457,11 @@ void main() {
     test('sends the etag of the edited version so concurrent edits are '
         'rejected instead of overwritten', () async {
       when(
-        () => mockClient.patch(any(), any()),
+        () => mockClient.patch(
+          any(),
+          any(),
+          queryParams: any(named: 'queryParams'),
+        ),
       ).thenAnswer((_) async => (data: updatedJson, error: null));
 
       await repo.updateTransaction(
@@ -430,9 +474,15 @@ void main() {
       );
 
       final body =
-          verify(() => mockClient.patch(any(), captureAny())).captured.single
+          verify(
+                () => mockClient.patch(
+                  any(),
+                  captureAny(),
+                  queryParams: any(named: 'queryParams'),
+                ),
+              ).captured.single
               as Map;
-      expect((body['transaction'] as Map)['etag'], '"42"');
+      expect(body['etag'], '"42"');
     });
 
     test('parses the etag of a transaction', () {
@@ -441,7 +491,13 @@ void main() {
     });
 
     test('propagates validation error from client', () async {
-      when(() => mockClient.patch(any(), any())).thenAnswer(
+      when(
+        () => mockClient.patch(
+          any(),
+          any(),
+          queryParams: any(named: 'queryParams'),
+        ),
+      ).thenAnswer(
         (_) async =>
             (data: null, error: const ValidationError('invalid amount')),
       );
@@ -453,7 +509,13 @@ void main() {
     });
 
     test('propagates network error from client', () async {
-      when(() => mockClient.patch(any(), any())).thenAnswer(
+      when(
+        () => mockClient.patch(
+          any(),
+          any(),
+          queryParams: any(named: 'queryParams'),
+        ),
+      ).thenAnswer(
         (_) async => (data: null, error: const NetworkError('timeout')),
       );
 
@@ -466,7 +528,7 @@ void main() {
   group('TransactionRepository.listTransactions with filter', () {
     final emptyResponse = <String, dynamic>{
       'transactions': <dynamic>[],
-      'next_page_token': null,
+      'next_page_token': '',
     };
 
     const account = AccountResource(
@@ -566,7 +628,7 @@ void main() {
             return (
               data: <String, dynamic>{
                 'transactions': [txJson2020],
-                'next_page_token': null,
+                'next_page_token': '',
               },
               error: null,
             );
@@ -574,7 +636,7 @@ void main() {
           return (
             data: <String, dynamic>{
               'transactions': [txJson2025],
-              'next_page_token': null,
+              'next_page_token': '',
             },
             error: null,
           );
@@ -595,7 +657,7 @@ void main() {
         (_) async => (
           data: <String, dynamic>{
             'transactions': <dynamic>[],
-            'next_page_token': null,
+            'next_page_token': '',
           },
           error: null,
         ),

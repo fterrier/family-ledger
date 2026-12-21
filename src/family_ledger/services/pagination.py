@@ -13,10 +13,11 @@ MAX_PAGE_SIZE = 100
 
 
 def normalize_page_size(page_size: int | None) -> int:
-    if page_size is None:
+    # AIP-158: unset (or 0) means the default; above the maximum, the maximum.
+    if not page_size:
         return DEFAULT_PAGE_SIZE
-    if page_size <= 0:
-        raise ValidationError(code="invalid_page_size", message="page_size must be positive")
+    if page_size < 0:
+        raise ValidationError(code="invalid_page_size", message="page_size must not be negative")
     return min(page_size, MAX_PAGE_SIZE)
 
 
@@ -43,13 +44,13 @@ def paginate_query(query: Select, *, offset: int, page_size: int):
 
 def run_list_page(
     session: Session, query: Select, *, page_size: int | None, page_token: str | None
-) -> tuple[list[Any], str | None]:
+) -> tuple[list[Any], str]:
     normalized = normalize_page_size(page_size)
     offset = decode_page_token(page_token)
     rows: list[Any] = list(
         session.scalars(paginate_query(query, offset=offset, page_size=normalized)).all()
     )
-    next_token: str | None = None
+    next_token = ""  # AIP-158: empty on the last page
     if len(rows) > normalized:
         rows = rows[:normalized]
         next_token = encode_page_token(offset + normalized)

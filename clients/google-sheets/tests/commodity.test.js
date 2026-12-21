@@ -118,7 +118,7 @@ test('submitEntity creates new commodity via POST and writes row to sheet', () =
 
   sandbox.apiFetchJson_ = function(method, path, body) {
     if (method === 'post' && path === '/commodities') {
-      return makeCommodityApi({ name: 'commodities/cmd_new', symbol: body.commodity.symbol });
+      return makeCommodityApi({ name: 'commodities/cmd_new', symbol: body.symbol });
     }
     throw new Error('unexpected: ' + method + ' ' + path);
   };
@@ -149,11 +149,13 @@ test('submitEntity edits existing commodity via PATCH with symbol update_mask', 
   });
   const sheet = makeCommoditySheet_(sandbox, rowStore, operations);
   let patchBody = null;
+  let patchPath = null;
 
   sandbox.apiFetchJson_ = function(method, path, body) {
-    if (method === 'patch' && path === '/commodities/cmd_chf') {
+    if (method === 'patch' && path.split('?')[0] === '/commodities/cmd_chf') {
       patchBody = body;
-      return makeCommodityApi({ symbol: body.commodity.symbol });
+      patchPath = path;
+      return makeCommodityApi({ symbol: body.symbol });
     }
     throw new Error('unexpected: ' + method + ' ' + path);
   };
@@ -165,9 +167,9 @@ test('submitEntity edits existing commodity via PATCH with symbol update_mask', 
     { symbol: 'CHFX' }
   );
 
-  assert.equal(patchBody.commodity.symbol, 'CHFX');
-  assert.ok(!('entity_metadata' in patchBody.commodity), 'entity_metadata should not be sent');
-  assert.equal(patchBody.update_mask, 'symbol,ticker');
+  assert.equal(patchBody.symbol, 'CHFX');
+  assert.ok(!('entity_metadata' in patchBody), 'entity_metadata should not be sent');
+  assert.equal(patchPath.split('?')[1], 'update_mask=symbol,ticker');
   const updated = rowStore.get(2);
   assert.equal(updated.symbol, 'CHFX');
 });

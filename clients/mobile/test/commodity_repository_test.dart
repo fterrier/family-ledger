@@ -38,7 +38,7 @@ void main() {
               {'name': 'commodities/chf', 'symbol': 'CHF'},
               {'name': 'commodities/eur', 'symbol': 'EUR'},
             ],
-            'next_page_token': null,
+            'next_page_token': '',
           },
           error: null,
         ),
@@ -51,7 +51,7 @@ void main() {
       expect(result.data!.map((c) => c.symbol), containsAll(['CHF', 'EUR']));
     });
 
-    test('follows pagination until next_page_token is null', () async {
+    test('follows pagination until next_page_token is empty', () async {
       when(
         () => mockClient.get(
           any(),
@@ -90,7 +90,7 @@ void main() {
             'commodities': [
               {'name': 'commodities/eur', 'symbol': 'EUR'},
             ],
-            'next_page_token': null,
+            'next_page_token': '',
           },
           error: null,
         ),
@@ -111,7 +111,7 @@ void main() {
             'commodities': [
               {'name': 'commodities/chf', 'symbol': 'CHF'},
             ],
-            'next_page_token': null,
+            'next_page_token': '',
           },
           error: null,
         ),
@@ -130,7 +130,7 @@ void main() {
         () => mockClient.get(any(), queryParams: any(named: 'queryParams')),
       ).thenAnswer(
         (_) async =>
-            (data: {'commodities': [], 'next_page_token': null}, error: null),
+            (data: {'commodities': [], 'next_page_token': ''}, error: null),
       );
 
       await repo.getAllCommodities();

@@ -405,9 +405,9 @@ class Entity {
   static get API_COLLECTION_PATH() { return this.API_RESOURCE_KEY + 's'; }
 
   static createViaApi_(payload) {
-    return apiFetchJson_('post', '/' + this.API_COLLECTION_PATH, {
-      [this.API_RESOURCE_KEY]: Object.assign({}, this.CREATE_EXTRA_FIELDS, payload),
-    });
+    return apiFetchJson_(
+      'post', '/' + this.API_COLLECTION_PATH, Object.assign({}, this.CREATE_EXTRA_FIELDS, payload)
+    );
   }
 
   // Returns the API path for a given entity resource name, derived from API_COLLECTION_PATH.
@@ -421,10 +421,9 @@ class Entity {
   getUpdateMask_() { return undefined; }
 
   static updateViaApi_(entityName, payload, mask) {
-    return apiFetchJson_('patch', this.apiPath_(entityName), {
-      [this.API_RESOURCE_KEY]: payload,
-      update_mask: mask ?? this.UPDATE_MASK,
-    });
+    return apiFetchJson_(
+      'patch', this.apiPath_(entityName) + '?update_mask=' + (mask ?? this.UPDATE_MASK), payload
+    );
   }
 
   static loadFromApi(name) {
@@ -435,7 +434,7 @@ class Entity {
   // Subclass must define as static:
   //   SHEET_KEY: string                           — registry key
   //   ENTITY_LABEL: string                        — for error messages
-  //   API_RESOURCE_KEY: string                    — JSON body key and collection name stem
+  //   API_RESOURCE_KEY: string                    — collection name stem
   //   UPDATE_MASK: string                         — comma-separated fields for PATCH
   //   RESOURCE_IDENTITY: { header, multiRow }     — identity column + grouping
   //   RESET_ON_SAVE_FIELDS: string[]              — action columns cleared on save

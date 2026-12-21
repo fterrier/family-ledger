@@ -7,6 +7,7 @@ from api_helpers import (
     create_account,
     create_commodity,
     create_transaction,
+    error_reason,
     make_client,
 )
 
@@ -84,7 +85,7 @@ def test_split_transaction_rejects_stale_etag_with_409() -> None:
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"]["code"] == "etag_mismatch"
+    assert error_reason(response) == "ETAG_MISMATCH"
 
 
 def test_split_transaction_rejects_out_of_range_index_with_400() -> None:
@@ -112,7 +113,7 @@ def test_split_transaction_rejects_out_of_range_index_with_400() -> None:
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "posting_index_out_of_range"
+    assert error_reason(response) == "POSTING_INDEX_OUT_OF_RANGE"
 
 
 def test_unsplit_transaction_route_merges_postings() -> None:
@@ -171,7 +172,7 @@ def test_unsplit_transaction_rejects_removing_accounted_posting_with_no_merge_ta
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "merge_target_not_found"
+    assert error_reason(response) == "MERGE_TARGET_NOT_FOUND"
 
 
 def test_unsplit_transaction_auto_merges_accountless_posting_into_sign_matching_destination() -> (

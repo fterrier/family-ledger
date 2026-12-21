@@ -485,9 +485,8 @@ test('submitEntity (edit) sends correct 2-posting PATCH payload', () => {
 
   const patchCall = apiCalls.find(c => c.method === 'patch');
   assert.ok(patchCall, 'expected PATCH call');
-  assert.equal(patchCall.path, '/transactions/txn_1');
-  assert.equal(patchCall.payload.update_mask, 'transaction_date,payee,narration,postings,tags');
-  assert.deepEqual(JSON.parse(JSON.stringify(patchCall.payload.transaction.postings)), [
+  assert.equal(patchCall.path, '/transactions/txn_1?update_mask=transaction_date,payee,narration,postings,tags');
+  assert.deepEqual(JSON.parse(JSON.stringify(patchCall.payload.postings)), [
     { account: 'accounts/cash', units: { amount: '-84.25', symbol: 'CHF' } },
     { account: 'accounts/food', units: { amount: '84.25', symbol: 'CHF' } },
   ]);
@@ -532,8 +531,8 @@ test('submitEntity (edit) sends raw postings for 3+ posting transaction', () => 
 
   const patchCall = apiCalls.find(c => c.method === 'patch');
   assert.ok(patchCall, 'expected PATCH call');
-  assert.equal(patchCall.payload.update_mask, 'transaction_date,payee,narration,postings,tags');
-  assert.deepEqual(JSON.parse(JSON.stringify(patchCall.payload.transaction.postings)), RAW_3_POSTINGS);
+  assert.equal(patchCall.path, '/transactions/txn_2?update_mask=transaction_date,payee,narration,postings,tags');
+  assert.deepEqual(JSON.parse(JSON.stringify(patchCall.payload.postings)), RAW_3_POSTINGS);
 });
 
 test('submitEntity (edit) removes extra rows when posting count decreases', () => {

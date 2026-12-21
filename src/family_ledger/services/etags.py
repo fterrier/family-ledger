@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from family_ledger.models.ledger import Versioned
-from family_ledger.services.errors import ConflictError
+from family_ledger.services.errors import AbortedError
 
 
 def check_etag(session: Session, row: Versioned, etag: str | None) -> None:
@@ -17,7 +17,7 @@ def check_etag(session: Session, row: Versioned, etag: str | None) -> None:
         return
     session.refresh(row, with_for_update=True)
     if etag != row.etag:
-        raise ConflictError(
+        raise AbortedError(
             code="etag_mismatch",
             message=(
                 f"{row.name} was modified since etag {etag}; current etag is {row.etag}."

@@ -1,6 +1,7 @@
-import { http, HttpResponse } from "msw";
+import { http } from "msw";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
+import { apiError } from "../../testing/mocks/handlers";
 import { addAccount, addTransaction, ledger } from "../../testing/mocks/ledger";
 import { renderApp, worker } from "../../testing/test-utils";
 
@@ -81,10 +82,7 @@ describe("Editing", () => {
     unassignedCoop();
     worker.use(
       http.patch("/api/transactions/:id", () =>
-        HttpResponse.json(
-          { detail: { code: "boom", message: "Database is down" } },
-          { status: 500 },
-        ),
+        apiError(500, "INTERNAL", "BOOM", "Database is down"),
       ),
     );
     const screen = await renderApp();

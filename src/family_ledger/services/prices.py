@@ -20,7 +20,7 @@ from family_ledger.services.errors import NotFoundError, commit_or_raise
 from family_ledger.services.etags import check_etag
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
-from family_ledger.services.update_mask import parse_update_mask
+from family_ledger.services.update_mask import apply_patch, parse_update_mask
 from family_ledger.services.validation import resource_name, validate_symbols_exist
 
 
@@ -215,14 +215,15 @@ PRICE_UPDATE_FIELDS = ("price_date", "base_symbol", "quote", "entity_metadata")
 
 
 def update_price(
-    session: Session, price: str, payload: PriceUpdate, update_mask: str
+    session: Session, price: str, patch: PriceUpdate, update_mask: str | None
 ) -> PriceResource:
-    mask = parse_update_mask(update_mask, PRICE_UPDATE_FIELDS)
+    mask = parse_update_mask(update_mask, PRICE_UPDATE_FIELDS, patch.model_fields_set)
     resource = resource_name("prices", price)
     price_row = session.scalar(select(Price).where(Price.name == resource))
     if price_row is None:
         raise NotFoundError(code="price_not_found", message="Price not found")
-    check_etag(session, price_row, payload.etag)
+    check_etag(session, price_row, patch.etag)
+    payload = apply_patch(serialize_price(price_row), patch, mask, PriceCreate)
     symbols = set()
     if "base_symbol" in mask:
         symbols.add(payload.base_symbol)

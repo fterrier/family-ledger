@@ -4,10 +4,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from family_ledger.api._helpers import DbSession, _call_service
+from family_ledger.api._helpers import DbSession, UpdateMask
 from family_ledger.api.auth import require_api_token
 from family_ledger.api.schemas import (
-    CreateTransactionRequest,
     DoctorLedgerRequest,
     DoctorLedgerResponse,
     ListTransactionsResponse,
@@ -15,9 +14,10 @@ from family_ledger.api.schemas import (
     NormalizeTransactionRequest,
     NormalizeTransactionResponse,
     SplitTransactionRequest,
+    TransactionNormalizeData,
     TransactionResource,
+    TransactionUpdateData,
     UnsplitTransactionRequest,
-    UpdateTransactionRequest,
 )
 from family_ledger.db import read_only_transaction
 from family_ledger.services import doctor as doctor_service
@@ -41,8 +41,7 @@ def list_transactions(
     ] = None,
     convert: str | None = None,
 ) -> ListTransactionsResponse:
-    return _call_service(
-        transactions_service.list_transactions_page,
+    return transactions_service.list_transactions_page(
         session,
         page_size=page_size,
         page_token=page_token,
@@ -55,7 +54,7 @@ def list_transactions(
 @router.post("/ledger:doctor", response_model=DoctorLedgerResponse)
 def doctor_ledger(request: DoctorLedgerRequest, session: DbSession) -> DoctorLedgerResponse:
     with read_only_transaction(session):
-        return _call_service(doctor_service.doctor_ledger, session, request)
+        return doctor_service.doctor_ledger(session, request)
 
 
 @router.post(
@@ -67,7 +66,7 @@ def normalize_transaction(
     request: NormalizeTransactionRequest,
     session: DbSession,
 ) -> NormalizeTransactionResponse:
-    return _call_service(transactions_service.normalize_transaction, session, request.transaction)
+    return transactions_service.normalize_transaction(session, request.transaction)
 
 
 @router.post(
@@ -75,46 +74,35 @@ def normalize_transaction(
     response_model=TransactionResource,
     status_code=status.HTTP_201_CREATED,
 )
-def create_transaction(
-    request: CreateTransactionRequest, session: DbSession
-) -> TransactionResource:
-    return _call_service(transactions_service.create_transaction, session, request.transaction)
+def create_transaction(body: TransactionNormalizeData, session: DbSession) -> TransactionResource:
+    return transactions_service.create_transaction(session, body)
 
 
 @router.patch("/transactions/{transaction:path}", response_model=TransactionResource)
 def update_transaction(
     transaction: str,
-    request: UpdateTransactionRequest,
+    body: TransactionUpdateData,
     session: DbSession,
+    update_mask: UpdateMask = None,
 ) -> TransactionResource:
-    return _call_service(
-        transactions_service.update_transaction,
-        session,
-        transaction,
-        request.transaction,
-        request.update_mask,
-        request.transaction.etag,
-    )
+    return transactions_service.update_transaction(session, transaction, body, update_mask)
 
 
 @router.get("/transactions/{transaction:path}", response_model=TransactionResource)
 def get_transaction(
     transaction: str, session: DbSession, convert: str | None = None
 ) -> TransactionResource:
-    return _call_service(
-        transactions_service.get_transaction_by_name, session, transaction, convert=convert
-    )
+    return transactions_service.get_transaction_by_name(session, transaction, convert=convert)
 
 
 @router.delete("/transactions/{transaction:path}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_transaction(transaction: str, session: DbSession, etag: str | None = None) -> None:
-    _call_service(transactions_service.delete_transaction, session, transaction, etag)
+    transactions_service.delete_transaction(session, transaction, etag)
 
 
 @router.post("/transactions:merge", response_model=TransactionResource)
 def merge_transactions(body: MergeTransactionRequest, session: DbSession) -> TransactionResource:
-    return _call_service(
-        transactions_service.merge_transactions,
+    return transactions_service.merge_transactions(
         session,
         body.primary_transaction,
         body.secondary_transaction,
@@ -127,11 +115,11 @@ def merge_transactions(body: MergeTransactionRequest, session: DbSession) -> Tra
 def split_transaction(
     transaction: str, request: SplitTransactionRequest, session: DbSession
 ) -> TransactionResource:
-    return _call_service(transactions_service.split_transaction, session, transaction, request)
+    return transactions_service.split_transaction(session, transaction, request)
 
 
 @router.post("/transactions/{transaction:path}:unsplit", response_model=TransactionResource)
 def unsplit_transaction(
     transaction: str, request: UnsplitTransactionRequest, session: DbSession
 ) -> TransactionResource:
-    return _call_service(transactions_service.unsplit_transaction, session, transaction, request)
+    return transactions_service.unsplit_transaction(session, transaction, request)

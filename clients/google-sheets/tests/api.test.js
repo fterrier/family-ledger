@@ -204,13 +204,20 @@ test('buildApiError_ formats structured API errors', () => {
   const { sandbox } = loadCode();
 
   const error = sandbox.buildApiError_(401, JSON.stringify({
-    detail: {
-      code: 'unauthenticated',
+    error: {
+      code: 401,
+      status: 'UNAUTHENTICATED',
       message: 'Missing or invalid API token',
+      details: [{
+        '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+        reason: 'UNAUTHENTICATED',
+        domain: 'family-ledger',
+        metadata: {},
+      }],
     },
   }));
 
-  assert.equal(error.message, '401 unauthenticated: Missing or invalid API token');
+  assert.equal(error.message, '401 UNAUTHENTICATED: Missing or invalid API token');
 });
 
 test('buildApiError_ appends method and path context when provided', () => {

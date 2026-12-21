@@ -8,7 +8,7 @@ import jsonschema.exceptions
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from family_ledger.api.schemas import ImporterResource, ListImportersResponse
+from family_ledger.api.schemas import ImporterResource, ListImportersResponse, UpdateImporterData
 from family_ledger.config import Settings
 from family_ledger.importers.base import ImportContext, ImportResult
 from family_ledger.importers.registry import get_importer, get_importers
@@ -114,10 +114,11 @@ IMPORTER_UPDATE_FIELDS = ("config",)
 def update_importer_config(
     session: Session,
     plugin_name: str,
-    config: dict[str, Any],
-    update_mask: str,
+    body: UpdateImporterData,
+    update_mask: str | None,
 ) -> ImporterResource:
-    parse_update_mask(update_mask, IMPORTER_UPDATE_FIELDS)
+    parse_update_mask(update_mask, IMPORTER_UPDATE_FIELDS, body.model_fields_set)
+    config = body.config
     importer_cls = get_importer(plugin_name)
     if importer_cls is None:
         raise NotFoundError(code="importer_not_found", message="Importer not found")

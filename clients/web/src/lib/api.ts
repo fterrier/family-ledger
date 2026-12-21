@@ -1,5 +1,5 @@
 import createClient from "openapi-fetch";
-import type { paths } from "./api-schema";
+import type { components, paths } from "./api-schema";
 import { getToken } from "./token";
 
 /** Typed API client; nginx (prod) or the Vite dev server proxies /api. */
@@ -15,18 +15,17 @@ api.use({
   },
 });
 
-/** An API error response, carrying the server's `detail` when present. */
+type ErrorBody = Partial<components["schemas"]["ErrorResponse"]> | null;
+
+/** An API error response (AIP-193), with its ErrorInfo `reason`, such as
+ * "ETAG_MISMATCH". */
 export class ApiError extends Error {
-  readonly code: string | undefined;
+  readonly reason: string | undefined;
 
   constructor(body: unknown) {
-    const detail = (
-      body as { detail?: { code?: unknown; message?: unknown } } | undefined
-    )?.detail;
-    super(
-      typeof detail?.message === "string" ? detail.message : "Unexpected error",
-    );
-    this.code = typeof detail?.code === "string" ? detail.code : undefined;
+    const error = typeof body === "object" ? (body as ErrorBody)?.error : null;
+    super(error?.message ?? "Unexpected error");
+    this.reason = error?.details[0]?.reason;
   }
 }
 

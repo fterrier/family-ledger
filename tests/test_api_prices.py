@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from api_helpers import create_commodity, make_client
+from api_helpers import create_commodity, error_reason, make_client
 
 
 def test_create_and_get_price() -> None:
@@ -14,11 +14,9 @@ def test_create_and_get_price() -> None:
     create_response = client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": "2026-04-19",
-                "base_symbol": "USD",
-                "quote": {"amount": "0.92", "symbol": "CHF"},
-            }
+            "price_date": "2026-04-19",
+            "base_symbol": "USD",
+            "quote": {"amount": "0.92", "symbol": "CHF"},
         },
     )
 
@@ -41,11 +39,9 @@ def test_delete_price_removes_it_and_returns_204() -> None:
     body = client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": "2026-04-19",
-                "base_symbol": "USD",
-                "quote": {"amount": "0.92", "symbol": "CHF"},
-            }
+            "price_date": "2026-04-19",
+            "base_symbol": "USD",
+            "quote": {"amount": "0.92", "symbol": "CHF"},
         },
     ).json()
     name = body["name"]
@@ -72,11 +68,9 @@ def test_update_price() -> None:
     body = client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": "2026-04-19",
-                "base_symbol": "USD",
-                "quote": {"amount": "0.92", "symbol": "CHF"},
-            }
+            "price_date": "2026-04-19",
+            "base_symbol": "USD",
+            "quote": {"amount": "0.92", "symbol": "CHF"},
         },
     ).json()
     name = body["name"]
@@ -84,13 +78,11 @@ def test_update_price() -> None:
     patch_response = client.patch(
         f"/{name}",
         json={
-            "price": {
-                "price_date": "2026-04-20",
-                "base_symbol": "USD",
-                "quote": {"amount": "0.95", "symbol": "CHF"},
-            },
-            "update_mask": "price_date,base_symbol,quote",
+            "price_date": "2026-04-20",
+            "base_symbol": "USD",
+            "quote": {"amount": "0.95", "symbol": "CHF"},
         },
+        params={"update_mask": "price_date,base_symbol,quote"},
     )
     assert patch_response.status_code == 200
     updated = patch_response.json()
@@ -107,24 +99,20 @@ def test_update_price_rejects_unknown_symbol() -> None:
     body = client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": "2026-04-19",
-                "base_symbol": "USD",
-                "quote": {"amount": "0.92", "symbol": "CHF"},
-            }
+            "price_date": "2026-04-19",
+            "base_symbol": "USD",
+            "quote": {"amount": "0.92", "symbol": "CHF"},
         },
     ).json()
 
     patch_response = client.patch(
         f"/{body['name']}",
         json={
-            "price": {
-                "price_date": "2026-04-19",
-                "base_symbol": "UNKNOWN",
-                "quote": {"amount": "0.92", "symbol": "CHF"},
-            },
-            "update_mask": "price_date,base_symbol,quote",
+            "price_date": "2026-04-19",
+            "base_symbol": "UNKNOWN",
+            "quote": {"amount": "0.92", "symbol": "CHF"},
         },
+        params={"update_mask": "price_date,base_symbol,quote"},
     )
     assert patch_response.status_code == 400
 
@@ -135,13 +123,11 @@ def test_create_price_rejects_unknown_symbol() -> None:
     response = client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": "2026-04-19",
-                "base_symbol": "USD",
-                "quote": {"amount": "0.92", "symbol": "CHF"},
-            }
+            "price_date": "2026-04-19",
+            "base_symbol": "USD",
+            "quote": {"amount": "0.92", "symbol": "CHF"},
         },
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "commodity_not_found"
+    assert error_reason(response) == "COMMODITY_NOT_FOUND"

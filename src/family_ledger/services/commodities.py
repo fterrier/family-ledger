@@ -14,7 +14,7 @@ from family_ledger.services.errors import NotFoundError, commit_or_raise
 from family_ledger.services.etags import check_etag
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
-from family_ledger.services.update_mask import parse_update_mask
+from family_ledger.services.update_mask import apply_patch, parse_update_mask
 from family_ledger.services.validation import resource_name
 
 
@@ -49,14 +49,15 @@ COMMODITY_UPDATE_FIELDS = ("symbol", "ticker", "entity_metadata")
 
 
 def update_commodity(
-    session: Session, commodity: str, payload: CommodityUpdate, update_mask: str
+    session: Session, commodity: str, patch: CommodityUpdate, update_mask: str | None
 ) -> CommodityResource:
-    mask = parse_update_mask(update_mask, COMMODITY_UPDATE_FIELDS)
+    mask = parse_update_mask(update_mask, COMMODITY_UPDATE_FIELDS, patch.model_fields_set)
     resource = resource_name("commodities", commodity)
     commodity_row = session.scalar(select(Commodity).where(Commodity.name == resource))
     if commodity_row is None:
         raise NotFoundError(code="commodity_not_found", message="Commodity not found")
-    check_etag(session, commodity_row, payload.etag)
+    check_etag(session, commodity_row, patch.etag)
+    payload = apply_patch(serialize_commodity(commodity_row), patch, mask, CommodityCreate)
     if "symbol" in mask:
         commodity_row.symbol = payload.symbol
     if "ticker" in mask:

@@ -9,6 +9,7 @@ from api_helpers import (
     create_balance_assertion,
     create_commodity,
     create_transaction,
+    error_reason,
     make_client,
 )
 
@@ -28,22 +29,20 @@ def test_create_and_get_transaction() -> None:
     create_response = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "payee": "Migros",
-                "narration": "Groceries",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-100.00", "symbol": "CHF"},
-                    },
-                    {
-                        "account": uncategorized["name"],
-                        "units": {"amount": "100.00", "symbol": "CHF"},
-                        "narration": "Produce",
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "payee": "Migros",
+            "narration": "Groceries",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-100.00", "symbol": "CHF"},
+                },
+                {
+                    "account": uncategorized["name"],
+                    "units": {"amount": "100.00", "symbol": "CHF"},
+                    "narration": "Produce",
+                },
+            ],
         },
     )
 
@@ -76,19 +75,17 @@ def test_list_transactions_supports_filters_and_pagination() -> None:
         response = client.post(
             "/transactions",
             json={
-                "transaction": {
-                    "transaction_date": tx_date,
-                    "postings": [
-                        {
-                            "account": checking["name"],
-                            "units": {"amount": f"-{amount}", "symbol": "CHF"},
-                        },
-                        {
-                            "account": food["name"],
-                            "units": {"amount": amount, "symbol": "CHF"},
-                        },
-                    ],
-                }
+                "transaction_date": tx_date,
+                "postings": [
+                    {
+                        "account": checking["name"],
+                        "units": {"amount": f"-{amount}", "symbol": "CHF"},
+                    },
+                    {
+                        "account": food["name"],
+                        "units": {"amount": amount, "symbol": "CHF"},
+                    },
+                ],
             },
         )
         created_names.append(response.json()["name"])
@@ -115,11 +112,9 @@ def _create_price(client, price_date: str, base: str, amount: str, quote: str) -
     response = client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": price_date,
-                "base_symbol": base,
-                "quote": {"amount": amount, "symbol": quote},
-            }
+            "price_date": price_date,
+            "base_symbol": base,
+            "quote": {"amount": amount, "symbol": quote},
         },
     )
     assert response.status_code == 201
@@ -324,15 +319,13 @@ def test_get_transaction_after_edit_still_converts() -> None:
     patch_response = client.patch(
         f"/{created['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-10",
-                "postings": [
-                    {"account": checking["name"], "units": {"amount": "50", "symbol": "USD"}},
-                    {"account": opening["name"], "units": {"amount": "-50", "symbol": "USD"}},
-                ],
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "transaction_date": "2026-04-10",
+            "postings": [
+                {"account": checking["name"], "units": {"amount": "50", "symbol": "USD"}},
+                {"account": opening["name"], "units": {"amount": "-50", "symbol": "USD"}},
+            ],
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
     assert patch_response.status_code == 200
 
@@ -352,20 +345,18 @@ def test_create_transaction_rejects_unknown_commodity() -> None:
     response = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "1.00", "symbol": "CHF"},
-                    }
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "1.00", "symbol": "CHF"},
+                }
+            ],
         },
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "commodity_not_found"
+    assert error_reason(response) == "COMMODITY_NOT_FOUND"
 
 
 def test_normalize_transaction_interpolates_one_missing_posting() -> None:
@@ -470,7 +461,7 @@ def test_normalize_transaction_rejects_multiple_missing_postings() -> None:
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "multiple_missing_postings"
+    assert error_reason(response) == "MULTIPLE_MISSING_POSTINGS"
 
 
 def test_create_transaction_normalizes_one_missing_posting() -> None:
@@ -483,16 +474,14 @@ def test_create_transaction_normalizes_one_missing_posting() -> None:
     response = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {"account": food["name"]},
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {"account": food["name"]},
+            ],
         },
     )
 
@@ -526,7 +515,7 @@ def test_create_transaction_matches_normalize_output() -> None:
     }
 
     normalized = client.post("/transactions:normalize", json=payload)
-    created = client.post("/transactions", json=payload)
+    created = client.post("/transactions", json=payload["transaction"])
 
     assert normalized.status_code == 200
     assert created.status_code == 201
@@ -585,19 +574,17 @@ def test_create_transaction_persists_filler_posting_for_unbalanced_payload() -> 
     balanced = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "84.25", "symbol": "CHF"},
+                },
+            ],
         },
     )
     assert balanced.status_code == 201
@@ -607,19 +594,17 @@ def test_create_transaction_persists_filler_posting_for_unbalanced_payload() -> 
     unbalanced = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "80.00", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "80.00", "symbol": "CHF"},
+                },
+            ],
         },
     )
     assert unbalanced.status_code == 201
@@ -648,19 +633,17 @@ def test_patching_back_a_transaction_with_its_filler_posting_does_not_duplicate_
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "80.00", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "80.00", "symbol": "CHF"},
+                },
+            ],
         },
     ).json()
     assert len(created["postings"]) == 3
@@ -668,14 +651,12 @@ def test_patching_back_a_transaction_with_its_filler_posting_does_not_duplicate_
     patched = client.patch(
         f"/{created['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {"account": p["account"], "units": p["units"]} for p in created["postings"]
-                ],
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {"account": p["account"], "units": p["units"]} for p in created["postings"]
+            ],
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert patched.status_code == 200
@@ -697,21 +678,19 @@ def test_patch_transaction_recategorizes_posting() -> None:
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "payee": "Migros",
-                "narration": "Groceries",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": uncategorized["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "payee": "Migros",
+            "narration": "Groceries",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": uncategorized["name"],
+                    "units": {"amount": "84.25", "symbol": "CHF"},
+                },
+            ],
         },
     )
     created_body = created.json()
@@ -719,23 +698,21 @@ def test_patch_transaction_recategorizes_posting() -> None:
     patched = client.patch(
         f"/{created_body['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "payee": "Migros",
-                "narration": "Groceries",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                    },
-                ],
-            },
-            "update_mask": "narration,postings",
+            "transaction_date": "2026-04-19",
+            "payee": "Migros",
+            "narration": "Groceries",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "84.25", "symbol": "CHF"},
+                },
+            ],
         },
+        params={"update_mask": "narration,postings"},
     )
 
     assert patched.status_code == 200
@@ -755,46 +732,42 @@ def test_patch_transaction_splits_posting() -> None:
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                        "narration": "Groceries",
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "84.25", "symbol": "CHF"},
+                    "narration": "Groceries",
+                },
+            ],
         },
     )
 
     patched = client.patch(
         f"/{created.json()['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "50.00", "symbol": "CHF"},
-                        "narration": "Groceries",
-                    },
-                    {
-                        "account": household["name"],
-                        "units": {"amount": "34.25", "symbol": "CHF"},
-                    },
-                ],
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "50.00", "symbol": "CHF"},
+                    "narration": "Groceries",
+                },
+                {
+                    "account": household["name"],
+                    "units": {"amount": "34.25", "symbol": "CHF"},
+                },
+            ],
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert patched.status_code == 200
@@ -822,43 +795,39 @@ def test_patch_transaction_clears_posting_narration() -> None:
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "narration": "Groceries",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                        "narration": "Produce",
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "narration": "Groceries",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "84.25", "symbol": "CHF"},
+                    "narration": "Produce",
+                },
+            ],
         },
     )
 
     patched = client.patch(
         f"/{created.json()['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "narration": "Groceries",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                    },
-                ],
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "transaction_date": "2026-04-19",
+            "narration": "Groceries",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "84.25", "symbol": "CHF"},
+                },
+            ],
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert patched.status_code == 200
@@ -875,19 +844,17 @@ def test_patch_transaction_matches_normalize_output() -> None:
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "84.25", "symbol": "CHF"},
+                },
+            ],
         },
     )
     payload = {
@@ -909,10 +876,8 @@ def test_patch_transaction_matches_normalize_output() -> None:
     normalized = client.post("/transactions:normalize", json=payload)
     patched = client.patch(
         f"/{created.json()['name']}",
-        json={
-            **payload,
-            "update_mask": FULL_UPDATE_MASK,
-        },
+        json=payload["transaction"],
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert normalized.status_code == 200
@@ -937,40 +902,36 @@ def test_patch_transaction_allows_total_change_without_lock() -> None:
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "84.25", "symbol": "CHF"},
+                },
+            ],
         },
     )
 
     response = client.patch(
         f"/{created.json()['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-90.00", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "90.00", "symbol": "CHF"},
-                    },
-                ],
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-90.00", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "90.00", "symbol": "CHF"},
+                },
+            ],
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert response.status_code == 200
@@ -987,40 +948,36 @@ def test_patch_transaction_persists_filler_posting_for_unbalanced_result() -> No
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "84.25", "symbol": "CHF"},
+                },
+            ],
         },
     )
 
     response = client.patch(
         f"/{created.json()['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "80.00", "symbol": "CHF"},
-                    },
-                ],
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "80.00", "symbol": "CHF"},
+                },
+            ],
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert response.status_code == 200
@@ -1041,19 +998,17 @@ def test_get_and_list_transactions_reflect_stored_filler_posting() -> None:
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "80.00", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "80.00", "symbol": "CHF"},
+                },
+            ],
         },
     ).json()
 
@@ -1079,14 +1034,12 @@ def test_create_transaction_with_tags() -> None:
     response = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "tags": ["salary2023", "bonus"],
-                "postings": [
-                    {"account": checking["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
-                    {"account": food["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "tags": ["salary2023", "bonus"],
+            "postings": [
+                {"account": checking["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
+                {"account": food["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
+            ],
         },
     )
 
@@ -1109,15 +1062,13 @@ def test_patch_transaction_tags_only_with_client_style_incomplete_postings() -> 
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "payee": "Migros",
-                "narration": "Groceries",
-                "postings": [
-                    {"account": checking["name"], "units": {"amount": "-84.25", "symbol": "CHF"}},
-                    {"account": food["name"], "units": {"amount": "84.25", "symbol": "CHF"}},
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "payee": "Migros",
+            "narration": "Groceries",
+            "postings": [
+                {"account": checking["name"], "units": {"amount": "-84.25", "symbol": "CHF"}},
+                {"account": food["name"], "units": {"amount": "84.25", "symbol": "CHF"}},
+            ],
         },
     )
     created_body = created.json()
@@ -1125,18 +1076,16 @@ def test_patch_transaction_tags_only_with_client_style_incomplete_postings() -> 
     patched = client.patch(
         f"/{created_body['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "payee": "Migros",
-                "narration": "Groceries",
-                "postings": [
-                    {"account": checking["name"]},
-                    {"account": food["name"], "units": {"amount": "84.25", "symbol": "CHF"}},
-                ],
-                "tags": ["vacation", "2026"],
-            },
-            "update_mask": "tags",
+            "transaction_date": "2026-04-19",
+            "payee": "Migros",
+            "narration": "Groceries",
+            "postings": [
+                {"account": checking["name"]},
+                {"account": food["name"], "units": {"amount": "84.25", "symbol": "CHF"}},
+            ],
+            "tags": ["vacation", "2026"],
         },
+        params={"update_mask": "tags"},
     )
 
     assert patched.status_code == 200, patched.json()
@@ -1156,18 +1105,16 @@ def test_create_transaction_rejects_tag_with_whitespace() -> None:
     response = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "tags": ["bad tag"],
-                "postings": [
-                    {"account": checking["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
-                    {"account": food["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "tags": ["bad tag"],
+            "postings": [
+                {"account": checking["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
+                {"account": food["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
+            ],
         },
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 400
 
 
 def test_create_transaction_rejects_empty_tag() -> None:
@@ -1180,18 +1127,16 @@ def test_create_transaction_rejects_empty_tag() -> None:
     response = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "tags": [""],
-                "postings": [
-                    {"account": checking["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
-                    {"account": food["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "tags": [""],
+            "postings": [
+                {"account": checking["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
+                {"account": food["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
+            ],
         },
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 400
 
 
 def test_ledger_doctor_reports_unbalanced_transactions() -> None:
@@ -1204,19 +1149,17 @@ def test_ledger_doctor_reports_unbalanced_transactions() -> None:
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "80.00", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "80.00", "symbol": "CHF"},
+                },
+            ],
         },
     ).json()
 
@@ -1246,58 +1189,52 @@ def test_ledger_doctor_reports_fifo_lot_match_missing() -> None:
     client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-01",
-                "postings": [
-                    {
-                        "account": broker["name"],
-                        "units": {"amount": "5", "symbol": "AAPL"},
-                        "cost": {"amount": "100.00", "symbol": "USD"},
-                    },
-                    {
-                        "account": cash["name"],
-                        "units": {"amount": "-500.00", "symbol": "USD"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-01",
+            "postings": [
+                {
+                    "account": broker["name"],
+                    "units": {"amount": "5", "symbol": "AAPL"},
+                    "cost": {"amount": "100.00", "symbol": "USD"},
+                },
+                {
+                    "account": cash["name"],
+                    "units": {"amount": "-500.00", "symbol": "USD"},
+                },
+            ],
         },
     ).json()
     client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-02",
-                "postings": [
-                    {
-                        "account": broker["name"],
-                        "units": {"amount": "5", "symbol": "AAPL"},
-                        "cost": {"amount": "100.00", "symbol": "USD"},
-                    },
-                    {
-                        "account": cash["name"],
-                        "units": {"amount": "-500.00", "symbol": "USD"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-02",
+            "postings": [
+                {
+                    "account": broker["name"],
+                    "units": {"amount": "5", "symbol": "AAPL"},
+                    "cost": {"amount": "100.00", "symbol": "USD"},
+                },
+                {
+                    "account": cash["name"],
+                    "units": {"amount": "-500.00", "symbol": "USD"},
+                },
+            ],
         },
     ).json()
     reducing = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-03",
-                "postings": [
-                    {
-                        "account": broker["name"],
-                        "units": {"amount": "-15", "symbol": "AAPL"},
-                        "cost": {"amount": "100.00", "symbol": "USD"},
-                    },
-                    {
-                        "account": cash["name"],
-                        "units": {"amount": "1500.00", "symbol": "USD"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-03",
+            "postings": [
+                {
+                    "account": broker["name"],
+                    "units": {"amount": "-15", "symbol": "AAPL"},
+                    "cost": {"amount": "100.00", "symbol": "USD"},
+                },
+                {
+                    "account": cash["name"],
+                    "units": {"amount": "1500.00", "symbol": "USD"},
+                },
+            ],
         },
     ).json()
 
@@ -1331,19 +1268,17 @@ def test_ledger_doctor_uses_bounded_queries() -> None:
         client.post(
             "/transactions",
             json={
-                "transaction": {
-                    "transaction_date": f"2026-04-0{day}",
-                    "postings": [
-                        {
-                            "account": checking["name"],
-                            "units": {"amount": "-84.25", "symbol": "CHF"},
-                        },
-                        {
-                            "account": food["name"],
-                            "units": {"amount": str(amount), "symbol": "CHF"},
-                        },
-                    ],
-                }
+                "transaction_date": f"2026-04-0{day}",
+                "postings": [
+                    {
+                        "account": checking["name"],
+                        "units": {"amount": "-84.25", "symbol": "CHF"},
+                    },
+                    {
+                        "account": food["name"],
+                        "units": {"amount": str(amount), "symbol": "CHF"},
+                    },
+                ],
             },
         )
 
@@ -1412,44 +1347,40 @@ def test_patch_transaction_rejects_unknown_commodity() -> None:
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "84.25", "symbol": "CHF"},
+                },
+            ],
         },
     )
 
     response = client.patch(
         f"/{created.json()['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "USD"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "84.25", "symbol": "USD"},
-                    },
-                ],
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "USD"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "84.25", "symbol": "USD"},
+                },
+            ],
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "commodity_not_found"
+    assert error_reason(response) == "COMMODITY_NOT_FOUND"
 
 
 def test_patch_missing_transaction_returns_404() -> None:
@@ -1458,16 +1389,14 @@ def test_patch_missing_transaction_returns_404() -> None:
     response = client.patch(
         "/transactions/txn_missing",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [],
-            },
-            "update_mask": FULL_UPDATE_MASK,
+            "transaction_date": "2026-04-19",
+            "postings": [],
         },
+        params={"update_mask": FULL_UPDATE_MASK},
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"]["code"] == "transaction_not_found"
+    assert error_reason(response) == "TRANSACTION_NOT_FOUND"
 
 
 def test_delete_transaction_removes_it_and_returns_204() -> None:
@@ -1479,14 +1408,12 @@ def test_delete_transaction_removes_it_and_returns_204() -> None:
     create_response = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-05-14",
-                "payee": "To be deleted",
-                "narration": "",
-                "postings": [
-                    {"account": checking["name"], "units": {"amount": "-1.00", "symbol": "CHF"}},
-                ],
-            }
+            "transaction_date": "2026-05-14",
+            "payee": "To be deleted",
+            "narration": "",
+            "postings": [
+                {"account": checking["name"], "units": {"amount": "-1.00", "symbol": "CHF"}},
+            ],
         },
     )
     assert create_response.status_code == 201
@@ -1506,7 +1433,7 @@ def test_delete_missing_transaction_returns_404() -> None:
     response = client.delete("/transactions/txn_missing")
 
     assert response.status_code == 404
-    assert response.json()["detail"]["code"] == "transaction_not_found"
+    assert error_reason(response) == "TRANSACTION_NOT_FOUND"
 
 
 def test_normalize_transaction_expands_multi_currency_missing_posting() -> None:
@@ -1571,7 +1498,7 @@ def test_create_transaction_expands_multi_currency_missing_posting() -> None:
     }
 
     normalized = client.post("/transactions:normalize", json=payload)
-    created = client.post("/transactions", json=payload)
+    created = client.post("/transactions", json=payload["transaction"])
 
     assert normalized.status_code == 200
     assert created.status_code == 201
@@ -1596,19 +1523,17 @@ def test_list_transactions_ordered_by_date_ascending() -> None:
         client.post(
             "/transactions",
             json={
-                "transaction": {
-                    "transaction_date": tx_date,
-                    "postings": [
-                        {
-                            "account": checking["name"],
-                            "units": {"amount": f"-{amount}", "symbol": "CHF"},
-                        },
-                        {
-                            "account": food["name"],
-                            "units": {"amount": amount, "symbol": "CHF"},
-                        },
-                    ],
-                }
+                "transaction_date": tx_date,
+                "postings": [
+                    {
+                        "account": checking["name"],
+                        "units": {"amount": f"-{amount}", "symbol": "CHF"},
+                    },
+                    {
+                        "account": food["name"],
+                        "units": {"amount": amount, "symbol": "CHF"},
+                    },
+                ],
             },
         )
 
@@ -1634,19 +1559,17 @@ def test_list_transactions_ordered_by_date_descending() -> None:
         client.post(
             "/transactions",
             json={
-                "transaction": {
-                    "transaction_date": tx_date,
-                    "postings": [
-                        {
-                            "account": checking["name"],
-                            "units": {"amount": f"-{amount}", "symbol": "CHF"},
-                        },
-                        {
-                            "account": food["name"],
-                            "units": {"amount": amount, "symbol": "CHF"},
-                        },
-                    ],
-                }
+                "transaction_date": tx_date,
+                "postings": [
+                    {
+                        "account": checking["name"],
+                        "units": {"amount": f"-{amount}", "symbol": "CHF"},
+                    },
+                    {
+                        "account": food["name"],
+                        "units": {"amount": amount, "symbol": "CHF"},
+                    },
+                ],
             },
         )
 
@@ -1930,7 +1853,7 @@ def test_list_transactions_rejects_invalid_filter_and_order_by() -> None:
     ]:
         response = client.get("/transactions", params=params)
         assert response.status_code == 400, params
-        assert response.json()["detail"]["code"] == code, params
+        assert error_reason(response) == code.upper(), params
 
 
 def test_list_transactions_filters_dates_with_all_comparators() -> None:
@@ -2268,14 +2191,12 @@ def test_merge_secondary_source_id_blocks_reimport() -> None:
     response = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-06-15",
-                "postings": [
-                    {"account": checking["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
-                    {"account": equity["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
-                ],
-                "import_metadata": {"source_native_ids": ["zkb:reimport:2"]},
-            }
+            "transaction_date": "2026-06-15",
+            "postings": [
+                {"account": checking["name"], "units": {"amount": "100.00", "symbol": "CHF"}},
+                {"account": equity["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
+            ],
+            "import_metadata": {"source_native_ids": ["zkb:reimport:2"]},
         },
     )
     assert response.status_code == 409
@@ -2379,7 +2300,7 @@ def test_merge_with_a_stale_etag_changes_nothing(stale: str) -> None:
     response = client.post("/transactions:merge", json={**body, stale: '"1"'})
 
     assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == "etag_mismatch"
+    assert error_reason(response) == "ETAG_MISMATCH"
     names = {t["name"] for t in client.get("/transactions").json()["transactions"]}
     assert names == {primary["name"], secondary["name"]}
 
@@ -2518,19 +2439,17 @@ def test_create_transaction_accepts_null_account_posting() -> None:
     response = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-100.00", "symbol": "CHF"},
-                    },
-                    {
-                        "account": None,
-                        "units": {"amount": "100.00", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-100.00", "symbol": "CHF"},
+                },
+                {
+                    "account": None,
+                    "units": {"amount": "100.00", "symbol": "CHF"},
+                },
+            ],
         },
     )
 
@@ -2549,44 +2468,40 @@ def test_patch_transaction_accepts_null_account_posting() -> None:
     created = client.post(
         "/transactions",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-100.00", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "100.00", "symbol": "CHF"},
-                    },
-                ],
-            }
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-100.00", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "100.00", "symbol": "CHF"},
+                },
+            ],
         },
     ).json()
 
     patched = client.patch(
         f"/{created['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-100.00", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "60.00", "symbol": "CHF"},
-                    },
-                    {
-                        "account": None,
-                        "units": {"amount": "40.00", "symbol": "CHF"},
-                    },
-                ],
-            },
-            "update_mask": "postings",
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-100.00", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "60.00", "symbol": "CHF"},
+                },
+                {
+                    "account": None,
+                    "units": {"amount": "40.00", "symbol": "CHF"},
+                },
+            ],
         },
+        params={"update_mask": "postings"},
     )
 
     assert patched.status_code == 200
@@ -2654,14 +2569,12 @@ def _patch_payee(client, created: dict, payee: str, **extra: str):
     return client.patch(
         f"/{created['name']}",
         json={
-            "transaction": {
-                "transaction_date": created["transaction_date"],
-                "postings": created["postings"],
-                "payee": payee,
-            }
-            | extra,
-            "update_mask": "payee",
-        },
+            "transaction_date": created["transaction_date"],
+            "postings": created["postings"],
+            "payee": payee,
+        }
+        | extra,
+        params={"update_mask": "payee"},
     )
 
 
@@ -2709,7 +2622,7 @@ def test_update_with_stale_etag_is_rejected_and_changes_nothing() -> None:
     stale = _patch_payee(client, created, "Coop", etag=created["etag"])
 
     assert stale.status_code == 409
-    assert stale.json()["detail"]["code"] == "etag_mismatch"
+    assert error_reason(stale) == "ETAG_MISMATCH"
     assert client.get(f"/{created['name']}").json()["payee"] == "Migros"
 
 

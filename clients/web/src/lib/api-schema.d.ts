@@ -477,18 +477,15 @@ export interface components {
     /** AccountUpdate */
     AccountUpdate: {
       /** Account Name */
-      account_name: string;
+      account_name?: string | null;
       /** Effective End Date */
       effective_end_date?: string | null;
-      /**
-       * Effective Start Date
-       * Format: date
-       */
-      effective_start_date: string;
+      /** Effective Start Date */
+      effective_start_date?: string | null;
       /** Entity Metadata */
       entity_metadata?: {
         [key: string]: unknown;
-      };
+      } | null;
       /** Etag */
       etag?: string | null;
     };
@@ -550,24 +547,21 @@ export interface components {
     /** AttachmentUpdate */
     AttachmentUpdate: {
       /** Account */
-      account: string;
-      /**
-       * Attachment Date
-       * Format: date
-       */
-      attachment_date: string;
+      account?: string | null;
+      /** Attachment Date */
+      attachment_date?: string | null;
       /** Document Url */
       document_url?: string | null;
       /** Entity Metadata */
       entity_metadata?: {
         [key: string]: unknown;
-      };
+      } | null;
       /** Etag */
       etag?: string | null;
       /** Media Type */
       media_type?: string | null;
       /** Original Filename */
-      original_filename: string;
+      original_filename?: string | null;
     };
     /** BalanceAssertionCreate */
     BalanceAssertionCreate: {
@@ -611,17 +605,14 @@ export interface components {
     /** BalanceAssertionUpdate */
     BalanceAssertionUpdate: {
       /** Account */
-      account: string;
-      amount: components["schemas"]["MoneyValue-Input"];
-      /**
-       * Assertion Date
-       * Format: date
-       */
-      assertion_date: string;
+      account?: string | null;
+      amount?: components["schemas"]["MoneyValue-Input"] | null;
+      /** Assertion Date */
+      assertion_date?: string | null;
       /** Entity Metadata */
       entity_metadata?: {
         [key: string]: unknown;
-      };
+      } | null;
       /** Etag */
       etag?: string | null;
     };
@@ -668,37 +659,13 @@ export interface components {
       /** Entity Metadata */
       entity_metadata?: {
         [key: string]: unknown;
-      };
+      } | null;
       /** Etag */
       etag?: string | null;
       /** Symbol */
-      symbol: string;
+      symbol?: string | null;
       /** Ticker */
       ticker?: string | null;
-    };
-    /** CreateAccountRequest */
-    CreateAccountRequest: {
-      account: components["schemas"]["AccountCreate"];
-    };
-    /** CreateAttachmentRequest */
-    CreateAttachmentRequest: {
-      attachment: components["schemas"]["AttachmentCreate"];
-    };
-    /** CreateBalanceAssertionRequest */
-    CreateBalanceAssertionRequest: {
-      balance_assertion: components["schemas"]["BalanceAssertionCreate"];
-    };
-    /** CreateCommodityRequest */
-    CreateCommodityRequest: {
-      commodity: components["schemas"]["CommodityCreate"];
-    };
-    /** CreatePriceRequest */
-    CreatePriceRequest: {
-      price: components["schemas"]["PriceCreate"];
-    };
-    /** CreateTransactionRequest */
-    CreateTransactionRequest: {
-      transaction: components["schemas"]["TransactionNormalizeData"];
     };
     /** DoctorIssue */
     DoctorIssue: {
@@ -750,10 +717,34 @@ export interface components {
       /** Examples */
       examples?: string[];
     };
-    /** HTTPValidationError */
-    HTTPValidationError: {
-      /** Detail */
-      detail?: components["schemas"]["ValidationError"][];
+    /** ErrorInfo */
+    ErrorInfo: {
+      /**
+       * @Type
+       * @example type.googleapis.com/google.rpc.ErrorInfo
+       */
+      "@type": string;
+      /**
+       * Domain
+       * @example family-ledger
+       */
+      domain: string;
+      /** Metadata */
+      metadata: {
+        [key: string]: string;
+      };
+      /**
+       * Reason
+       * @example ETAG_MISMATCH
+       */
+      reason: string;
+    };
+    /**
+     * ErrorResponse
+     * @description Every error response (AIP-193).
+     */
+    ErrorResponse: {
+      error: components["schemas"]["Status"];
     };
     /** ImportMetadata */
     ImportMetadata: {
@@ -804,29 +795,41 @@ export interface components {
     ListAccountsResponse: {
       /** Accounts */
       accounts: components["schemas"]["AccountResource"][];
-      /** Next Page Token */
-      next_page_token?: string | null;
+      /**
+       * Next Page Token
+       * @default
+       */
+      next_page_token: string;
     };
     /** ListAttachmentsResponse */
     ListAttachmentsResponse: {
       /** Attachments */
       attachments: components["schemas"]["AttachmentResource"][];
-      /** Next Page Token */
-      next_page_token?: string | null;
+      /**
+       * Next Page Token
+       * @default
+       */
+      next_page_token: string;
     };
     /** ListBalanceAssertionsResponse */
     ListBalanceAssertionsResponse: {
       /** Balance Assertions */
       balance_assertions: components["schemas"]["BalanceAssertionResource"][];
-      /** Next Page Token */
-      next_page_token?: string | null;
+      /**
+       * Next Page Token
+       * @default
+       */
+      next_page_token: string;
     };
     /** ListCommoditiesResponse */
     ListCommoditiesResponse: {
       /** Commodities */
       commodities: components["schemas"]["CommodityResource"][];
-      /** Next Page Token */
-      next_page_token?: string | null;
+      /**
+       * Next Page Token
+       * @default
+       */
+      next_page_token: string;
     };
     /** ListImportersResponse */
     ListImportersResponse: {
@@ -835,15 +838,21 @@ export interface components {
     };
     /** ListPricesResponse */
     ListPricesResponse: {
-      /** Next Page Token */
-      next_page_token?: string | null;
+      /**
+       * Next Page Token
+       * @default
+       */
+      next_page_token: string;
       /** Prices */
       prices: components["schemas"]["PriceResource"][];
     };
     /** ListTransactionsResponse */
     ListTransactionsResponse: {
-      /** Next Page Token */
-      next_page_token?: string | null;
+      /**
+       * Next Page Token
+       * @default
+       */
+      next_page_token: string;
       /** Transactions */
       transactions: components["schemas"]["TransactionResource"][];
     };
@@ -999,19 +1008,16 @@ export interface components {
     /** PriceUpdate */
     PriceUpdate: {
       /** Base Symbol */
-      base_symbol: string;
+      base_symbol?: string | null;
       /** Entity Metadata */
       entity_metadata?: {
         [key: string]: unknown;
-      };
+      } | null;
       /** Etag */
       etag?: string | null;
-      /**
-       * Price Date
-       * Format: date
-       */
-      price_date: string;
-      quote: components["schemas"]["MoneyValue-Input"];
+      /** Price Date */
+      price_date?: string | null;
+      quote?: components["schemas"]["MoneyValue-Input"] | null;
     };
     /** QueryColumn */
     QueryColumn: {
@@ -1053,6 +1059,23 @@ export interface components {
       posting_index: number;
       /** Split Off Amount */
       split_off_amount: number | string;
+    };
+    /** Status */
+    Status: {
+      /**
+       * Code
+       * @example 409
+       */
+      code: number;
+      /** Details */
+      details: components["schemas"]["ErrorInfo"][];
+      /** Message */
+      message: string;
+      /**
+       * Status
+       * @example ABORTED
+       */
+      status: string;
     };
     /** TransactionCreate */
     TransactionCreate: {
@@ -1131,7 +1154,7 @@ export interface components {
       /** Entity Metadata */
       entity_metadata?: {
         [key: string]: unknown;
-      };
+      } | null;
       /** Etag */
       etag?: string | null;
       import_metadata?: components["schemas"]["ImportMetadata"] | null;
@@ -1140,14 +1163,11 @@ export interface components {
       /** Payee */
       payee?: string | null;
       /** Postings */
-      postings: components["schemas"]["PostingNormalizePayload"][];
+      postings?: components["schemas"]["PostingNormalizePayload"][] | null;
       /** Tags */
-      tags?: string[];
-      /**
-       * Transaction Date
-       * Format: date
-       */
-      transaction_date: string;
+      tags?: string[] | null;
+      /** Transaction Date */
+      transaction_date?: string | null;
     };
     /** UnsplitTransactionRequest */
     UnsplitTransactionRequest: {
@@ -1156,67 +1176,12 @@ export interface components {
       /** Posting Index */
       posting_index: number;
     };
-    /** UpdateAccountRequest */
-    UpdateAccountRequest: {
-      account: components["schemas"]["AccountUpdate"];
-      /** Update Mask */
-      update_mask: string;
-    };
-    /** UpdateAttachmentRequest */
-    UpdateAttachmentRequest: {
-      attachment: components["schemas"]["AttachmentUpdate"];
-      /** Update Mask */
-      update_mask: string;
-    };
-    /** UpdateBalanceAssertionRequest */
-    UpdateBalanceAssertionRequest: {
-      balance_assertion: components["schemas"]["BalanceAssertionUpdate"];
-      /** Update Mask */
-      update_mask: string;
-    };
-    /** UpdateCommodityRequest */
-    UpdateCommodityRequest: {
-      commodity: components["schemas"]["CommodityUpdate"];
-      /** Update Mask */
-      update_mask: string;
-    };
     /** UpdateImporterData */
     UpdateImporterData: {
       /** Config */
       config?: {
         [key: string]: unknown;
       };
-    };
-    /** UpdateImporterRequest */
-    UpdateImporterRequest: {
-      importer: components["schemas"]["UpdateImporterData"];
-      /** Update Mask */
-      update_mask: string;
-    };
-    /** UpdatePriceRequest */
-    UpdatePriceRequest: {
-      price: components["schemas"]["PriceUpdate"];
-      /** Update Mask */
-      update_mask: string;
-    };
-    /** UpdateTransactionRequest */
-    UpdateTransactionRequest: {
-      transaction: components["schemas"]["TransactionUpdateData"];
-      /** Update Mask */
-      update_mask: string;
-    };
-    /** ValidationError */
-    ValidationError: {
-      /** Context */
-      ctx?: Record<string, never>;
-      /** Input */
-      input?: unknown;
-      /** Location */
-      loc: (string | number)[];
-      /** Message */
-      msg: string;
-      /** Error Type */
-      type: string;
     };
   };
   responses: never;
@@ -1250,13 +1215,13 @@ export interface operations {
           "application/json": components["schemas"]["ListAccountsResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1272,7 +1237,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["CreateAccountRequest"];
+        "application/json": components["schemas"]["AccountCreate"];
       };
     };
     responses: {
@@ -1285,13 +1250,13 @@ export interface operations {
           "application/json": components["schemas"]["AccountResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1318,20 +1283,23 @@ export interface operations {
           "application/json": components["schemas"]["AccountResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
   };
   update_account_accounts__account__patch: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Comma-separated fields to write; defaults to the fields sent. */
+        update_mask?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -1342,7 +1310,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["UpdateAccountRequest"];
+        "application/json": components["schemas"]["AccountUpdate"];
       };
     };
     responses: {
@@ -1355,13 +1323,13 @@ export interface operations {
           "application/json": components["schemas"]["AccountResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1390,13 +1358,13 @@ export interface operations {
           "application/json": components["schemas"]["PadResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1424,13 +1392,13 @@ export interface operations {
           "application/json": components["schemas"]["ListAttachmentsResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1446,7 +1414,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["CreateAttachmentRequest"];
+        "application/json": components["schemas"]["AttachmentCreate"];
       };
     };
     responses: {
@@ -1459,13 +1427,13 @@ export interface operations {
           "application/json": components["schemas"]["AttachmentResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1492,13 +1460,13 @@ export interface operations {
           "application/json": components["schemas"]["AttachmentResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1525,20 +1493,23 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
   };
   update_attachment_attachments__attachment__patch: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Comma-separated fields to write; defaults to the fields sent. */
+        update_mask?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -1549,7 +1520,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["UpdateAttachmentRequest"];
+        "application/json": components["schemas"]["AttachmentUpdate"];
       };
     };
     responses: {
@@ -1562,13 +1533,13 @@ export interface operations {
           "application/json": components["schemas"]["AttachmentResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1599,13 +1570,13 @@ export interface operations {
           "application/json": components["schemas"]["AttachmentResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1633,13 +1604,13 @@ export interface operations {
           "application/json": components["schemas"]["ListBalanceAssertionsResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1655,7 +1626,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["CreateBalanceAssertionRequest"];
+        "application/json": components["schemas"]["BalanceAssertionCreate"];
       };
     };
     responses: {
@@ -1668,13 +1639,13 @@ export interface operations {
           "application/json": components["schemas"]["BalanceAssertionResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1701,13 +1672,13 @@ export interface operations {
           "application/json": components["schemas"]["BalanceAssertionResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1734,20 +1705,23 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
   };
   update_balance_assertion_balanceAssertions__balance_assertion__patch: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Comma-separated fields to write; defaults to the fields sent. */
+        update_mask?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -1758,7 +1732,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["UpdateBalanceAssertionRequest"];
+        "application/json": components["schemas"]["BalanceAssertionUpdate"];
       };
     };
     responses: {
@@ -1771,13 +1745,13 @@ export interface operations {
           "application/json": components["schemas"]["BalanceAssertionResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1805,13 +1779,13 @@ export interface operations {
           "application/json": components["schemas"]["ListCommoditiesResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1827,7 +1801,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["CreateCommodityRequest"];
+        "application/json": components["schemas"]["CommodityCreate"];
       };
     };
     responses: {
@@ -1840,13 +1814,13 @@ export interface operations {
           "application/json": components["schemas"]["CommodityResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1873,13 +1847,13 @@ export interface operations {
           "application/json": components["schemas"]["CommodityResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1906,20 +1880,23 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
   };
   update_commodity_commodities__commodity__patch: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Comma-separated fields to write; defaults to the fields sent. */
+        update_mask?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -1930,7 +1907,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["UpdateCommodityRequest"];
+        "application/json": components["schemas"]["CommodityUpdate"];
       };
     };
     responses: {
@@ -1943,13 +1920,13 @@ export interface operations {
           "application/json": components["schemas"]["CommodityResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -1974,6 +1951,15 @@ export interface operations {
           };
         };
       };
+      /** @description An error (AIP-193) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
     };
   };
   list_importers_importers_get: {
@@ -1996,20 +1982,23 @@ export interface operations {
           "application/json": components["schemas"]["ListImportersResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
   };
   update_importer_importers__importer__patch: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Comma-separated fields to write; defaults to the fields sent. */
+        update_mask?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -2020,7 +2009,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["UpdateImporterRequest"];
+        "application/json": components["schemas"]["UpdateImporterData"];
       };
     };
     responses: {
@@ -2033,13 +2022,13 @@ export interface operations {
           "application/json": components["schemas"]["ImporterResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2066,13 +2055,13 @@ export interface operations {
           "application/json": components["schemas"]["ImportResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2101,13 +2090,13 @@ export interface operations {
           "application/json": components["schemas"]["DoctorLedgerResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2136,13 +2125,13 @@ export interface operations {
           "application/json": components["schemas"]["QueryLedgerResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2170,13 +2159,13 @@ export interface operations {
           "application/json": components["schemas"]["ListPricesResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2192,7 +2181,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["CreatePriceRequest"];
+        "application/json": components["schemas"]["PriceCreate"];
       };
     };
     responses: {
@@ -2205,13 +2194,13 @@ export interface operations {
           "application/json": components["schemas"]["PriceResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2238,13 +2227,13 @@ export interface operations {
           "application/json": components["schemas"]["PriceResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2271,20 +2260,23 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
   };
   update_price_prices__price__patch: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Comma-separated fields to write; defaults to the fields sent. */
+        update_mask?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -2295,7 +2287,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["UpdatePriceRequest"];
+        "application/json": components["schemas"]["PriceUpdate"];
       };
     };
     responses: {
@@ -2308,13 +2300,13 @@ export interface operations {
           "application/json": components["schemas"]["PriceResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2347,13 +2339,13 @@ export interface operations {
           "application/json": components["schemas"]["ListTransactionsResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2369,7 +2361,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["CreateTransactionRequest"];
+        "application/json": components["schemas"]["TransactionNormalizeData"];
       };
     };
     responses: {
@@ -2382,13 +2374,13 @@ export interface operations {
           "application/json": components["schemas"]["TransactionResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2417,13 +2409,13 @@ export interface operations {
           "application/json": components["schemas"]["TransactionResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2450,20 +2442,23 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
   };
   update_transaction_transactions__transaction__patch: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Comma-separated fields to write; defaults to the fields sent. */
+        update_mask?: string | null;
+      };
       header?: {
         authorization?: string | null;
       };
@@ -2474,7 +2469,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["UpdateTransactionRequest"];
+        "application/json": components["schemas"]["TransactionUpdateData"];
       };
     };
     responses: {
@@ -2487,13 +2482,13 @@ export interface operations {
           "application/json": components["schemas"]["TransactionResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2524,13 +2519,13 @@ export interface operations {
           "application/json": components["schemas"]["TransactionResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2561,13 +2556,13 @@ export interface operations {
           "application/json": components["schemas"]["TransactionResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2596,13 +2591,13 @@ export interface operations {
           "application/json": components["schemas"]["TransactionResource"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2631,13 +2626,13 @@ export interface operations {
           "application/json": components["schemas"]["NormalizeTransactionResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description An error (AIP-193) */
+      default: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };

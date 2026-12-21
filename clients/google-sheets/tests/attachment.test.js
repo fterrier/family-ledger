@@ -199,9 +199,9 @@ test('submitEntity creates new attachment via POST and writes row to sheet', () 
     if (method === 'post' && path === '/attachments') {
       return makeAttachmentApi({
         name: 'attachments/att_new',
-        attachment_date: body.attachment.attachment_date,
-        original_filename: body.attachment.original_filename,
-        account: body.attachment.account,
+        attachment_date: body.attachment_date,
+        original_filename: body.original_filename,
+        account: body.account,
       });
     }
     throw new Error('unexpected: ' + method + ' ' + path);
@@ -241,14 +241,16 @@ test('submitEntity edits existing attachment via PATCH with correct update_mask'
   });
   const sheet = makeAttachmentSheet_(sandbox, rowStore, operations);
   let patchBody = null;
+  let patchPath = null;
 
   sandbox.loadAccountOptions_ = function() { return []; };
   sandbox.apiFetchJson_ = function(method, path, body) {
-    if (method === 'patch' && path === '/attachments/att_abc') {
+    if (method === 'patch' && path.split('?')[0] === '/attachments/att_abc') {
       patchBody = body;
+      patchPath = path;
       return makeAttachmentApi({
-        original_filename: body.attachment.original_filename,
-        document_url: body.attachment.document_url,
+        original_filename: body.original_filename,
+        document_url: body.document_url,
       });
     }
     throw new Error('unexpected: ' + method + ' ' + path);
@@ -261,10 +263,10 @@ test('submitEntity edits existing attachment via PATCH with correct update_mask'
     { attachment_date: '2026-01-15', account: 'accounts/zkb', original_filename: 'statement_v2.pdf', document_url: 'https://docs.example.com/file.pdf' }
   );
 
-  assert.equal(patchBody.attachment.original_filename, 'statement_v2.pdf');
-  assert.equal(patchBody.attachment.document_url, 'https://docs.example.com/file.pdf');
-  assert.ok(!('status' in patchBody.attachment), 'status should not be in PATCH body');
-  assert.equal(patchBody.update_mask, 'account,attachment_date,original_filename,document_url');
+  assert.equal(patchBody.original_filename, 'statement_v2.pdf');
+  assert.equal(patchBody.document_url, 'https://docs.example.com/file.pdf');
+  assert.ok(!('status' in patchBody), 'status should not be in PATCH body');
+  assert.equal(patchPath.split('?')[1], 'update_mask=account,attachment_date,original_filename,document_url');
 
   const updated = rowStore.get(2);
   assert.ok(updated.original_filename.includes('statement_v2.pdf'), 'filename should appear in cell (as HYPERLINK formula since document_url is set)');

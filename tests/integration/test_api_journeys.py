@@ -62,7 +62,7 @@ def test_duplicate_commodity_returns_conflict(
 
     response = integration_client.post(
         "/commodities",
-        json={"commodity": {"symbol": "USD"}},
+        json={"symbol": "USD"},
     )
     assert response.status_code == 409
 
@@ -100,15 +100,13 @@ def test_transaction_etag_round_trips_and_changes_on_patch(
     patched = integration_client.patch(
         f"/{created['name']}",
         json={
-            "transaction": {
-                "transaction_date": "2026-01-15",
-                "postings": [
-                    {"account": checking["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
-                    {"account": food["name"], "units": {"amount": "80.00", "symbol": "CHF"}},
-                ],
-            },
-            "update_mask": "transaction_date,postings",
+            "transaction_date": "2026-01-15",
+            "postings": [
+                {"account": checking["name"], "units": {"amount": "-100.00", "symbol": "CHF"}},
+                {"account": food["name"], "units": {"amount": "80.00", "symbol": "CHF"}},
+            ],
         },
+        params={"update_mask": "transaction_date,postings"},
     )
 
     assert patched.status_code == 200
@@ -330,18 +328,14 @@ def test_conditional_writes_on_postgres(integration_client: TestClient) -> None:
 
     stale = client.patch(
         f"/{chf['name']}",
-        json={
-            "commodity": {"symbol": "CHF", "ticker": "X", "etag": '"1"'},
-            "update_mask": "ticker",
-        },
+        json={"symbol": "CHF", "ticker": "X", "etag": '"1"'},
+        params={"update_mask": "ticker"},
     )
     assert stale.status_code == 409
     current = client.patch(
         f"/{chf['name']}",
-        json={
-            "commodity": {"symbol": "CHF", "ticker": "X", "etag": chf["etag"]},
-            "update_mask": "ticker",
-        },
+        json={"symbol": "CHF", "ticker": "X", "etag": chf["etag"]},
+        params={"update_mask": "ticker"},
     )
     assert current.status_code == 200
     assert current.json()["etag"] != chf["etag"]

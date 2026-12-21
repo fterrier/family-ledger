@@ -55,7 +55,7 @@ void main() {
         ],
       );
       final json = tx.toJson();
-      final inner = json['transaction'] as Map<String, dynamic>;
+      final inner = json; // AIP-133: the body is the transaction itself
 
       expect(inner['transaction_date'], '2026-05-28');
       expect(inner['payee'], 'Migros');
@@ -81,8 +81,7 @@ void main() {
           ),
         ],
       );
-      final inner = tx.toJson()['transaction'] as Map<String, dynamic>;
-      expect(inner.containsKey('payee'), false);
+      expect(tx.toJson().containsKey('payee'), false);
     });
   });
 }

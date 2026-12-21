@@ -4,6 +4,7 @@ import importlib
 from typing import Any
 
 import pytest
+from api_helpers import error_reason
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -128,7 +129,8 @@ def test_update_importer_config(monkeypatch: pytest.MonkeyPatch) -> None:
 
     response = client.patch(
         "/importers/fake",
-        json={"importer": {"config": {"key": "value"}}, "update_mask": "config"},
+        json={"config": {"key": "value"}},
+        params={"update_mask": "config"},
     )
 
     assert response.status_code == 200
@@ -142,7 +144,8 @@ def test_update_importer_config_validates_against_schema(
 
     response = client.patch(
         "/importers/schema_fake",
-        json={"importer": {"config": {"api_key": "secret"}}, "update_mask": "config"},
+        json={"config": {"api_key": "secret"}},
+        params={"update_mask": "config"},
     )
 
     assert response.status_code == 200
@@ -156,11 +159,12 @@ def test_update_importer_config_rejects_invalid_config(
 
     response = client.patch(
         "/importers/schema_fake",
-        json={"importer": {"config": {"unknown_field": "bad"}}, "update_mask": "config"},
+        json={"config": {"unknown_field": "bad"}},
+        params={"update_mask": "config"},
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "invalid_config"
+    assert error_reason(response) == "INVALID_CONFIG"
 
 
 def test_update_importer_returns_404_for_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,7 +172,8 @@ def test_update_importer_returns_404_for_unknown(monkeypatch: pytest.MonkeyPatch
 
     response = client.patch(
         "/importers/missing",
-        json={"importer": {"config": {}}, "update_mask": "config"},
+        json={"config": {}},
+        params={"update_mask": "config"},
     )
 
     assert response.status_code == 404
@@ -207,7 +212,8 @@ def test_run_import_merges_override_over_stored_config(monkeypatch: pytest.Monke
 
     update_response = client.patch(
         "/importers/schema_fake",
-        json={"importer": {"config": {"api_key": "stored"}}, "update_mask": "config"},
+        json={"config": {"api_key": "stored"}},
+        params={"update_mask": "config"},
     )
     assert update_response.status_code == 200
 
@@ -233,7 +239,7 @@ def test_run_import_rejects_invalid_json_config_override(
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "invalid_config_override"
+    assert error_reason(response) == "INVALID_CONFIG_OVERRIDE"
 
 
 def test_run_import_rejects_non_object_config_override(
@@ -248,7 +254,7 @@ def test_run_import_rejects_non_object_config_override(
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "invalid_config_override"
+    assert error_reason(response) == "INVALID_CONFIG_OVERRIDE"
 
 
 def test_run_import_passes_filename_to_importer(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -282,7 +288,8 @@ def test_run_import_rejects_invalid_merged_config_without_wiping_stored_config(
 
     update_response = client.patch(
         "/importers/schema_fake",
-        json={"importer": {"config": {"api_key": "stored"}}, "update_mask": "config"},
+        json={"config": {"api_key": "stored"}},
+        params={"update_mask": "config"},
     )
     assert update_response.status_code == 200
 
@@ -293,7 +300,7 @@ def test_run_import_rejects_invalid_merged_config_without_wiping_stored_config(
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "invalid_config"
+    assert error_reason(response) == "INVALID_CONFIG"
 
     importer = client.get("/importers").json()["importers"][0]
     assert importer["config"] == {"api_key": "stored"}

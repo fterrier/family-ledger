@@ -4,14 +4,14 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, status
 
-from family_ledger.api._helpers import DbSession, _call_service
+from family_ledger.api._helpers import DbSession, UpdateMask
 from family_ledger.api.auth import require_api_token
 from family_ledger.api.schemas import (
+    AccountCreate,
     AccountResource,
-    CreateAccountRequest,
+    AccountUpdate,
     ListAccountsResponse,
     PadResponse,
-    UpdateAccountRequest,
 )
 from family_ledger.db import read_only_transaction
 from family_ledger.services import account_balance as account_balance_service
@@ -26,8 +26,7 @@ def list_accounts(
     page_size: int | None = None,
     page_token: str | None = None,
 ) -> ListAccountsResponse:
-    return _call_service(
-        accounts_service.list_accounts_page,
+    return accounts_service.list_accounts_page(
         session,
         page_size=page_size,
         page_token=page_token,
@@ -39,27 +38,26 @@ def list_accounts(
     response_model=AccountResource,
     status_code=status.HTTP_201_CREATED,
 )
-def create_account(request: CreateAccountRequest, session: DbSession) -> AccountResource:
-    return _call_service(accounts_service.create_account, session, request.account)
+def create_account(body: AccountCreate, session: DbSession) -> AccountResource:
+    return accounts_service.create_account(session, body)
 
 
 @router.get("/accounts/{account:path}:pad", response_model=PadResponse)
 def pad_account(account: str, date: date, session: DbSession) -> PadResponse:
     with read_only_transaction(session):
-        return _call_service(account_balance_service.compute_pad, session, account, date)
+        return account_balance_service.compute_pad(session, account, date)
 
 
 @router.get("/accounts/{account:path}", response_model=AccountResource)
 def get_account(account: str, session: DbSession) -> AccountResource:
-    return _call_service(accounts_service.get_account_by_name, session, account)
+    return accounts_service.get_account_by_name(session, account)
 
 
 @router.patch("/accounts/{account:path}", response_model=AccountResource)
 def update_account(
     account: str,
-    request: UpdateAccountRequest,
+    body: AccountUpdate,
     session: DbSession,
+    update_mask: UpdateMask = None,
 ) -> AccountResource:
-    return _call_service(
-        accounts_service.update_account, session, account, request.account, request.update_mask
-    )
+    return accounts_service.update_account(session, account, body, update_mask)

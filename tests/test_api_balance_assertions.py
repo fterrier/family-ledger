@@ -2,7 +2,13 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from api_helpers import create_account, create_balance_assertion, create_commodity, make_client
+from api_helpers import (
+    create_account,
+    create_balance_assertion,
+    create_commodity,
+    error_reason,
+    make_client,
+)
 
 
 def test_create_balance_assertion() -> None:
@@ -14,11 +20,9 @@ def test_create_balance_assertion() -> None:
     create_response = client.post(
         "/balanceAssertions",
         json={
-            "balance_assertion": {
-                "assertion_date": "2026-04-19",
-                "account": checking["name"],
-                "amount": {"amount": "1000.00", "symbol": "CHF"},
-            }
+            "assertion_date": "2026-04-19",
+            "account": checking["name"],
+            "amount": {"amount": "1000.00", "symbol": "CHF"},
         },
     )
 
@@ -48,7 +52,7 @@ def test_list_balance_assertions_returns_all_assertions() -> None:
     assert response.status_code == 200
     body = response.json()
     assert len(body["balance_assertions"]) == 2
-    assert body["next_page_token"] is None
+    assert body["next_page_token"] == ""
     accounts = {ba["account"] for ba in body["balance_assertions"]}
     assert accounts == {checking["name"], savings["name"]}
 
@@ -59,7 +63,7 @@ def test_list_balance_assertions_empty() -> None:
     response = client.get("/balanceAssertions")
 
     assert response.status_code == 200
-    assert response.json() == {"balance_assertions": [], "next_page_token": None}
+    assert response.json() == {"balance_assertions": [], "next_page_token": ""}
 
 
 def test_list_balance_assertions_ordered_by_date_ascending() -> None:
@@ -87,16 +91,14 @@ def test_create_balance_assertion_rejects_unknown_account() -> None:
     response = client.post(
         "/balanceAssertions",
         json={
-            "balance_assertion": {
-                "assertion_date": "2026-04-19",
-                "account": "accounts/acc_missing",
-                "amount": {"amount": "1000.00", "symbol": "CHF"},
-            }
+            "assertion_date": "2026-04-19",
+            "account": "accounts/acc_missing",
+            "amount": {"amount": "1000.00", "symbol": "CHF"},
         },
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "account_not_found"
+    assert error_reason(response) == "ACCOUNT_NOT_FOUND"
 
 
 def test_update_balance_assertion() -> None:
@@ -111,13 +113,11 @@ def test_update_balance_assertion() -> None:
     response = client.patch(
         f"/{created['name']}",
         json={
-            "balance_assertion": {
-                "assertion_date": "2026-04-20",
-                "account": savings["name"],
-                "amount": {"amount": "1500.00", "symbol": "CHF"},
-            },
-            "update_mask": "assertion_date,account,amount,entity_metadata",
+            "assertion_date": "2026-04-20",
+            "account": savings["name"],
+            "amount": {"amount": "1500.00", "symbol": "CHF"},
         },
+        params={"update_mask": "assertion_date,account,amount,entity_metadata"},
     )
 
     assert response.status_code == 200
@@ -134,17 +134,15 @@ def test_update_balance_assertion_not_found() -> None:
     response = client.patch(
         "/balanceAssertions/bal_missing",
         json={
-            "balance_assertion": {
-                "assertion_date": "2026-04-19",
-                "account": "accounts/acc_missing",
-                "amount": {"amount": "100.00", "symbol": "CHF"},
-            },
-            "update_mask": "assertion_date,account,amount,entity_metadata",
+            "assertion_date": "2026-04-19",
+            "account": "accounts/acc_missing",
+            "amount": {"amount": "100.00", "symbol": "CHF"},
         },
+        params={"update_mask": "assertion_date,account,amount,entity_metadata"},
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"]["code"] == "balance_assertion_not_found"
+    assert error_reason(response) == "BALANCE_ASSERTION_NOT_FOUND"
 
 
 def test_delete_balance_assertion() -> None:
@@ -168,7 +166,7 @@ def test_delete_balance_assertion_not_found() -> None:
     response = client.delete("/balanceAssertions/bal_missing")
 
     assert response.status_code == 404
-    assert response.json()["detail"]["code"] == "balance_assertion_not_found"
+    assert error_reason(response) == "BALANCE_ASSERTION_NOT_FOUND"
 
 
 def test_balance_assertion_name_is_its_url_path() -> None:

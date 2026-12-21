@@ -15,7 +15,7 @@ from family_ledger.config import Settings
 from family_ledger.importers.base import ImportContext, ImportResult
 from family_ledger.models import Account, BalanceAssertion, Base, Commodity, Price, Transaction
 from family_ledger.models import Posting as PostingModel
-from family_ledger.services.errors import ConflictError, UnavailableError
+from family_ledger.services.errors import UnavailableError, ValidationError
 
 from .conftest import account_of
 
@@ -165,7 +165,7 @@ def test_beancount_importer_populates_database(session: Session) -> None:
 
 
 def test_beancount_importer_raises_on_parse_errors(session: Session) -> None:
-    with pytest.raises(ConflictError) as exc_info:
+    with pytest.raises(ValidationError) as exc_info:  # 400 INVALID_ARGUMENT
         _run(session, PARSE_ERROR_FIXTURE)
     assert exc_info.value.code == "beancount_parse_error"
 
@@ -838,7 +838,7 @@ def test_beancount_importer_document_with_url_conflict_counts_as_duplicate(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from family_ledger.services import attachments as attachments_service
-    from family_ledger.services.errors import ConflictError
+    from family_ledger.services.errors import AlreadyExistsError
 
     text = """
 2020-01-01 open Assets:Bank
@@ -848,7 +848,7 @@ def test_beancount_importer_document_with_url_conflict_counts_as_duplicate(
 """
 
     def raise_conflict(s, **kwargs):  # type: ignore[no-untyped-def]
-        raise ConflictError(code="integrity_error", message="duplicate")
+        raise AlreadyExistsError(code="already_exists", message="duplicate")
 
     monkeypatch.setattr(attachments_service, "create_attachment", raise_conflict)
 

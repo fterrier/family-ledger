@@ -3,9 +3,15 @@ from __future__ import annotations
 import contextlib
 import importlib
 from collections.abc import Iterator
+from typing import Any
 
 from fastapi.testclient import TestClient
 from sqlalchemy import event
+
+
+def error_reason(response: Any) -> str:
+    """The AIP-193 ErrorInfo reason of an error response."""
+    return response.json()["error"]["details"][0]["reason"]
 
 
 def make_client(api_token: str = "test-token") -> TestClient:
@@ -44,10 +50,8 @@ def create_account(client: TestClient, account_name: str) -> dict:
     response = client.post(
         "/accounts",
         json={
-            "account": {
-                "account_name": account_name,
-                "effective_start_date": "2020-01-01",
-            }
+            "account_name": account_name,
+            "effective_start_date": "2020-01-01",
         },
     )
     assert response.status_code == 201
@@ -57,7 +61,7 @@ def create_account(client: TestClient, account_name: str) -> dict:
 def create_commodity(client: TestClient, symbol: str) -> dict:
     response = client.post(
         "/commodities",
-        json={"commodity": {"symbol": symbol}},
+        json={"symbol": symbol},
     )
     assert response.status_code == 201
     return response.json()
@@ -85,7 +89,7 @@ def create_transaction(
         body["payee"] = payee
     if narration is not None:
         body["narration"] = narration
-    response = client.post("/transactions", json={"transaction": body})
+    response = client.post("/transactions", json=body)
     assert response.status_code == 201
     return response.json()
 
@@ -100,11 +104,9 @@ def create_balance_assertion(
     response = client.post(
         "/balanceAssertions",
         json={
-            "balance_assertion": {
-                "assertion_date": assertion_date,
-                "account": account_name,
-                "amount": {"amount": amount, "symbol": symbol},
-            }
+            "assertion_date": assertion_date,
+            "account": account_name,
+            "amount": {"amount": amount, "symbol": symbol},
         },
     )
     assert response.status_code == 201

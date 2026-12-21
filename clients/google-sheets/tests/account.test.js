@@ -158,7 +158,7 @@ test('submitEntity creates new account via POST and writes display name to sheet
 
   sandbox.apiFetchJson_ = function(method, path, body) {
     if (method === 'post' && path === '/accounts') {
-      return { name: 'accounts/zkb-new', account_name: body.account.account_name };
+      return { name: 'accounts/zkb-new', account_name: body.account_name };
     }
     throw new Error('unexpected: ' + method + ' ' + path);
   };
@@ -194,11 +194,13 @@ test('submitEntity edits existing account via PATCH', () => {
   });
   const sheet = makeAccountSheet_(sandbox, rowStore, operations);
   let patchBody = null;
+  let patchPath = null;
 
   sandbox.apiFetchJson_ = function(method, path, body) {
-    if (method === 'patch' && path === '/accounts/zkb') {
+    if (method === 'patch' && path.split('?')[0] === '/accounts/zkb') {
       patchBody = body;
-      return { name: 'accounts/zkb', account_name: body.account.account_name };
+      patchPath = path;
+      return { name: 'accounts/zkb', account_name: body.account_name };
     }
     throw new Error('unexpected: ' + method + ' ' + path);
   };
@@ -210,8 +212,8 @@ test('submitEntity edits existing account via PATCH', () => {
     { account_name: 'Assets:Family:ZKB:Savings' }
   );
 
-  assert.equal(patchBody.account.account_name, 'Assets:Family:ZKB:Savings');
-  assert.equal(patchBody.update_mask, 'account_name,effective_start_date,effective_end_date');
+  assert.equal(patchBody.account_name, 'Assets:Family:ZKB:Savings');
+  assert.equal(patchPath.split('?')[1], 'update_mask=account_name,effective_start_date,effective_end_date');
   const updated = rowStore.get(2);
   assert.ok(updated.account_name.startsWith('[A]'), 'should store display name after edit');
 });

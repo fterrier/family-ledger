@@ -59,4 +59,4 @@ def test_list_commodities_supports_pagination() -> None:
 
     assert second_page.status_code == 200
     assert len(second_page.json()["commodities"]) == 1
-    assert second_page.json()["next_page_token"] is None
+    assert second_page.json()["next_page_token"] == ""

@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
 
-from family_ledger.api._helpers import DbSession, _call_service
+from family_ledger.api._helpers import DbSession, UpdateMask
 from family_ledger.api.auth import require_api_token
 from family_ledger.api.schemas import (
+    BalanceAssertionCreate,
     BalanceAssertionResource,
-    CreateBalanceAssertionRequest,
+    BalanceAssertionUpdate,
     ListBalanceAssertionsResponse,
-    UpdateBalanceAssertionRequest,
 )
 from family_ledger.services import balance_assertions as balance_assertions_service
 
@@ -21,8 +21,7 @@ def list_balance_assertions(
     page_size: int | None = None,
     page_token: str | None = None,
 ) -> ListBalanceAssertionsResponse:
-    return _call_service(
-        balance_assertions_service.list_balance_assertions_page,
+    return balance_assertions_service.list_balance_assertions_page(
         session,
         page_size=page_size,
         page_token=page_token,
@@ -35,13 +34,12 @@ def list_balance_assertions(
     status_code=status.HTTP_201_CREATED,
 )
 def create_balance_assertion(
-    request: CreateBalanceAssertionRequest,
+    body: BalanceAssertionCreate,
     session: DbSession,
 ) -> BalanceAssertionResource:
-    return _call_service(
-        balance_assertions_service.create_balance_assertion,
+    return balance_assertions_service.create_balance_assertion(
         session,
-        request.balance_assertion,
+        body,
     )
 
 
@@ -53,9 +51,7 @@ def get_balance_assertion(
     balance_assertion: str,
     session: DbSession,
 ) -> BalanceAssertionResource:
-    return _call_service(
-        balance_assertions_service.get_balance_assertion_by_name, session, balance_assertion
-    )
+    return balance_assertions_service.get_balance_assertion_by_name(session, balance_assertion)
 
 
 @router.patch(
@@ -64,15 +60,15 @@ def get_balance_assertion(
 )
 def update_balance_assertion(
     balance_assertion: str,
-    request: UpdateBalanceAssertionRequest,
+    body: BalanceAssertionUpdate,
     session: DbSession,
+    update_mask: UpdateMask = None,
 ) -> BalanceAssertionResource:
-    return _call_service(
-        balance_assertions_service.update_balance_assertion,
+    return balance_assertions_service.update_balance_assertion(
         session,
         balance_assertion,
-        request.balance_assertion,
-        request.update_mask,
+        body,
+        update_mask,
     )
 
 
@@ -83,6 +79,4 @@ def update_balance_assertion(
 def delete_balance_assertion(
     balance_assertion: str, session: DbSession, etag: str | None = None
 ) -> None:
-    _call_service(
-        balance_assertions_service.delete_balance_assertion, session, balance_assertion, etag
-    )
+    balance_assertions_service.delete_balance_assertion(session, balance_assertion, etag)

@@ -226,10 +226,10 @@ test('submitEntity (create) POSTs correct payload and inserts row at sorted posi
   const postCall = apiCalls.find(function(c) { return c.method === 'post'; });
   assert.ok(postCall, 'expected POST call');
   assert.equal(postCall.path, '/balanceAssertions');
-  assert.equal(postCall.payload.balance_assertion.assertion_date, '2026-04-19');
-  assert.equal(postCall.payload.balance_assertion.account, 'accounts/checking');
-  assert.equal(postCall.payload.balance_assertion.amount.amount, '1000.00');
-  assert.equal(postCall.payload.balance_assertion.amount.symbol, 'CHF');
+  assert.equal(postCall.payload.assertion_date, '2026-04-19');
+  assert.equal(postCall.payload.account, 'accounts/checking');
+  assert.equal(postCall.payload.amount.amount, '1000.00');
+  assert.equal(postCall.payload.amount.symbol, 'CHF');
 
   assert.equal(rowStore.get(2).resource_name, 'balanceAssertions/bal_0');
   assert.equal(rowStore.get(3).resource_name, 'balanceAssertions/bal_1');
@@ -270,9 +270,8 @@ test('submitEntity (edit) PATCHes correct payload and updates row in place', () 
 
   const patchCall = apiCalls.find(function(c) { return c.method === 'patch'; });
   assert.ok(patchCall, 'expected PATCH call');
-  assert.equal(patchCall.path, '/balanceAssertions/bal_1');
-  assert.equal(patchCall.payload.update_mask, 'assertion_date,account,amount');
-  assert.equal(patchCall.payload.balance_assertion.amount.amount, '1500.00');
+  assert.equal(patchCall.path, '/balanceAssertions/bal_1?update_mask=assertion_date,account,amount');
+  assert.equal(patchCall.payload.amount.amount, '1500.00');
 
   assert.equal(rowStore.size, 1);
   assert.equal(rowStore.get(2).amount, '1500.00');

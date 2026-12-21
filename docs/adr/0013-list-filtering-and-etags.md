@@ -79,7 +79,8 @@ Negative:
 - Only a subset of AIP-160 is supported; clients must quote values that
   contain `:` (account names always do).
 - The error format, the `/v1` prefix, the request body shape, the optional
-  `update_mask` and opaque page tokens are still not AIP-conformant; they are
-  left for a later version cutover.
+  `update_mask` and opaque page tokens were still not AIP-conformant. ADR 0014
+  fixed the first three and kept the `/v1` prefix and page tokens as
+  deviations.
 - Other lists (balance assertions, accounts, …) do not take a `filter` yet;
   the web client filters balance assertions in the browser.

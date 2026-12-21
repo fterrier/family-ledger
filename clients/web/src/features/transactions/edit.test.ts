@@ -98,33 +98,19 @@ describe("adding and removing postings", () => {
 });
 
 describe("toUpdateBody", () => {
-  test("sends the stored fields and etag, without read-only and unassigned postings", () => {
+  test("sends the transaction as stored; the server ignores output-only fields", () => {
     const assigned = applyEdit(transaction, {
       kind: "account",
       postingIndex: 1,
       account: { name: "accounts/food", account_name: "Expenses:Food" },
     }).transaction;
 
-    expect(toUpdateBody(assigned)).toEqual({
-      etag: '"7"',
-      transaction_date: "2026-03-01",
-      payee: "Migros",
-      narration: "Groceries",
-      tags: ["food"],
-      postings: [
-        { account: "accounts/bank", units: chf("-84.25") },
-        {
-          account: "accounts/food",
-          units: chf("84.25"),
-          narration: "unassigned",
-        },
-      ],
-    });
+    expect(toUpdateBody(assigned)).toEqual(assigned);
   });
 
   test("drops still-unassigned postings so the server re-fills the remainder", () => {
     expect(toUpdateBody(transaction).postings).toEqual([
-      { account: "accounts/bank", units: chf("-84.25") },
+      transaction.postings[0],
     ]);
   });
 });

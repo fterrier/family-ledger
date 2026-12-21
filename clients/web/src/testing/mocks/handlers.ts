@@ -9,15 +9,38 @@ type Schemas = components["schemas"];
 type Posting = Schemas["PostingPayload"];
 type Transaction = Schemas["TransactionResource"];
 
-const unauthenticated = () =>
+/** An AIP-193 error, as the backend sends it. */
+export const apiError = (
+  code: number,
+  status: string,
+  reason: string,
+  message: string,
+) =>
   HttpResponse.json(
     {
-      detail: {
-        code: "unauthenticated",
-        message: "Missing or invalid API token",
+      error: {
+        code,
+        status,
+        message,
+        details: [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            reason,
+            domain: "family-ledger",
+            metadata: {},
+          },
+        ],
       },
     },
-    { status: 401 },
+    { status: code },
+  );
+
+const unauthenticated = () =>
+  apiError(
+    401,
+    "UNAUTHENTICATED",
+    "UNAUTHENTICATED",
+    "Missing or invalid API token",
   );
 
 const isAuthorized = (request: Request) =>
@@ -30,19 +53,16 @@ function page<T>(items: T[], params: URLSearchParams) {
   const end = start + size;
   return {
     items: items.slice(start, end),
-    next_page_token: end < items.length ? String(end) : null,
+    next_page_token: end < items.length ? String(end) : "",
   };
 }
 
 /** Same-posting match of the backend's posting-level filters. */
-const invalidArgument = (code: string, message: string) =>
-  HttpResponse.json({ detail: { code, message } }, { status: 400 });
+const invalidArgument = (reason: string, message: string) =>
+  apiError(400, "INVALID_ARGUMENT", reason, message);
 
 const notFound = () =>
-  HttpResponse.json(
-    { detail: { code: "not_found", message: "Not found" } },
-    { status: 404 },
-  );
+  apiError(404, "NOT_FOUND", "TRANSACTION_NOT_FOUND", "Not found");
 
 /** Stores input postings and, like the server, appends one unassigned posting
  * per currency whose postings do not sum to zero. */
@@ -134,30 +154,29 @@ export const handlers = [
     );
     const stored = ledger.transactions[index];
     if (!stored) return notFound();
-    const body = (await request.json()) as Schemas["UpdateTransactionRequest"];
-    const { etag } = body.transaction;
+    const body = (await request.json()) as Schemas["TransactionUpdateData"];
+    const { etag } = body;
     if (etag && etag !== stored.etag) {
-      return HttpResponse.json(
-        {
-          detail: {
-            code: "etag_mismatch",
-            message: `Transaction was modified since etag ${etag}; current etag is ${stored.etag}.`,
-          },
-        },
-        { status: 409 },
+      return apiError(
+        409,
+        "ABORTED",
+        "ETAG_MISMATCH",
+        `Transaction was modified since etag ${etag}; current etag is ${stored.etag}.`,
       );
     }
     const next: Transaction = {
       ...stored,
       etag: `"${String(Number(stored.etag.replaceAll('"', "")) + 1)}"`,
     };
-    for (const field of body.update_mask.split(",")) {
+    // AIP-134: an omitted mask is the fields sent.
+    const mask =
+      new URL(request.url).searchParams.get("update_mask") ??
+      Object.keys(body).join(",");
+    for (const field of mask.split(",")) {
       if (field === "postings") {
-        next.postings = storePostings(body.transaction.postings);
+        next.postings = storePostings(body.postings ?? []);
       } else if (field !== "etag") {
-        Object.assign(next, {
-          [field]: body.transaction[field as keyof typeof body.transaction],
-        });
+        Object.assign(next, { [field]: body[field as keyof typeof body] });
       }
     }
     ledger.transactions[index] = next;

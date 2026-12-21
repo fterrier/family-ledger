@@ -36,7 +36,7 @@ problem. The webhook architecture is preserved as a reference idea at
 
 4. **Idempotency Contract**: Imports do not use a single atomic commit. Instead, importers
    must be idempotent: re-running an import must produce the same result without creating
-   duplicates. Each importer handles `ConflictError` per entity and counts those as
+   duplicates. Each importer handles `AlreadyExistsError` per entity and counts those as
    duplicates. This extends the create-or-skip contract from ADR 0004 to all entity types.
 
 5. **Database Configuration**: A new `Importer` SQLAlchemy model stores the persistent

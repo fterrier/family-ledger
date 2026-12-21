@@ -14,15 +14,12 @@ test('saveImporterSettingsFromDialog patches the importer resource with sparse c
   });
 
   assert.equal(fetchCalls.length, 1);
-  assert.equal(fetchCalls[0].url, 'https://ledger.example/importers/mt940');
+  assert.equal(fetchCalls[0].url, 'https://ledger.example/importers/mt940?update_mask=config');
   assert.equal(fetchCalls[0].options.method, 'patch');
   assert.deepEqual(JSON.parse(fetchCalls[0].options.payload), {
-    importer: {
-      config: {
-        payee_format: 'zkb',
-        balance_assertion_frequency: 'weekly',
-      },
+    config: {
+      payee_format: 'zkb',
+      balance_assertion_frequency: 'weekly',
     },
-    update_mask: 'config',
   });
 });

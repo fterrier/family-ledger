@@ -21,8 +21,15 @@ Future<Result<List<T>>> paginatedFetch<T>(
     all.addAll(
       (body[itemsKey] as List).map((e) => fromJson(e as Map<String, dynamic>)),
     );
-    pageToken = body['next_page_token'] as String?;
+    pageToken = nextPageToken(body);
   } while (pageToken != null);
 
   return (data: all, error: null);
+}
+
+/// The response's next page token; null on the last page, which the server
+/// marks with an empty token (AIP-158).
+String? nextPageToken(Map<String, dynamic> body) {
+  final token = body['next_page_token'] as String?;
+  return token == null || token.isEmpty ? null : token;
 }

@@ -4,6 +4,7 @@ from api_helpers import (
     create_account,
     create_commodity,
     create_transaction,
+    error_reason,
     make_client,
     make_unauthenticated_client,
 )
@@ -140,11 +141,9 @@ def test_query_conversion_uses_stored_prices_and_warns_on_gaps() -> None:
     price_response = client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": "2025-08-10",
-                "base_symbol": "USD",
-                "quote": {"amount": "0.80", "symbol": "CHF"},
-            }
+            "price_date": "2025-08-10",
+            "base_symbol": "USD",
+            "quote": {"amount": "0.80", "symbol": "CHF"},
         },
     )
     assert price_response.status_code == 201
@@ -171,11 +170,9 @@ def test_query_convert_of_a_posting_already_in_target_currency_still_converts_vi
     client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": "2026-04-01",
-                "base_symbol": "USD",
-                "quote": {"amount": "2.00", "symbol": "CHF"},
-            }
+            "price_date": "2026-04-01",
+            "base_symbol": "USD",
+            "quote": {"amount": "2.00", "symbol": "CHF"},
         },
     )
     create_transaction(
@@ -222,11 +219,9 @@ def test_query_convert_of_sum_number_on_a_cost_bearing_posting_in_the_target_cur
     client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": "2026-04-01",
-                "base_symbol": "USD",
-                "quote": {"amount": "2.00", "symbol": "CHF"},
-            }
+            "price_date": "2026-04-01",
+            "base_symbol": "USD",
+            "quote": {"amount": "2.00", "symbol": "CHF"},
         },
     )
     create_transaction(
@@ -272,11 +267,9 @@ def test_query_convert_values_a_cost_bearing_position_via_its_weight() -> None:
     client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": "2026-04-01",
-                "base_symbol": "USD",
-                "quote": {"amount": "0.90", "symbol": "CHF"},
-            }
+            "price_date": "2026-04-01",
+            "base_symbol": "USD",
+            "quote": {"amount": "0.90", "symbol": "CHF"},
         },
     )
     # Decoy: if this were used directly instead of the weight, 10 x 100 x
@@ -284,11 +277,9 @@ def test_query_convert_values_a_cost_bearing_position_via_its_weight() -> None:
     client.post(
         "/prices",
         json={
-            "price": {
-                "price_date": "2026-04-01",
-                "base_symbol": "VSS",
-                "quote": {"amount": "100", "symbol": "USD"},
-            }
+            "price_date": "2026-04-01",
+            "base_symbol": "VSS",
+            "quote": {"amount": "100", "symbol": "USD"},
         },
     )
     create_transaction(
@@ -378,13 +369,12 @@ def test_query_parse_error_envelope() -> None:
     client = make_client()
     response = client.post("/ledger:query", json={"query": "SELECT account extra"})
     assert response.status_code == 400
-    detail = response.json()["detail"]
-    assert detail["code"] == "query_parse_error"
-    assert "extra" in detail["message"]
+    assert error_reason(response) == "QUERY_PARSE_ERROR"
+    assert "extra" in response.json()["error"]["message"]
 
 
 def test_query_validation_error_envelope() -> None:
     client = make_client()
     response = client.post("/ledger:query", json={"query": "SELECT frobnicate"})
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "query_validation_error"
+    assert error_reason(response) == "QUERY_VALIDATION_ERROR"

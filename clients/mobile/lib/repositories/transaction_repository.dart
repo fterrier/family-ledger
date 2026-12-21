@@ -1,4 +1,5 @@
 import '../core/api_client.dart';
+import '../core/paginated_fetch.dart';
 import '../core/api_error.dart';
 import '../core/result.dart';
 import '../models/doctor_issue.dart';
@@ -37,7 +38,11 @@ class TransactionRepository {
     String name,
     TransactionUpdate tx,
   ) async {
-    final result = await _client.patch('/$name', tx.toJson());
+    final result = await _client.patch(
+      '/$name',
+      tx.toJson(),
+      queryParams: {'update_mask': TransactionUpdate.updateMask},
+    );
     if (result.error != null) return (data: null, error: result.error);
     return (data: TransactionResource.fromJson(result.data!), error: null);
   }
@@ -71,7 +76,9 @@ class TransactionRepository {
   Future<Result<List<Imbalance>>> normalizeTransaction(
     TransactionUpdate tx,
   ) async {
-    final result = await _client.post('/transactions:normalize', tx.toJson());
+    final result = await _client.post('/transactions:normalize', {
+      'transaction': tx.toJson(),
+    });
     if (result.error != null) return (data: null, error: result.error);
     final postings =
         (result.data!['transaction'] as Map<String, dynamic>)['postings']
@@ -118,9 +125,7 @@ class TransactionRepository {
     final transactions = (body['transactions'] as List)
         .map((e) => TransactionResource.fromJson(e as Map<String, dynamic>))
         .toList();
-    final nextPageToken = body['next_page_token'] as String?;
-
-    return (data: (transactions, nextPageToken), error: null);
+    return (data: (transactions, nextPageToken(body)), error: null);
   }
 
   Future<ApiError?> deleteTransaction(String name) => _client.delete('/$name');

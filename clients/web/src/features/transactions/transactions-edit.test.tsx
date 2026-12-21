@@ -21,14 +21,6 @@ function unassignedCoop() {
   ]);
 }
 
-function migros() {
-  addAccount("Expenses:Household");
-  return addTransaction("2026-03-01", "Migros", [
-    ["Assets:Bank", "-100"],
-    ["Expenses:Food", "100"],
-  ]);
-}
-
 async function assign(screen: Screen, account: string) {
   await rowOf(screen, /Unassigned/)
     .getByText("Unassigned")
@@ -175,7 +167,9 @@ describe("Editing", () => {
     unassignedCoop();
     const screen = await renderApp();
 
-    await screen.getByRole("button", { name: "Add narration" }).click();
+    await rowOf(screen, /Coop/)
+      .getByRole("button", { name: "Add narration" })
+      .click();
     await screen.getByLabelText("Edit narration").fill("Snacks");
     await userEvent.keyboard("{Enter}");
 
@@ -194,127 +188,6 @@ describe("Editing", () => {
       .element(screen.getByLabelText("Edit payee"))
       .not.toBeInTheDocument();
     expect(ledger.transactions[0]?.payee).toBe("Coop");
-  });
-
-  test("lowering an amount leaves the remainder unassigned", async () => {
-    migros();
-    const screen = await renderApp();
-
-    await rowOf(screen, /Expenses:Food/)
-      .getByText("100.00")
-      .click();
-    await screen.getByLabelText("Edit amount").fill("60");
-    await userEvent.keyboard("{Enter}");
-
-    await expect
-      .element(rowOf(screen, /Unassigned/))
-      .toMatchTextContent(/40\.00 CHF/);
-    expect(postingsOf()).toEqual([
-      ["Assets:Bank", "-100"],
-      ["Expenses:Food", "60"],
-      [null, "40"],
-    ]);
-  });
-
-  test("the units of a posting with a cost are editable and keep the cost", async () => {
-    const t = addTransaction("2026-03-01", "Broker", [
-      ["Assets:Bank", "-1000"],
-      ["Assets:Broker:VTI", "5", "VTI"],
-    ]);
-    const vti = t.postings[1];
-    if (vti) vti.cost = { amount: "200", symbol: "CHF" };
-    const screen = await renderApp();
-
-    await rowOf(screen, /VTI/).getByText("5.00").click();
-    await screen.getByLabelText("Edit amount").fill("6");
-    await userEvent.keyboard("{Enter}");
-
-    await expect
-      .poll(() => ledger.transactions[0]?.postings[1])
-      .toMatchObject({
-        units: { amount: "6", symbol: "VTI" },
-        cost: { amount: "200", symbol: "CHF" },
-      });
-  });
-
-  test("adding a posting saves it; the server re-balances", async () => {
-    migros();
-    const screen = await renderApp();
-
-    await rowOf(screen, /Migros/)
-      .getByRole("button", { name: "Add posting" })
-      .click();
-    await screen
-      .getByLabelText("New posting account")
-      .fill("Expenses:Household");
-    await screen.getByLabelText("New posting amount").fill("10");
-    await userEvent.keyboard("{Enter}");
-
-    await expect
-      .element(rowOf(screen, /Expenses:Household/))
-      .toMatchTextContent(/10\.00 CHF/);
-    await expect
-      .element(rowOf(screen, /Unassigned/))
-      .toMatchTextContent(/-10\.00 CHF/);
-    expect(postingsOf()).toEqual([
-      ["Assets:Bank", "-100"],
-      ["Expenses:Food", "100"],
-      ["Expenses:Household", "10"],
-      [null, "-10"],
-    ]);
-  });
-
-  test("a new posting can be in another currency", async () => {
-    migros();
-    const screen = await renderApp();
-
-    await rowOf(screen, /Migros/)
-      .getByRole("button", { name: "Add posting" })
-      .click();
-    await screen
-      .getByLabelText("New posting account")
-      .fill("Expenses:Household");
-    await screen.getByLabelText("New posting amount").fill("10 EUR");
-    await userEvent.keyboard("{Enter}");
-
-    await expect
-      .poll(() => ledger.transactions[0]?.postings[2]?.units)
-      .toEqual({ amount: "10", symbol: "EUR" });
-  });
-
-  test("removing a posting saves the rest; the server re-balances", async () => {
-    addAccount("Expenses:Household");
-    addTransaction("2026-03-01", "Migros", [
-      ["Assets:Bank", "-100"],
-      ["Expenses:Food", "60"],
-      ["Expenses:Household", "40"],
-    ]);
-    const screen = await renderApp();
-
-    await rowOf(screen, /Expenses:Household/)
-      .getByRole("button", { name: "Remove posting" })
-      .click();
-
-    await expect
-      .element(rowOf(screen, /Unassigned/))
-      .toMatchTextContent(/40\.00 CHF/);
-    expect(postingsOf()).toEqual([
-      ["Assets:Bank", "-100"],
-      ["Expenses:Food", "60"],
-      [null, "40"],
-    ]);
-  });
-
-  test("an unassigned posting cannot be removed", async () => {
-    unassignedCoop();
-    const screen = await renderApp();
-    await expect.element(rowOf(screen, /Unassigned/)).toBeVisible();
-
-    expect(
-      rowOf(screen, /Unassigned/)
-        .getByRole("button", { name: "Remove posting" })
-        .query(),
-    ).toBeNull();
   });
 });
 
@@ -360,29 +233,6 @@ describe("Saving safely", () => {
     await expect
       .element(screen.getByRole("button", { name: "Undo" }))
       .not.toBeInTheDocument();
-  });
-
-  test("undo restores postings, e.g. after adding one", async () => {
-    migros();
-    const screen = await renderApp();
-    await rowOf(screen, /Migros/)
-      .getByRole("button", { name: "Add posting" })
-      .click();
-    await screen
-      .getByLabelText("New posting account")
-      .fill("Expenses:Household");
-    await screen.getByLabelText("New posting amount").fill("10");
-    await userEvent.keyboard("{Enter}");
-    await expect.poll(() => postingsOf()).toHaveLength(4);
-
-    await screen.getByRole("button", { name: "Undo" }).click();
-
-    await expect
-      .poll(() => postingsOf())
-      .toEqual([
-        ["Assets:Bank", "-100"],
-        ["Expenses:Food", "100"],
-      ]);
   });
 
   test("Ctrl+Z in the journal undoes the last save", async () => {

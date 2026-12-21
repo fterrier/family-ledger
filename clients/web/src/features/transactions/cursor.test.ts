@@ -38,11 +38,16 @@ const rows = journalRows(
 const at = (key: string, column: 0 | 1): Cursor => ({ key, column });
 
 describe("fieldAt", () => {
-  test("headers edit payee and narration; postings and balances account and amount", () => {
+  test("headers and postings: description and narration; balances: account and amount", () => {
     expect(fieldAt(rows[0], 0)).toBe("payee");
     expect(fieldAt(rows[0], 1)).toBe("narration");
     expect(fieldAt(rows[1], 0)).toBe("account");
-    expect(fieldAt(rows[1], 1)).toBe("amount");
+    expect(fieldAt(rows[1], 1)).toBe("narration");
+    // Unassigned postings have only their account.
+    const unassigned = rows.find(
+      (r) => r.kind === "posting" && !r.posting.account,
+    );
+    expect(fieldAt(unassigned, 1)).toBe("account");
     const balance = rows.find((r) => r.kind === "balance");
     expect(fieldAt(balance, 0)).toBe("account");
     expect(fieldAt(balance, 1)).toBe("amount");

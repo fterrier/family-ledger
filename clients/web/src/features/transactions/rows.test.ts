@@ -19,7 +19,7 @@ const txn = (name: string, accounts: (string | null)[]): Transaction => ({
 const shape = (rows: ReturnType<typeof journalRows>) =>
   rows.map((r) => [
     r.kind,
-    r.kind === "posting" ? r.index : null,
+    r.kind === "posting" || r.kind === "split" ? r.index : null,
     "band" in r ? r.band : null,
   ]);
 
@@ -44,20 +44,20 @@ describe("journalRows", () => {
     expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
   });
 
-  test("a draft line follows the postings of the transaction being added to", () => {
+  test("a split line follows the posting being split", () => {
     const rows = journalRows(
       [
         txn("t/1", ["Assets:Bank", "Expenses:Food"]),
         txn("t/2", ["Assets:Bank"]),
       ],
-      "t/1",
+      { name: "t/1", index: 0 },
     );
 
     expect(shape(rows).slice(0, 4)).toEqual([
       ["transaction", null, false],
       ["posting", 0, false],
+      ["split", 0, false],
       ["posting", 1, false],
-      ["draft", null, false],
     ]);
   });
 });

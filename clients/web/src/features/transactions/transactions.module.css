@@ -83,7 +83,7 @@
   display: grid;
   grid-template-columns:
     28px 104px minmax(240px, 1fr) 180px minmax(160px, 260px)
-    48px;
+    128px;
   align-items: center;
   height: 36px;
   padding: 0 12px 0 6px;
@@ -233,12 +233,44 @@
   display: flex;
   justify-content: flex-end;
 }
+.actions {
+  gap: 4px;
+}
 .actions button {
-  width: 28px;
   height: 24px;
-  padding: 0;
-  font-size: 16px;
-  line-height: 1;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.actions button:hover {
+  border-color: var(--border);
+  background: var(--surface);
+}
+/* The split line: a form laid out on the row's own columns. */
+.contents {
+  display: contents;
+}
+.splitLabel {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.row .splitInput {
+  width: 130px;
+  height: 26px;
+  font-weight: 400;
+  text-align: end;
+}
+.splitInput::placeholder {
+  color: var(--faint);
+}
+.splitButtons {
+  display: flex;
+  gap: 4px;
+  padding-left: 14px;
+}
+.splitButtons button {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12.5px;
 }
 .description button {
   height: 24px;
@@ -309,27 +341,6 @@
 }
 .currency::placeholder {
   text-transform: none;
-}
-.draftCell {
-  grid-column: 3 / -1;
-  overflow: visible;
-}
-.draft {
-  display: flex;
-  gap: 8px;
-  padding-left: 20px;
-}
-.draft input {
-  height: 26px;
-}
-.draft input:first-child {
-  width: 300px;
-}
-.draft input:nth-child(2) {
-  width: 150px;
-}
-.draft button {
-  height: 26px;
 }
 .withIssues {
   background: var(--danger-soft);

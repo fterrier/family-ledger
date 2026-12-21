@@ -187,6 +187,56 @@ function cachedEtag(queryClient: QueryClient, name: string) {
 
 const transactionId = (name: string) => name.replace(/^transactions\//, "");
 
+export type SplitChange = {
+  transaction: Transaction;
+  postingIndex: number;
+  /** The amount to split off, signed like the posting; none to unsplit. */
+  amount?: string;
+};
+
+/** Splits a posting (or unsplits it) on the server, which does the
+ * arithmetic; the list shows the result when it comes back. */
+export function useSplitPosting(onError: (message: string) => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: "transaction-edits" },
+    mutationFn: async ({ transaction, postingIndex, amount }: SplitChange) => {
+      const etag =
+        cachedEtag(queryClient, transaction.name) ?? transaction.etag;
+      const path = { transaction: transactionId(transaction.name) };
+      const { data, error } =
+        amount === undefined
+          ? await api.POST("/transactions/{transaction}:unsplit", {
+              params: { path },
+              body: { etag, posting_index: postingIndex },
+            })
+          : await api.POST("/transactions/{transaction}:split", {
+              params: { path },
+              body: {
+                etag,
+                posting_index: postingIndex,
+                split_off_amount: amount,
+              },
+            });
+      if (!data) throw new ApiError(error);
+      return data;
+    },
+    onError: (error, { transaction, amount }) => {
+      const verb = amount === undefined ? "unsplit" : "split";
+      onError(
+        `Could not ${verb} ${transaction.payee ?? "transaction"}: ${errorMessage(error)}`,
+      );
+      if (error instanceof ApiError && error.reason === "ETAG_MISMATCH") {
+        void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      }
+    },
+    onSuccess: (saved) => {
+      replaceTransaction(queryClient, saved);
+      void queryClient.invalidateQueries({ queryKey: ["doctor"] });
+    },
+  });
+}
+
 /** Deletes a transaction, removing it from the list at once. A failure
  * (such as a change made elsewhere) reloads the list from the server. */
 export function useDeleteTransaction() {

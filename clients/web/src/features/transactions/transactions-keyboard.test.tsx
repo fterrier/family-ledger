@@ -35,8 +35,9 @@ describe("Keyboard", () => {
     expect(activeText()).toBe("Coop");
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     expect(activeText()).toBe("Unassigned");
+    // An unassigned posting has no narration: the cursor stays on it.
     await userEvent.keyboard("{ArrowRight}");
-    expect(activeText()).toBe("20.00 CHF");
+    expect(activeText()).toBe("Unassigned");
     await userEvent.keyboard("{ArrowLeft}{Enter}");
     await screen.getByLabelText("Edit account").fill("Expenses:Food");
     await userEvent.keyboard("{Enter}");
@@ -89,14 +90,14 @@ describe("Keyboard", () => {
     await expect.element(screen.getByText("Coop")).toBeVisible();
     await focusGrid(screen);
 
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowRight}{Enter}");
-    await screen.getByLabelText("Edit amount").fill("5");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await screen.getByLabelText("Edit account").fill("Expenses:Food");
     await userEvent.keyboard("{Escape}");
 
     await expect
-      .element(screen.getByLabelText("Edit amount"))
+      .element(screen.getByLabelText("Edit account"))
       .not.toBeInTheDocument();
-    expect(activeText()).toBe("-20.00 CHF");
+    expect(activeText()).toBe("Assets:Bank");
     expect(ledger.transactions[0]?.etag).toBe('"1"');
   });
 
@@ -134,19 +135,6 @@ describe("Keyboard", () => {
     await userEvent.keyboard("i");
     await expect.element(screen.getByText("Old broken")).toBeVisible();
     expect(activeText()).toBe("Old broken");
-  });
-
-  test("+ adds a posting to the transaction under the cursor", async () => {
-    coop();
-    const screen = await renderApp();
-    await expect.element(screen.getByText("Coop")).toBeVisible();
-    await focusGrid(screen);
-
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}+");
-
-    await expect
-      .element(screen.getByLabelText("New posting account"))
-      .toHaveFocus();
   });
 
   test("the shortcuts are listed from a button on the page", async () => {

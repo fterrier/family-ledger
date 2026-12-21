@@ -208,10 +208,17 @@ or doctor issues.
 All edits are optimistic `PATCH /transactions/{transaction}` calls with an
 `update_mask` for the edited field:
 
+Inline edits never change an amount, as in the Sheets client; anything that
+does (amounts, dates, adding or removing postings, balance assertions,
+attachments) goes through an edit dialog, so a quick edit cannot unbalance a
+transaction. Inline:
+
 - payee and narration on the header line (`update_mask=payee` / `narration`)
-- account and units on a posting line (cost and price are kept)
-- add a posting (its amount may carry its own currency, e.g. `10 EUR`) or remove
-  one (`update_mask=postings`)
+- the account and the narration of a posting (`update_mask=postings`); an
+  unassigned posting has no narration (the server re-fills it)
+- **split** a posting: the size typed is carved off it, signed like it, into a
+  new unassigned posting (`POST /transactions/{t}:split`); **unsplit** merges a
+  posting back into a matching one (`:unsplit`, the server picks it)
 - unassigned postings are left out of the request; the server re-fills whatever
   remainder is still unassigned
 - the doctor runs in the background and is refreshed after every save
@@ -249,15 +256,16 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
   suggestion in the box, and `Enter`/`Tab` save exactly what is in the box (a name
   that is not an account is refused), so nothing is ever picked for the user;
   accounts closed on the transaction date are listed greyed out, not pickable
-- **posting actions**: add and remove postings; delete a transaction (with
+- **posting actions**: split and unsplit; delete a transaction (with
   confirmation)
 - **keyboard** (the journal is an ARIA grid with one tab stop): arrows move a cursor
-  over the editable cells (payee and narration on a header line, account and amount
-  on a posting line; balance lines are skipped); `Enter`/`F2` edits, and typing a
+  over the cells (payee and narration on a header line, account and narration on a
+  posting line, account and amount on a read-only balance line); `Enter`/`F2`
+  edits, and typing a
   character starts an edit with it; in an edit `Enter` saves and moves down,
   `Tab`/`Shift+Tab` save and move sideways, `Esc` cancels; `u` jumps to the next
-  unassigned posting, `i` to the next transaction with issues (both wrap around the
-  loaded rows), `+` adds a posting to the transaction under the cursor
+  unassigned posting, `i` to the next transaction or balance with issues (both wrap around the
+  loaded rows), `s` splits the posting under the cursor
 - **multi-select bulk actions**: set the account of unassigned postings, merge,
   delete. Transactions are selected with a checkbox on their header line
   (Shift-click for a range) or from the keyboard (`Space` toggles, `Shift+↑/↓`

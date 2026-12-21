@@ -111,27 +111,6 @@ describe("Account picker", () => {
     expect(screen.getByRole("option", { selected: true }).query()).toBeNull();
   });
 
-  test("the add-posting form picks an account, then goes to the amount", async () => {
-    unassignedCoop();
-    const screen = await renderApp();
-    await screen
-      .getByRole("grid", { name: "Transactions" })
-      .getByRole("button", { name: "Add posting" })
-      .click();
-
-    await screen
-      .getByRole("combobox", { name: "New posting account" })
-      .fill("groc");
-    await userEvent.keyboard("{ArrowDown}{Enter}");
-
-    await expect
-      .element(screen.getByRole("combobox", { name: "New posting account" }))
-      .toHaveValue("Expenses:Food:Groceries");
-    await expect
-      .element(screen.getByLabelText("New posting amount"))
-      .toHaveFocus();
-  });
-
   test("the account filter picks from the accounts too", async () => {
     unassignedCoop();
     addTransaction("2026-03-02", "Migros", [

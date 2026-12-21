@@ -21,6 +21,7 @@ import {
   useDoctorIssues,
   useMergeTransactions,
   useSaveTransaction,
+  useSplitPosting,
   useTransactionsByName,
   useTransactionPages,
 } from "./api";
@@ -247,22 +248,39 @@ function toEdit(
   accounts: Account[],
 ): Edit | string | null {
   const { transaction } = row;
-  if (field === "payee" || field === "narration") {
+  if (row.kind === "transaction") {
+    if (field !== "payee" && field !== "narration") return null;
     return value === (transaction[field] ?? "") ? null : { kind: field, value };
   }
   if (row.kind !== "posting") return null;
   const postingIndex = row.index;
-  if (field === "amount") {
-    if (value === row.posting.units.amount) return null;
-    return AMOUNT.test(value)
-      ? { kind: "amount", postingIndex, amount: value }
-      : `Not a valid amount: ${value}`;
+  if (field === "narration") {
+    return value === (row.posting.narration ?? "")
+      ? null
+      : { kind: "posting-narration", postingIndex, value };
   }
-  if (value === (row.posting.account_name ?? "")) return null;
+  if (field !== "account" || value === (row.posting.account_name ?? "")) {
+    return null;
+  }
   const account = accounts.find((a) => a.account_name === value);
   return account
     ? { kind: "account", postingIndex, account }
     : `Unknown account: ${value}`;
+}
+
+/** The amount to split off a posting, signed like it (only its size is
+ * typed), or an error when it isn't a part of the posting. */
+function toSplitAmount(posting: Posting, value: string): string | Error {
+  const total = posting.units.amount;
+  const size = value.replace(/^-/, "");
+  if (
+    !AMOUNT.test(size) ||
+    Number(size) <= 0 ||
+    Number(size) >= Math.abs(Number(total))
+  ) {
+    return new Error(`Split off part of ${total}, not "${value}".`);
+  }
+  return total.startsWith("-") ? `-${size}` : size;
 }
 
 function CellInput({
@@ -379,60 +397,91 @@ function Annotation({ posting }: { posting: Posting }) {
   );
 }
 
-function DraftLine({
-  symbol,
-  onAdd,
+/** Asks how much to split off a posting, laid out on the grid's columns. */
+function SplitLine({
+  posting,
+  onSplit,
   onCancel,
 }: {
-  symbol: string;
-  onAdd: (account: string, amount: string, symbol: string) => void;
+  posting: Posting;
+  onSplit: (value: string) => void;
   onCancel: () => void;
 }) {
-  const accountOptions = useContext(AccountOptionsContext);
-  const amountRef = useRef<HTMLInputElement>(null);
   return (
     <form
-      className={styles.draft}
+      className={styles.contents}
       onSubmit={(e) => {
         e.preventDefault();
-        const form = new FormData(e.currentTarget);
-        const [amount = "", currency = symbol] = (form.get("amount") as string)
-          .trim()
-          .split(/\s+/);
-        onAdd((form.get("account") as string).trim(), amount, currency);
+        const amount = new FormData(e.currentTarget).get("amount");
+        onSplit(typeof amount === "string" ? amount.trim() : "");
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancel();
       }}
     >
-      <AccountPicker
-        options={accountOptions}
-        name="account"
-        aria-label="New posting account"
-        placeholder="Account"
-        autoFocus
-        required
-        onPick={() => amountRef.current?.focus()}
-        onKeyDown={(e) => {
-          // Enter on the account goes on to the amount while it's empty.
-          if (e.key === "Enter" && !amountRef.current?.value) {
-            e.preventDefault();
-            amountRef.current?.focus();
-          }
-        }}
-      />
-      <input
-        ref={amountRef}
-        name="amount"
-        aria-label="New posting amount"
-        placeholder={`Amount (${symbol})`}
-        required
-      />
-      <button className="primary">Add</button>
-      <button type="button" className="ghost" onClick={onCancel}>
-        Cancel
-      </button>
+      <span
+        role="gridcell"
+        className={`${styles.account ?? ""} ${styles.splitLabel ?? ""}`}
+      >
+        ↳ Split off part of {money(posting.units)}
+      </span>
+      <span role="gridcell" className={styles.amount}>
+        <input
+          name="amount"
+          aria-label="Amount to split off"
+          className={styles.splitInput}
+          placeholder="Amount"
+          autoFocus
+          required
+        />
+      </span>
+      <span role="gridcell" className={styles.splitButtons}>
+        <button className="primary">Split</button>
+        <button type="button" className="ghost" onClick={onCancel}>
+          Cancel
+        </button>
+      </span>
+      <span role="gridcell" />
     </form>
+  );
+}
+
+/** A narration, or a button to add one, as an editable field. */
+function Narration({
+  value,
+  ...edit
+}: EditProps & { value: string | null | undefined }) {
+  if (edit.editing?.field === "narration" || value) {
+    return (
+      <Editable
+        field="narration"
+        initial={value ?? ""}
+        className={styles.narration}
+        {...edit}
+      >
+        {value}
+      </Editable>
+    );
+  }
+  return (
+    <button
+      type="button"
+      id={cellId(edit.rowKey, "narration")}
+      aria-current={edit.active === "narration" || undefined}
+      tabIndex={-1}
+      className={[
+        "ghost",
+        styles.reveal,
+        edit.active === "narration" && styles.active,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      onClick={() => {
+        edit.onEdit("narration");
+      }}
+    >
+      Add narration
+    </button>
   );
 }
 
@@ -564,10 +613,10 @@ function JournalLine({
   active,
   onEdit,
   onDone,
-  onAddPosting,
-  onRemovePosting,
-  onAdd,
-  onCancelAdd,
+  onSplit,
+  onUnsplit,
+  onSplitOff,
+  onCancelSplit,
   selected,
   onSelect,
 }: {
@@ -581,10 +630,12 @@ function JournalLine({
   active: Field | null;
   onEdit: (field: Field) => void;
   onDone: (field: Field, value: string | null, exit: Exit) => void;
-  onAddPosting: () => void;
-  onRemovePosting: () => void;
-  onAdd: (account: string, amount: string, symbol: string) => void;
-  onCancelAdd: () => void;
+  /** Opens the line asking how much to split off this posting. */
+  onSplit: () => void;
+  onUnsplit: () => void;
+  /** On a split line: split off this (typed) amount. */
+  onSplitOff: (value: string) => void;
+  onCancelSplit: () => void;
 }) {
   const { transaction } = row;
   const edit = { rowKey: row.key, editing, active, onEdit, onDone };
@@ -634,66 +685,26 @@ function JournalLine({
           >
             {transaction.payee || "—"}
           </Editable>
-          {editing?.field === "narration" || transaction.narration ? (
-            <Editable
-              field="narration"
-              initial={transaction.narration ?? ""}
-              className={styles.narration}
-              {...edit}
-            >
-              {transaction.narration}
-            </Editable>
-          ) : (
-            <button
-              type="button"
-              id={cellId(row.key, "narration")}
-              aria-current={active === "narration" || undefined}
-              tabIndex={-1}
-              className={[
-                "ghost",
-                styles.reveal,
-                active === "narration" && styles.active,
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              onClick={() => {
-                onEdit("narration");
-              }}
-            >
-              Add narration
-            </button>
-          )}
+          <Narration value={transaction.narration} {...edit} />
           {issues && <Issues issues={issues} />}
         </span>
         <span role="gridcell" />
         <span role="gridcell" />
-        <span role="gridcell" className={styles.actions}>
-          <button
-            type="button"
-            className={`ghost ${styles.reveal ?? ""}`}
-            aria-label="Add posting"
-            title="Add posting"
-            onClick={onAddPosting}
-          >
-            +
-          </button>
-        </span>
+        <span role="gridcell" />
       </div>
     );
   }
 
-  if (row.kind === "draft") {
+  if (row.kind === "split") {
     return (
       <div role="row" className={className} style={style}>
         <span role="gridcell" />
         <span role="gridcell" />
-        <span role="gridcell" className={styles.draftCell}>
-          <DraftLine
-            symbol={transaction.postings[0]?.units.symbol ?? "CHF"}
-            onAdd={onAdd}
-            onCancel={onCancelAdd}
-          />
-        </span>
+        <SplitLine
+          posting={row.posting}
+          onSplit={onSplitOff}
+          onCancel={onCancelSplit}
+        />
       </div>
     );
   }
@@ -703,7 +714,10 @@ function JournalLine({
     <div role="row" className={className} style={style}>
       <span role="gridcell" />
       <span role="gridcell" />
-      <span role="gridcell" className={styles.account}>
+      <span
+        role="gridcell"
+        className={`${styles.account ?? ""} ${styles.description ?? ""}`}
+      >
         <Editable
           field="account"
           initial={posting.account_name ?? ""}
@@ -715,28 +729,34 @@ function JournalLine({
             <span className={styles.unassigned}>Unassigned</span>
           )}
         </Editable>
+        {posting.account && <Narration value={posting.narration} {...edit} />}
       </span>
       <span role="gridcell" className={styles.amount}>
-        <Editable field="amount" initial={posting.units.amount} {...edit}>
-          <span>{amountFormat.format(Number(posting.units.amount))}</span>{" "}
-          <span className={styles.symbol}>{posting.units.symbol}</span>
-        </Editable>
+        <span>{amountFormat.format(Number(posting.units.amount))}</span>{" "}
+        <span className={styles.symbol}>{posting.units.symbol}</span>
       </span>
       <span role="gridcell" className={styles.annotation}>
         <Annotation posting={posting} />
       </span>
       <span role="gridcell" className={styles.actions}>
-        {posting.account && (
+        {transaction.postings.length > 2 && (
           <button
             type="button"
             className={`ghost ${styles.reveal ?? ""}`}
-            aria-label="Remove posting"
-            title="Remove posting"
-            onClick={onRemovePosting}
+            title="Merge this posting back into a matching one"
+            onClick={onUnsplit}
           >
-            ×
+            Unsplit
           </button>
         )}
+        <button
+          type="button"
+          className={`ghost ${styles.reveal ?? ""}`}
+          title="Split off part of this posting into a new one (s)"
+          onClick={onSplit}
+        >
+          Split
+        </button>
       </span>
     </div>
   );
@@ -754,7 +774,11 @@ export function TransactionsPage() {
     label: string;
     revert: () => void;
   } | null>(null);
-  const [addingTo, setAddingTo] = useState<string | null>(null);
+  /** The posting whose split line is open. */
+  const [splitting, setSplitting] = useState<{
+    name: string;
+    index: number;
+  } | null>(null);
   const [selection, setSelection] = useState<Selection>(EMPTY);
   /** The bulk action asking for confirmation. */
   const [asking, setAsking] = useState<"merge" | "delete" | null>(null);
@@ -775,6 +799,7 @@ export function TransactionsPage() {
   const accounts = useAccounts().data ?? NO_ACCOUNTS;
   const balances = useBalanceAssertions().data;
   const save = useSaveTransaction(setError);
+  const splitMutation = useSplitPosting(setError);
   const merge = useMergeTransactions(setError);
   const remove = useDeleteTransaction();
   const hasNextPage = !issuesView && pages.hasNextPage;
@@ -819,11 +844,11 @@ export function TransactionsPage() {
   );
   const rows = useMemo(
     () =>
-      journalRows(transactions, addingTo, {
+      journalRows(transactions, splitting, {
         balances: shownBalances,
         complete: query.isSuccess && !hasNextPage,
       }),
-    [transactions, addingTo, shownBalances, query.isSuccess, hasNextPage],
+    [transactions, splitting, shownBalances, query.isSuccess, hasNextPage],
   );
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -848,11 +873,11 @@ export function TransactionsPage() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, lastIndex, rows.length]);
 
   const editingRow = editing && rows.find((r) => r.key === editing.key);
-  const pickingDate = editingRow
-    ? editingRow.kind === "balance"
+  const pickingDate =
+    editingRow &&
+    (editingRow.kind === "balance"
       ? editingRow.assertion.assertion_date
-      : editingRow.transaction.transaction_date
-    : transactions.find((t) => t.name === addingTo)?.transaction_date;
+      : editingRow.transaction.transaction_date);
 
   // Accounts used in the latest transactions rank higher in the picker.
   const recent = useMemo(() => {
@@ -1006,9 +1031,12 @@ export function TransactionsPage() {
             (r.kind === "balance" && issues?.has(r.assertion.name) === true),
         ) ?? cursor,
       );
-    } else if (e.key === "+") {
-      if (cursorRow && cursorRow.kind !== "balance") {
-        setAddingTo(cursorRow.transaction.name);
+    } else if (e.key === "s") {
+      if (cursorRow?.kind === "posting") {
+        setSplitting({
+          name: cursorRow.transaction.name,
+          index: cursorRow.index,
+        });
       }
     } else if (e.key === " ") {
       if (cursorRow && cursorRow.kind !== "balance") {
@@ -1103,22 +1131,38 @@ export function TransactionsPage() {
     }
   };
 
-  const addPosting = (
-    row: TxRow,
-    accountName: string,
-    amount: string,
-    symbol: string,
+  /** Splits a posting (or, without an amount, unsplits it) on the server.
+   * After a split the cursor goes to the new unassigned posting, ready to
+   * categorize. Undo writes the postings from before back. */
+  const runSplit = (
+    transaction: Transaction,
+    postingIndex: number,
+    amount?: string,
   ) => {
-    const account = accounts.find((a) => a.account_name === accountName);
-    if (!account) {
-      setError(`Unknown account: ${accountName}`);
-    } else if (!AMOUNT.test(amount)) {
-      setError(`Not a valid amount: ${amount}`);
-    } else {
-      setAddingTo(null);
-      refocusGrid();
-      apply(row, { kind: "add", account, units: { amount, symbol } });
-    }
+    setError(null);
+    splitMutation.mutate(
+      { transaction, postingIndex, ...(amount !== undefined && { amount }) },
+      {
+        onSuccess: (saved) => {
+          if (amount !== undefined) {
+            goTo({
+              key: `${saved.name}#${String(postingIndex + 1)}`,
+              column: 0,
+            });
+          }
+          refocusGrid();
+          setUndo({
+            label: saved.payee ?? "transaction",
+            revert: () => {
+              save.mutate({
+                transaction: { ...transaction, etag: saved.etag },
+                mask: "postings",
+              });
+            },
+          });
+        },
+      },
+    );
   };
 
   return (
@@ -1360,22 +1404,31 @@ export function TransactionsPage() {
                       onDone={(field, value, exit) => {
                         finishEdit(row, field, value, exit);
                       }}
-                      onAddPosting={() => {
-                        setAddingTo(row.transaction.name);
-                      }}
-                      onRemovePosting={() => {
+                      onSplit={() => {
                         if (row.kind === "posting") {
-                          apply(row, {
-                            kind: "remove",
-                            postingIndex: row.index,
+                          setSplitting({
+                            name: row.transaction.name,
+                            index: row.index,
                           });
                         }
                       }}
-                      onAdd={(account, amount, symbol) => {
-                        addPosting(row, account, amount, symbol);
+                      onUnsplit={() => {
+                        if (row.kind === "posting") {
+                          runSplit(row.transaction, row.index);
+                        }
                       }}
-                      onCancelAdd={() => {
-                        setAddingTo(null);
+                      onSplitOff={(value) => {
+                        if (row.kind !== "split") return;
+                        const amount = toSplitAmount(row.posting, value);
+                        if (amount instanceof Error) {
+                          setError(amount.message);
+                          return;
+                        }
+                        setSplitting(null);
+                        runSplit(row.transaction, row.index, amount);
+                      }}
+                      onCancelSplit={() => {
+                        setSplitting(null);
                         refocusGrid();
                       }}
                       selected={selection.names.has(row.transaction.name)}

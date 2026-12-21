@@ -4,20 +4,16 @@ import type { Transaction } from "./rows";
 type Schemas = components["schemas"];
 export type Account = Schemas["AccountResource"];
 
+/** The edits made in the journal: none changes an amount (those go
+ * through the edit dialog). */
 export type Edit =
   | { kind: "payee"; value: string }
   | { kind: "narration"; value: string }
+  | { kind: "posting-narration"; postingIndex: number; value: string }
   | {
       kind: "account";
       postingIndex: number;
       account: Pick<Account, "name" | "account_name">;
-    }
-  | { kind: "amount"; postingIndex: number; amount: string }
-  | { kind: "remove"; postingIndex: number }
-  | {
-      kind: "add";
-      account: Pick<Account, "name" | "account_name">;
-      units: Schemas["MoneyValue-Output"];
     };
 
 /** The optimistic transaction after `edit`, and the PATCH update_mask for it. */
@@ -31,37 +27,17 @@ export function applyEdit(
       mask: edit.kind,
     };
   }
-  const withPostings = (postings: Transaction["postings"]) => ({
-    transaction: { ...transaction, postings },
-    mask: "postings",
+  const postings = transaction.postings.map((p, i) => {
+    if (i !== edit.postingIndex) return p;
+    return edit.kind === "account"
+      ? {
+          ...p,
+          account: edit.account.name,
+          account_name: edit.account.account_name,
+        }
+      : { ...p, narration: edit.value || null };
   });
-  if (edit.kind === "add") {
-    return withPostings([
-      ...transaction.postings,
-      {
-        account: edit.account.name,
-        account_name: edit.account.account_name,
-        units: edit.units,
-      },
-    ]);
-  }
-  if (edit.kind === "remove") {
-    return withPostings(
-      transaction.postings.filter((_, i) => i !== edit.postingIndex),
-    );
-  }
-  return withPostings(
-    transaction.postings.map((p, i) => {
-      if (i !== edit.postingIndex) return p;
-      return edit.kind === "account"
-        ? {
-            ...p,
-            account: edit.account.name,
-            account_name: edit.account.account_name,
-          }
-        : { ...p, units: { ...p.units, amount: edit.amount } };
-    }),
-  );
+  return { transaction: { ...transaction, postings }, mask: "postings" };
 }
 
 /** PATCH body: the transaction as stored (the server ignores its output-only

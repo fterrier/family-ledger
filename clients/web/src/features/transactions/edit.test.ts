@@ -57,43 +57,29 @@ describe("applyEdit", () => {
     });
     expect(transaction.postings[1]?.account).toBeNull(); // not mutated
   });
-
-  test("an amount edit changes the posting's units", () => {
-    const { transaction: edited, mask } = applyEdit(transaction, {
-      kind: "amount",
-      postingIndex: 1,
-      amount: "50",
-    });
-
-    expect(mask).toBe("postings");
-    expect(edited.postings[1]?.units).toEqual(chf("50"));
-  });
 });
 
-describe("adding and removing postings", () => {
-  test("removing a posting drops it", () => {
+describe("posting narration", () => {
+  test("sets the narration of one posting", () => {
     const { transaction: edited, mask } = applyEdit(transaction, {
-      kind: "remove",
+      kind: "posting-narration",
       postingIndex: 0,
+      value: "card 1234",
     });
 
     expect(mask).toBe("postings");
-    expect(edited.postings.map((p) => p.account_name)).toEqual([null]);
+    expect(edited.postings[0]?.narration).toBe("card 1234");
+    expect(edited.postings[1]?.narration).toBe("unassigned");
   });
 
-  test("adding a posting appends it", () => {
-    const { transaction: edited, mask } = applyEdit(transaction, {
-      kind: "add",
-      account: { name: "accounts/food", account_name: "Expenses:Food" },
-      units: chf("5"),
+  test("clears it when empty", () => {
+    const { transaction: edited } = applyEdit(transaction, {
+      kind: "posting-narration",
+      postingIndex: 1,
+      value: "",
     });
 
-    expect(mask).toBe("postings");
-    expect(edited.postings.at(-1)).toEqual({
-      account: "accounts/food",
-      account_name: "Expenses:Food",
-      units: chf("5"),
-    });
+    expect(edited.postings[1]?.narration).toBeNull();
   });
 });
 

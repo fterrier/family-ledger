@@ -235,6 +235,70 @@ export const handlers = [
     return HttpResponse.json<Transaction>(merged);
   }),
 
+  // Like the server: :split carves split_off_amount off a posting into a new
+  // unassigned one after it; :unsplit merges a posting into the first other
+  // one with the same currency and sign.
+  http.post(
+    /\/api\/transactions\/[^/]+:(split|unsplit)$/,
+    async ({ request }) => {
+      if (!isAuthorized(request)) return unauthenticated();
+      const [, id = "", method] =
+        /\/transactions\/([^/]+):(split|unsplit)$/.exec(
+          new URL(request.url).pathname,
+        ) ?? [];
+      const index = ledger.transactions.findIndex(
+        (t) => t.name === `transactions/${id}`,
+      );
+      const stored = ledger.transactions[index];
+      if (!stored) return notFound();
+      const body = (await request.json()) as Schemas["SplitTransactionRequest"];
+      if (body.etag !== stored.etag) return etagMismatch(body.etag, stored);
+      const postings = [...stored.postings];
+      const target = postings[body.posting_index];
+      if (!target)
+        return invalidArgument("posting_index_out_of_range", "Out of range");
+      const amount = Number(target.units.amount);
+      const money = (value: number) => {
+        const units = {
+          amount: String(Number(value.toFixed(8))),
+          symbol: target.units.symbol,
+        };
+        return { units, weight: units };
+      };
+      if (method === "split") {
+        const off = Number(body.split_off_amount);
+        postings.splice(
+          body.posting_index,
+          1,
+          { ...target, ...money(amount - off) },
+          { account: null, account_name: null, ...money(off) },
+        );
+      } else {
+        const into = postings.findIndex(
+          (p, i) =>
+            i !== body.posting_index &&
+            p.units.symbol === target.units.symbol &&
+            Number(p.units.amount) >= 0 === amount >= 0,
+        );
+        const survivor = postings[into];
+        if (survivor) {
+          postings[into] = {
+            ...survivor,
+            ...money(Number(survivor.units.amount) + amount),
+          };
+        }
+        postings.splice(body.posting_index, 1);
+      }
+      const next: Transaction = {
+        ...stored,
+        postings,
+        etag: `"${String(Number(stored.etag.replaceAll('"', "")) + 1)}"`,
+      };
+      ledger.transactions[index] = next;
+      return HttpResponse.json<Transaction>(next);
+    },
+  ),
+
   http.get("/api/balanceAssertions", ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();
     const { items, next_page_token } = page(

@@ -7,13 +7,13 @@ export type BalanceAssertion =
 
 type Base = { key: string; transaction: Transaction; band: boolean };
 
-/** A journal line: a transaction header, one of its postings, the draft of a
- * posting being added, or a balance assertion. `band` alternates per
- * transaction. */
+/** A journal line: a transaction header, one of its postings, the line
+ * asking how much to split off a posting, or a balance assertion. `band`
+ * alternates per transaction. */
 export type Row =
   | (Base & { kind: "transaction" })
   | (Base & { kind: "posting"; index: number; posting: Posting })
-  | (Base & { kind: "draft" })
+  | (Base & { kind: "split"; index: number; posting: Posting })
   | { kind: "balance"; key: string; assertion: BalanceAssertion };
 
 /**
@@ -23,7 +23,8 @@ export type Row =
  */
 export function journalRows(
   transactions: Transaction[],
-  addingTo: string | null,
+  /** The posting being split, if any. */
+  splitting: { name: string; index: number } | null,
   {
     balances = [],
     complete = true,
@@ -54,9 +55,16 @@ export function journalRows(
         index,
         posting,
       });
+      if (splitting?.name === name && splitting.index === index) {
+        rows.push({
+          ...base,
+          kind: "split",
+          key: `${name}#${String(index)}:split`,
+          index,
+          posting,
+        });
+      }
     });
-    if (addingTo === name)
-      rows.push({ ...base, kind: "draft", key: `${name}#new` });
   });
   if (complete) flushNewerThan(null);
   return rows;

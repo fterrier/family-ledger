@@ -78,12 +78,45 @@ export function AssignAccount({
   );
 }
 
-const label = (t: Transaction) =>
+export const describe = (t: Transaction) =>
   `${t.payee ?? "(no payee)"} · ${t.transaction_date}`;
+
+/** A modal question: its buttons close it (Escape too), then `onClose`. */
+function Dialog({
+  title,
+  text,
+  onClose,
+  children,
+}: {
+  title: string;
+  text: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="bulk-dialog-title"
+      className={styles.dialog}
+      onClose={onClose}
+    >
+      <h2 id="bulk-dialog-title">{title}</h2>
+      <p className={styles.dialogText}>{text}</p>
+      <form method="dialog" className={styles.dialogChoices}>
+        {children}
+        <button className="ghost">Cancel</button>
+      </form>
+    </dialog>
+  );
+}
 
 /** Asks which of two transactions the merged one keeps (date and payee). */
 export function MergeDialog({
-  pair,
+  pair: [a, b],
   onKeep,
   onClose,
 }: {
@@ -91,41 +124,55 @@ export function MergeDialog({
   onKeep: (primary: Transaction, secondary: Transaction) => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
-  const [a, b] = pair;
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby="merge-title"
-      className={styles.dialog}
+    <Dialog
+      title="Merge 2 transactions"
+      text="One transaction replaces both, with all their assigned postings. It keeps the date and payee of:"
       onClose={onClose}
     >
-      <h2 id="merge-title">Merge 2 transactions</h2>
-      <p className={styles.dialogText}>
-        One transaction replaces both, with all their assigned postings. It
-        keeps the date and payee of:
-      </p>
-      <form method="dialog" className={styles.mergeChoices}>
-        {[
+      {(
+        [
           [a, b],
           [b, a],
-        ].map(([keep, other]) =>
-          keep && other ? (
-            <button
-              key={keep.name}
-              onClick={() => {
-                onKeep(keep, other);
-              }}
-            >
-              Keep {label(keep)}
-            </button>
-          ) : null,
-        )}
-        <button className="ghost">Cancel</button>
-      </form>
-    </dialog>
+        ] as const
+      ).map(([keep, other]) => (
+        <button
+          key={keep.name}
+          className={styles.choice}
+          onClick={() => {
+            onKeep(keep, other);
+          }}
+        >
+          Keep {describe(keep)}
+        </button>
+      ))}
+    </Dialog>
+  );
+}
+
+export function DeleteDialog({
+  transactions,
+  onDelete,
+  onClose,
+}: {
+  transactions: Transaction[];
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const [only] = transactions;
+  const what =
+    transactions.length === 1 && only
+      ? describe(only)
+      : `${String(transactions.length)} transactions`;
+  return (
+    <Dialog
+      title={`Delete ${what}?`}
+      text="This cannot be undone."
+      onClose={onClose}
+    >
+      <button className={styles.danger} onClick={onDelete}>
+        Delete {what}
+      </button>
+    </Dialog>
   );
 }

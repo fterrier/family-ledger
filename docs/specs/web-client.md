@@ -269,7 +269,9 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
   and payee to keep and calls `POST /transactions:merge` with both etags.
   Skipped and failed transactions stay selected. Applied as
   per-transaction API calls, optimistically, with a failure summary naming each
-  transaction (no bulk endpoint needed); Delete is not built yet
+  transaction (no bulk endpoint needed). **Delete** asks first (the `Delete` key
+  too) and sends each transaction's etag, so one changed elsewhere is kept and
+  reported
 - **doctor issues inline**: on the transaction's header line, and failed balance
   assertions on their own line, both highlighted
 

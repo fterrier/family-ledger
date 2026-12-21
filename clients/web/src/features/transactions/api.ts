@@ -187,6 +187,51 @@ function cachedEtag(queryClient: QueryClient, name: string) {
 
 const transactionId = (name: string) => name.replace(/^transactions\//, "");
 
+/** Deletes a transaction, removing it from the list at once. A failure
+ * (such as a change made elsewhere) reloads the list from the server. */
+export function useDeleteTransaction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (transaction: Transaction) => {
+      const { error, response } = await api.DELETE(
+        "/transactions/{transaction}",
+        {
+          params: {
+            path: { transaction: transactionId(transaction.name) },
+            query: {
+              etag:
+                cachedEtag(queryClient, transaction.name) ?? transaction.etag,
+            },
+          },
+        },
+      );
+      if (!response.ok) throw new ApiError(error);
+    },
+    onMutate: async (transaction) => {
+      await queryClient.cancelQueries({ queryKey: ["transactions"] });
+      queryClient.setQueriesData<InfiniteData<Page>>(
+        { queryKey: ["transactions"] },
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              transactions: page.transactions.filter(
+                (t) => t.name !== transaction.name,
+              ),
+            })),
+          },
+      );
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["doctor"] });
+    },
+  });
+}
+
 /** Merges two transactions on the server, which replaces them with one; the
  * list then reloads. Etags make a change made elsewhere fail the merge. */
 export function useMergeTransactions(onError: (message: string) => void) {

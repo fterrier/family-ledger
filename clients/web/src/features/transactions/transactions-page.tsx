@@ -17,6 +17,7 @@ import {
   type DoctorIssue,
   useAccounts,
   useBalanceAssertions,
+  useDeleteTransaction,
   useDoctorIssues,
   useMergeTransactions,
   useSaveTransaction,
@@ -46,7 +47,13 @@ import {
   AccountOptionsContext,
   AccountPicker,
 } from "./account-picker";
-import { AssignAccount, BulkBar, MergeDialog } from "./bulk-bar";
+import {
+  AssignAccount,
+  BulkBar,
+  DeleteDialog,
+  describe,
+  MergeDialog,
+} from "./bulk-bar";
 import {
   EMPTY,
   extendTo,
@@ -709,7 +716,8 @@ export function TransactionsPage() {
   } | null>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(EMPTY);
-  const [merging, setMerging] = useState(false);
+  /** The bulk action asking for confirmation. */
+  const [asking, setAsking] = useState<"merge" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const issuesView = Boolean(filters.issues);
   const issues = useDoctorIssues().data;
@@ -728,6 +736,7 @@ export function TransactionsPage() {
   const balances = useBalanceAssertions().data;
   const save = useSaveTransaction(setError);
   const merge = useMergeTransactions(setError);
+  const remove = useDeleteTransaction();
   const hasNextPage = !issuesView && pages.hasNextPage;
   const { isFetchingNextPage, fetchNextPage } = pages;
   const transactions = useMemo(() => {
@@ -963,6 +972,11 @@ export function TransactionsPage() {
       if (cursorRow && cursorRow.kind !== "balance") {
         select(cursorRow.transaction.name, false);
       }
+    } else if (
+      (e.key === "Delete" || e.key === "Backspace") &&
+      selection.names.size > 0
+    ) {
+      setAsking("delete");
     } else if (e.key === "Escape" && selection.names.size > 0) {
       setSelection(EMPTY);
     } else if (e.key === "?") {
@@ -1023,6 +1037,28 @@ export function TransactionsPage() {
         : []),
     ];
     if (report.length > 0) setError(report.join(" "));
+  };
+
+  /** Deletes the selected transactions; failed ones stay selected. */
+  const deleteSelected = async () => {
+    setError(null);
+    const targets = selected;
+    const results = await Promise.allSettled(
+      targets.map((t) => remove.mutateAsync(t)),
+    );
+    const failed = results.flatMap((result, i) =>
+      result.status === "rejected" && targets[i]
+        ? [[targets[i], errorMessage(result.reason)] as const]
+        : [],
+    );
+    setSelection({ names: new Set(failed.map(([t]) => t.name)), anchor: null });
+    if (failed.length > 0) {
+      setError(
+        failed
+          .map(([t, message]) => `Could not delete ${describe(t)}: ${message}`)
+          .join(" "),
+      );
+    }
   };
 
   const addPosting = (
@@ -1116,15 +1152,35 @@ export function TransactionsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setMerging(true);
+                  setAsking("merge");
                 }}
               >
                 Merge
               </button>
             )}
+            <button
+              type="button"
+              className={styles.danger}
+              onClick={() => {
+                setAsking("delete");
+              }}
+            >
+              Delete
+            </button>
           </BulkBar>
         )}
-        {merging && selected[0] && selected[1] && (
+        {asking === "delete" && selected.length > 0 && (
+          <DeleteDialog
+            transactions={selected}
+            onDelete={() => {
+              void deleteSelected();
+            }}
+            onClose={() => {
+              setAsking(null);
+            }}
+          />
+        )}
+        {asking === "merge" && selected[0] && selected[1] && (
           <MergeDialog
             pair={[selected[0], selected[1]]}
             onKeep={(primary, secondary) => {
@@ -1139,7 +1195,7 @@ export function TransactionsPage() {
               );
             }}
             onClose={() => {
-              setMerging(false);
+              setAsking(null);
             }}
           />
         )}

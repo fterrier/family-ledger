@@ -184,6 +184,18 @@ export const handlers = [
     return HttpResponse.json<Transaction>(next);
   }),
 
+  http.delete("/api/transactions/:id", ({ request, params }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const stored = ledger.transactions.find(
+      (t) => t.name === `transactions/${String(params.id)}`,
+    );
+    if (!stored) return notFound();
+    const etag = new URL(request.url).searchParams.get("etag");
+    if (etag && etag !== stored.etag) return etagMismatch(etag, stored);
+    ledger.transactions = ledger.transactions.filter((t) => t !== stored);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   // Like the server: one new transaction with both's assigned postings
   // (duplicates once) and the primary's date and payee replaces the two.
   http.post(/\/api\/transactions:merge$/, async ({ request }) => {

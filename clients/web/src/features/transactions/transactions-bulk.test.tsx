@@ -176,3 +176,87 @@ describe("Merge", () => {
     expect(ledger.transactions).toHaveLength(2);
   });
 });
+
+describe("Delete", () => {
+  function three() {
+    addTransaction("2026-03-01", "Coop", [
+      ["Assets:Bank", "-20"],
+      [null, "20"],
+    ]);
+    addTransaction("2026-03-02", "Migros", [
+      ["Assets:Bank", "-30"],
+      [null, "30"],
+    ]);
+    addTransaction("2026-03-03", "Aldi", [
+      ["Assets:Bank", "-1"],
+      [null, "1"],
+    ]);
+  }
+  const payees = () => ledger.transactions.map((t) => t.payee);
+  const dialog = (screen: Screen) => screen.getByRole("dialog");
+
+  test("deletes the selected transactions once confirmed", async () => {
+    three();
+    const screen = await renderApp();
+
+    await select(screen, "Coop", "Migros");
+    await bar(screen).getByRole("button", { name: "Delete" }).click();
+    await expect
+      .element(dialog(screen))
+      .toMatchTextContent(/Delete 2 transactions\?/);
+    await dialog(screen)
+      .getByRole("button", { name: "Delete 2 transactions" })
+      .click();
+
+    await expect.poll(payees).toEqual(["Aldi"]);
+    await expect.element(screen.getByText("Coop")).not.toBeInTheDocument();
+    await expect.element(bar(screen)).not.toBeInTheDocument();
+  });
+
+  test("Cancel deletes nothing", async () => {
+    three();
+    const screen = await renderApp();
+
+    await select(screen, "Coop");
+    await bar(screen).getByRole("button", { name: "Delete" }).click();
+    await dialog(screen).getByRole("button", { name: "Cancel" }).click();
+
+    await expect.element(dialog(screen)).not.toBeInTheDocument();
+    expect(payees()).toEqual(["Coop", "Migros", "Aldi"]);
+    await expect.element(checkbox(screen, "Coop")).toBeChecked();
+  });
+
+  test("the Delete key asks too", async () => {
+    three();
+    const screen = await renderApp();
+    await select(screen, "Aldi");
+    screen.getByRole("grid", { name: "Transactions" }).element().focus();
+
+    await userEvent.keyboard("{Delete}");
+
+    await expect
+      .element(dialog(screen))
+      .toMatchTextContent(/Delete Aldi · 2026-03-03\?/);
+  });
+
+  test("keeps and reports a transaction changed elsewhere", async () => {
+    three();
+    const screen = await renderApp();
+    await expect.element(screen.getByText("Coop")).toBeVisible();
+    const coop = ledger.transactions[0];
+    if (coop) coop.etag = '"99"';
+
+    await select(screen, "Coop", "Migros");
+    await bar(screen).getByRole("button", { name: "Delete" }).click();
+    await dialog(screen)
+      .getByRole("button", { name: "Delete 2 transactions" })
+      .click();
+
+    await expect
+      .element(alert(screen))
+      .toMatchTextContent(/Could not delete Coop/);
+    expect(payees()).toEqual(["Coop", "Aldi"]);
+    await expect.element(checkbox(screen, "Coop")).toBeChecked();
+    await expect.element(screen.getByText("Migros")).not.toBeInTheDocument();
+  });
+});

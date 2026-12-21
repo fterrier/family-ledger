@@ -528,12 +528,26 @@
   margin: 8px 0 16px;
   color: var(--muted);
 }
-.mergeChoices {
+.dialogChoices {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.mergeChoices button:not(:global(.ghost)) {
+.dialogChoices .choice {
   height: 40px;
   text-align: start;
+}
+.danger,
+.danger:hover {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+.bulkBar .danger {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--danger);
+}
+.bulkBar .danger:hover {
+  background: var(--danger-soft);
 }

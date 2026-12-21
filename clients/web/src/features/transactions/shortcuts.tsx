@@ -15,6 +15,7 @@ const GROUPS: [title: string, shortcuts: [keys: string[], action: string][]][] =
         [["Space"], "Select or deselect the transaction"],
         [["Shift ↑", "Shift ↓"], "Extend the selection"],
         [["⌘ A", "Ctrl A"], "Select all loaded transactions"],
+        [["Delete", "⌫"], "Delete the selected transactions (asks first)"],
         [["Esc"], "Clear the selection"],
         [["⌘ Z", "Ctrl Z"], "Undo the last save"],
         [["?"], "Show these shortcuts"],

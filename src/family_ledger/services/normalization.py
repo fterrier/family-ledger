@@ -13,18 +13,9 @@ from family_ledger.api.schemas import (
 from family_ledger.models import Account
 from family_ledger.services.errors import ValidationError
 from family_ledger.services.transaction_balancing import (
-    posting_weight,
     transaction_full_balance_totals_by_symbol,
 )
 from family_ledger.services.validation import validate_transaction_payload
-
-
-def _with_weight(posting: PostingPayload) -> PostingPayload:
-    # normalize's response echoes postings directly (no DB round-trip
-    # through serialize_transaction, which is what normally computes this),
-    # so it must be filled in here too — weight is always server-computed,
-    # never left for a client to derive from cost/price itself.
-    return posting.model_copy(update={"weight": posting_weight(posting)})
 
 
 def normalize_transaction_payload(
@@ -79,10 +70,7 @@ def normalize_transaction_payload(
                 )
 
     if not missing_units and not missing_symbols and not missing_price_amounts:
-        validated = TransactionCreate.model_validate(payload.model_dump())
-        return validated.model_copy(
-            update={"postings": [_with_weight(p) for p in validated.postings]}
-        )
+        return TransactionCreate.model_validate(payload.model_dump())
 
     weights_by_symbol = transaction_full_balance_totals_by_symbol(payload.postings)
 
@@ -189,7 +177,7 @@ def normalize_transaction_payload(
         tags=payload.tags,
         entity_metadata=payload.entity_metadata,
         import_metadata=payload.import_metadata,
-        postings=[_with_weight(p) for p in normalized_postings],
+        postings=normalized_postings,
     )
 
 

@@ -26,6 +26,11 @@ def list_importers(session: DbSession) -> ListImportersResponse:
     return importer_service.list_importers(session)
 
 
+@router.get("/importers/{importer:path}", response_model=ImporterResource)
+def get_importer(importer: str, session: DbSession) -> ImporterResource:
+    return importer_service.get_importer_resource(session, importer.removeprefix("importers/"))
+
+
 @router.patch("/importers/{importer:path}", response_model=ImporterResource)
 def update_importer(
     importer: str,

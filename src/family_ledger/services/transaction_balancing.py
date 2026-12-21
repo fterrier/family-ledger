@@ -185,6 +185,5 @@ def compute_full_balance_residuals_for_payload(
     fully offset by an explicit accountless one) returns no residual here,
     even though it would still report a doctor issue. Used by
     persist_transaction to decide whether a balancing filler posting needs to
-    be stored, and by normalize_transaction to preview one without storing
-    anything."""
+    be stored."""
     return _residuals_from_totals(transaction_full_balance_totals_by_symbol(postings))

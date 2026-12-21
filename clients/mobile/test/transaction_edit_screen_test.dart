@@ -111,7 +111,7 @@ void main() {
       () => mockCommodityRepo.getAllCommodities(),
     ).thenAnswer((_) async => (data: [_commodity('CHF')], error: null));
     when(
-      () => mockTransactionRepo.normalizeTransaction(any()),
+      () => mockTransactionRepo.previewUpdate(any(), any()),
     ).thenAnswer((_) async => (data: <Imbalance>[], error: null));
   });
 
@@ -147,12 +147,12 @@ void main() {
 
     testWidgets(
       'focus/blur reformatting (comma insertion/removal) does not trigger '
-      'an extra normalize check when the numeric value has not changed '
+      'an extra preview when the numeric value has not changed '
       '(regression: wireAmountFocus reformatting the display text on '
       'focus change used to look like an edit to the debounce)',
       (tester) async {
         var callCount = 0;
-        when(() => mockTransactionRepo.normalizeTransaction(any())).thenAnswer((
+        when(() => mockTransactionRepo.previewUpdate(any(), any())).thenAnswer((
           _,
         ) async {
           callCount++;
@@ -200,10 +200,10 @@ void main() {
     testWidgets('shows imbalance warning for unbalanced transaction', (
       tester,
     ) async {
-      when(() => mockTransactionRepo.normalizeTransaction(any())).thenAnswer(
+      when(() => mockTransactionRepo.previewUpdate(any(), any())).thenAnswer(
         (_) async => (
           // A single-posting transaction (-30 CHF) balances against a
-          // filler of +30 CHF — that's what :normalize now echoes verbatim.
+          // filler of +30 CHF — that's what the validate_only PATCH returns verbatim.
           data: [(symbol: 'CHF', amount: '30.00')],
           error: null,
         ),
@@ -240,7 +240,7 @@ void main() {
         expect(find.textContaining('Unbalanced'), findsNothing);
 
         final captured = verify(
-          () => mockTransactionRepo.normalizeTransaction(captureAny()),
+          () => mockTransactionRepo.previewUpdate(any(), captureAny()),
         ).captured;
         expect(captured, isNotEmpty);
         final sent = captured.last as TransactionUpdate;
@@ -251,12 +251,12 @@ void main() {
     );
 
     testWidgets(
-      'a slow, superseded normalize response must not overwrite a later, '
+      'a slow, superseded preview response must not overwrite a later, '
       'faster one (regression: no generation guard would let a stale '
       'response silently replace the current imbalance state)',
       (tester) async {
         final responses = <Completer<Result<List<Imbalance>>>>[];
-        when(() => mockTransactionRepo.normalizeTransaction(any())).thenAnswer((
+        when(() => mockTransactionRepo.previewUpdate(any(), any())).thenAnswer((
           _,
         ) {
           final completer = Completer<Result<List<Imbalance>>>();
@@ -351,13 +351,13 @@ void main() {
     });
 
     testWidgets('the debounced imbalance preview stays off while a posting is '
-        'uncategorized (_allPostingsValid gate) — normalizeTransaction is '
+        'uncategorized (_allPostingsValid gate) — previewUpdate is '
         'never called', (tester) async {
       await tester.pumpWidget(buildScreen(txWithFiller()));
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
 
-      verifyNever(() => mockTransactionRepo.normalizeTransaction(any()));
+      verifyNever(() => mockTransactionRepo.previewUpdate(any(), any()));
       expect(find.textContaining('Unbalanced'), findsNothing);
     });
   });
@@ -368,7 +368,7 @@ void main() {
       '(regression: this used to rank by magnitude via a parsed double; '
       'now it just takes _imbalances.first, matching the backend order)',
       (tester) async {
-        when(() => mockTransactionRepo.normalizeTransaction(any())).thenAnswer(
+        when(() => mockTransactionRepo.previewUpdate(any(), any())).thenAnswer(
           (_) async => (
             data: [
               (symbol: 'USD', amount: '5.00'),

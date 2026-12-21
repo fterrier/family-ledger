@@ -41,7 +41,7 @@ Transaction fields:
 - optional `narration`
 - `entity_metadata`
 - optional unique `source_native_id`
-- optional `import_metadata` — carries `source_native_id` as an alternative input path on create/normalize; not stored as a separate column
+- optional `import_metadata` — carries `source_native_id` as an alternative input path on create/update; not stored as a separate column
 
 Postings belong to transactions in explicit `posting_order` and carry:
 
@@ -77,7 +77,7 @@ A posting that's already fully explicit passes through unchanged. Ambiguous or c
 
 ### Balance Filling On Write
 
-Normalization always runs first and never adds a posting — it only fills in blanks on postings the caller already sent. Balance filling is the separate, later step that runs on normalization's *output*: whenever a transaction's postings are (re)written — create, update, `:split`, `:unsplit`, or import — the persistence layer appends one additional unassigned posting per currency if the now-fully-explicit postings still don't sum to zero within tolerance. A transaction's stored postings are therefore always fully balanced; an unassigned posting is how a structural gap (a single-leg import, a not-yet-fully-categorized transaction, a split's remainder) is made visible and editable, rather than a separate derived diagnostic. `POST /transactions:normalize` runs this same step itself (since it never reaches the persistence layer) to preview the filler without storing it. See ADR 0012.
+Normalization always runs first and never adds a posting — it only fills in blanks on postings the caller already sent. Balance filling is the separate, later step that runs on normalization's *output*: whenever a transaction's postings are (re)written — create, update, `:split`, `:unsplit`, or import — the persistence layer appends one additional unassigned posting per currency if the now-fully-explicit postings still don't sum to zero within tolerance. A transaction's stored postings are therefore always fully balanced; an unassigned posting is how a structural gap (a single-leg import, a not-yet-fully-categorized transaction, a split's remainder) is made visible and editable, rather than a separate derived diagnostic. A `validate_only` update runs the same write and rolls it back, so its preview of the filler is exactly what would be stored. See ADR 0012.
 
 ### Stock Splits
 
@@ -138,5 +138,5 @@ Importer persistence is intentionally small.
 The following are derived outputs rather than canonical entities:
 
 - doctor issues
-- normalized transaction candidates returned by `POST /transactions:normalize`
+- transaction previews returned by `PATCH /transactions/{transaction}?validate_only=true`
 - pad computations returned by `GET /accounts/{account}:pad`

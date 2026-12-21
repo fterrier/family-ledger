@@ -761,7 +761,7 @@ void main() {
     });
   });
 
-  group('TransactionRepository.normalizeTransaction', () {
+  group('TransactionRepository.previewUpdate', () {
     const update = TransactionUpdate(
       transactionDate: '2026-06-01',
       postings: [
@@ -772,33 +772,99 @@ void main() {
       ],
     );
 
+    test('previews the edit with a validate_only PATCH of the edited '
+        'fields', () async {
+      when(
+        () => mockClient.patch(
+          any(),
+          any(),
+          queryParams: any(named: 'queryParams'),
+        ),
+      ).thenAnswer(
+        (_) async => (data: <String, dynamic>{'postings': []}, error: null),
+      );
+
+      await repo.previewUpdate('transactions/t1', update);
+
+      final call = verify(
+        () => mockClient.patch(
+          captureAny(),
+          captureAny(),
+          queryParams: captureAny(named: 'queryParams'),
+        ),
+      );
+      expect(call.captured[0], '/transactions/t1');
+      expect((call.captured[1] as Map)['transaction_date'], '2026-06-01');
+      expect(call.captured[2], {
+        'update_mask': TransactionUpdate.updateMask,
+        'validate_only': 'true',
+      });
+    });
+
+    test('previews without the etag, so the hint stays current when the '
+        'transaction changed elsewhere (the save still sends it)', () async {
+      when(
+        () => mockClient.patch(
+          any(),
+          any(),
+          queryParams: any(named: 'queryParams'),
+        ),
+      ).thenAnswer(
+        (_) async => (data: <String, dynamic>{'postings': []}, error: null),
+      );
+
+      await repo.previewUpdate(
+        'transactions/t1',
+        const TransactionUpdate(
+          transactionDate: '2026-06-01',
+          postings: [],
+          etag: '"42"',
+        ),
+      );
+
+      final body =
+          verify(
+                () => mockClient.patch(
+                  any(),
+                  captureAny(),
+                  queryParams: any(named: 'queryParams'),
+                ),
+              ).captured.single
+              as Map;
+      expect(body.containsKey('etag'), isFalse);
+    });
+
     test(
       'a balanced echoed transaction (no accountless posting) has no imbalances',
       () async {
-        when(() => mockClient.post(any(), any())).thenAnswer(
+        when(
+          () => mockClient.patch(
+            any(),
+            any(),
+            queryParams: any(named: 'queryParams'),
+          ),
+        ).thenAnswer(
           (_) async => (
             data: {
-              'transaction': {
-                'transaction_date': '2026-06-01',
-                'postings': [
-                  {
-                    'account': 'accounts/acc_checking',
-                    'units': {'amount': '-42.50', 'symbol': 'CHF'},
-                    'weight': {'amount': '-42.50', 'symbol': 'CHF'},
-                  },
-                  {
-                    'account': 'accounts/acc_food',
-                    'units': {'amount': '42.50', 'symbol': 'CHF'},
-                    'weight': {'amount': '42.50', 'symbol': 'CHF'},
-                  },
-                ],
-              },
+              'transaction_date': '2026-06-01',
+              'postings': [
+                {
+                  'account': 'accounts/acc_checking',
+                  'units': {'amount': '-42.50', 'symbol': 'CHF'},
+                  'weight': {'amount': '-42.50', 'symbol': 'CHF'},
+                },
+                {
+                  'account': 'accounts/acc_food',
+                  'units': {'amount': '42.50', 'symbol': 'CHF'},
+                  'weight': {'amount': '42.50', 'symbol': 'CHF'},
+                },
+              ],
             },
             error: null,
           ),
         );
 
-        final result = await repo.normalizeTransaction(update);
+        final result = await repo.previewUpdate('transactions/t1', update);
 
         expect(result.error, isNull);
         expect(result.data, isEmpty);
@@ -808,40 +874,44 @@ void main() {
     test('picks out the accountless filler posting(s) as imbalances, one per '
         'symbol, using the filler amount verbatim (already the amount that '
         'would need to be added — not a raw residual to negate)', () async {
-      when(() => mockClient.post(any(), any())).thenAnswer(
+      when(
+        () => mockClient.patch(
+          any(),
+          any(),
+          queryParams: any(named: 'queryParams'),
+        ),
+      ).thenAnswer(
         (_) async => (
           data: {
-            'transaction': {
-              'transaction_date': '2026-06-01',
-              'postings': [
-                {
-                  'account': 'accounts/acc_checking',
-                  'units': {'amount': '-30.00', 'symbol': 'CHF'},
-                  'weight': {'amount': '-30.00', 'symbol': 'CHF'},
-                },
-                // Omitted 'account' key entirely, not an explicit null —
-                // matches the server's exclude_none response shape.
-                {
-                  'units': {'amount': '30.00', 'symbol': 'CHF'},
-                  'weight': {'amount': '30.00', 'symbol': 'CHF'},
-                },
-                {
-                  'account': 'accounts/acc_broker',
-                  'units': {'amount': '-100.00', 'symbol': 'USD'},
-                  'weight': {'amount': '-100.00', 'symbol': 'USD'},
-                },
-                {
-                  'units': {'amount': '100.00', 'symbol': 'USD'},
-                  'weight': {'amount': '100.00', 'symbol': 'USD'},
-                },
-              ],
-            },
+            'transaction_date': '2026-06-01',
+            'postings': [
+              {
+                'account': 'accounts/acc_checking',
+                'units': {'amount': '-30.00', 'symbol': 'CHF'},
+                'weight': {'amount': '-30.00', 'symbol': 'CHF'},
+              },
+              // Omitted 'account' key entirely, not an explicit null —
+              // matches the server's exclude_none response shape.
+              {
+                'units': {'amount': '30.00', 'symbol': 'CHF'},
+                'weight': {'amount': '30.00', 'symbol': 'CHF'},
+              },
+              {
+                'account': 'accounts/acc_broker',
+                'units': {'amount': '-100.00', 'symbol': 'USD'},
+                'weight': {'amount': '-100.00', 'symbol': 'USD'},
+              },
+              {
+                'units': {'amount': '100.00', 'symbol': 'USD'},
+                'weight': {'amount': '100.00', 'symbol': 'USD'},
+              },
+            ],
           },
           error: null,
         ),
       );
 
-      final result = await repo.normalizeTransaction(update);
+      final result = await repo.previewUpdate('transactions/t1', update);
 
       expect(result.error, isNull);
       expect(result.data, [
@@ -853,26 +923,30 @@ void main() {
     test(
       'one malformed posting entry is skipped, not fatal to the preview',
       () async {
-        when(() => mockClient.post(any(), any())).thenAnswer(
+        when(
+          () => mockClient.patch(
+            any(),
+            any(),
+            queryParams: any(named: 'queryParams'),
+          ),
+        ).thenAnswer(
           (_) async => (
             data: {
-              'transaction': {
-                'transaction_date': '2026-06-01',
-                'postings': [
-                  // Missing required 'units' — version-skew / malformed entry.
-                  {'weight': null},
-                  {
-                    'units': {'amount': '30.00', 'symbol': 'CHF'},
-                    'weight': {'amount': '30.00', 'symbol': 'CHF'},
-                  },
-                ],
-              },
+              'transaction_date': '2026-06-01',
+              'postings': [
+                // Missing required 'units' — version-skew / malformed entry.
+                {'weight': null},
+                {
+                  'units': {'amount': '30.00', 'symbol': 'CHF'},
+                  'weight': {'amount': '30.00', 'symbol': 'CHF'},
+                },
+              ],
             },
             error: null,
           ),
         );
 
-        final result = await repo.normalizeTransaction(update);
+        final result = await repo.previewUpdate('transactions/t1', update);
 
         expect(result.error, isNull);
         expect(result.data, [(symbol: 'CHF', amount: '30.00')]);
@@ -880,11 +954,17 @@ void main() {
     );
 
     test('propagates network error from client', () async {
-      when(() => mockClient.post(any(), any())).thenAnswer(
+      when(
+        () => mockClient.patch(
+          any(),
+          any(),
+          queryParams: any(named: 'queryParams'),
+        ),
+      ).thenAnswer(
         (_) async => (data: null, error: const NetworkError('timeout')),
       );
 
-      final result = await repo.normalizeTransaction(update);
+      final result = await repo.previewUpdate('transactions/t1', update);
 
       expect(result.error, isA<NetworkError>());
       expect(result.data, isNull);

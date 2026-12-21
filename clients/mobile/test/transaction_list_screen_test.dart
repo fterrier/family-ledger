@@ -97,10 +97,10 @@ void main() {
     when(
       () => mockRepo.runDoctorIssues(),
     ).thenAnswer((_) async => (data: <DoctorIssue>[], error: null));
-    // Default: the edit screen's normalize preview reports no issues
+    // Default: the edit screen's preview reports no issues
     // (keeps existing tests, which don't exercise it, unaffected)
     when(
-      () => mockRepo.normalizeTransaction(any()),
+      () => mockRepo.previewUpdate(any(), any()),
     ).thenAnswer((_) async => (data: <Imbalance>[], error: null));
     when(
       () => mockRepo.getYearRange(),

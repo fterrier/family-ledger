@@ -126,19 +126,19 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   // saved when it never did.
   VoidCallback? _retryAction;
 
-  // Server-computed preview (POST /transactions:normalize), refreshed on a
-  // debounce after each edit — see _scheduleNormalizeCheck. Never re-derive
+  // Server-computed preview (a validate_only PATCH), refreshed on a
+  // debounce after each edit — see _schedulePreview. Never re-derive
   // "weight" (cost/price-adjusted balance) here: the server already knows
   // that rule and this keeps the preview identical to what a save would
   // report. Parsed once when a response lands (not re-parsed on every
   // read) — a transaction can be unbalanced in more than one currency at
   // once, so this holds every imbalance, not just the largest.
   List<Imbalance> _imbalances = const [];
-  Timer? _normalizeDebounce;
+  Timer? _previewDebounce;
   // A response is only applied if it's still the most recent check
   // requested — otherwise a slow, superseded response could land after a
   // faster later one and silently show stale results.
-  final _normalizeGuard = GenerationGuard();
+  final _previewGuard = GenerationGuard();
 
   @override
   void initState() {
@@ -167,14 +167,14 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         cost: p.cost,
         price: p.price,
       );
-      _wireNormalizeTrigger(posting);
+      _wirePreviewTrigger(posting);
       return posting;
     }).toList();
     _loadAccountsAndCommodities();
     // Runs once on open (even with no edits yet) so a transaction that was
     // ALREADY unbalanced before opening shows that immediately, not only
     // after the user starts typing.
-    _scheduleNormalizeCheck();
+    _schedulePreview();
   }
 
   // Compares the field's text before rescheduling: TextEditingController
@@ -183,7 +183,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   // focus change, and pure cursor/selection moves (e.g. simply tapping
   // into a field), both fire it with the number itself unchanged. See
   // _wireValueTrigger for what this comparison does and doesn't catch.
-  void _wireNormalizeTrigger(_EditablePosting p) {
+  void _wirePreviewTrigger(_EditablePosting p) {
     _wireValueTrigger(p.amountController);
     if (p.costAmountController != null) {
       _wireValueTrigger(p.costAmountController!);
@@ -202,14 +202,14 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     // see through wireAmountFocus's decimal-padding on blur (e.g. typing
     // "10" then blurring reformats to "10.00", a real text change) — that
     // case reschedules one redundant (but harmless: same debounce +
-    // GenerationGuard as any other check) normalize call. Accepted
+    // GenerationGuard as any other check) preview call. Accepted
     // tradeoff for keeping this string-only, no double parse.
     String lastValue = rawEditAmount(controller.text);
     controller.addListener(() {
       final value = rawEditAmount(controller.text);
       if (value == lastValue) return;
       lastValue = value;
-      _scheduleNormalizeCheck();
+      _schedulePreview();
     });
   }
 
@@ -241,7 +241,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
   @override
   void dispose() {
-    _normalizeDebounce?.cancel();
+    _previewDebounce?.cancel();
     _payeeController.dispose();
     _narrationController.dispose();
     widget.errors.dispose();
@@ -281,7 +281,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     );
   }
 
-  // Shared by _save and _runNormalizeCheck so the two never build the
+  // Shared by _save and _runPreview so the two never build the
   // transaction payload differently from each other.
   TransactionUpdate _buildUpdate() {
     final payeeText = _payeeController.text.trim();
@@ -295,27 +295,25 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     );
   }
 
-  void _scheduleNormalizeCheck() {
-    _normalizeDebounce?.cancel();
-    _normalizeDebounce = Timer(
-      const Duration(milliseconds: 400),
-      _runNormalizeCheck,
-    );
+  void _schedulePreview() {
+    _previewDebounce?.cancel();
+    _previewDebounce = Timer(const Duration(milliseconds: 400), _runPreview);
   }
 
-  Future<void> _runNormalizeCheck() async {
-    final generation = _normalizeGuard.start();
+  Future<void> _runPreview() async {
+    final generation = _previewGuard.start();
     if (!_allPostingsValid) {
       if (mounted) setState(() => _imbalances = const []);
       return;
     }
-    final result = await widget.transactionRepository.normalizeTransaction(
+    final result = await widget.transactionRepository.previewUpdate(
+      widget.transaction.name,
       _buildUpdate(),
     );
     // A newer check has started since this one was sent — e.g. this one was
     // slow and a later edit's check already finished — so this response no
     // longer reflects the current form and must not overwrite it.
-    if (!mounted || !_normalizeGuard.isCurrent(generation)) return;
+    if (!mounted || !_previewGuard.isCurrent(generation)) return;
     // A failed/offline check must not blank out the last known warning —
     // it's a non-blocking hint, and flashing it away on a transient
     // network hiccup would be more disruptive than a stale value.
@@ -336,7 +334,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     );
     if (result != null && mounted) {
       setState(() => _postings[index].account = result);
-      _scheduleNormalizeCheck();
+      _schedulePreview();
     }
   }
 
@@ -359,7 +357,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     );
     if (v != null && mounted) {
       setState(() => set(_postings[index], v));
-      _scheduleNormalizeCheck();
+      _schedulePreview();
     }
   }
 
@@ -414,10 +412,10 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
           initialAmount: prefillAmount,
           currency: prefillCurrency,
         );
-        _wireNormalizeTrigger(posting);
+        _wirePreviewTrigger(posting);
         _postings.add(posting);
       });
-      _scheduleNormalizeCheck();
+      _schedulePreview();
     }
   }
 
@@ -426,7 +424,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
       _postings[index].dispose();
       _postings.removeAt(index);
     });
-    _scheduleNormalizeCheck();
+    _schedulePreview();
   }
 
   Future<void> _save() async {

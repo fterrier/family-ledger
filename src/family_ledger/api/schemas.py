@@ -42,7 +42,7 @@ class PostingPayload(BaseModel):
     price: MoneyValue | None = None
     # Cost/price-adjusted value, or raw units when there's neither.
     # Computed by the server on every read; not settable — ignored on
-    # create/update input, and absent from normalize's echoed `transaction`.
+    # create/update input.
     weight: MoneyValue | None = None
     # The posting's weight (its cost/price-adjusted value, or raw units when
     # there's no cost/price — see `weight` above) valued in the requested
@@ -270,14 +270,6 @@ class TransactionNormalizeData(BaseModel):
         return v
 
 
-class NormalizeTransactionRequest(BaseModel):
-    transaction: TransactionNormalizeData
-
-
-class NormalizeTransactionResponse(BaseModel):
-    transaction: TransactionCreate
-
-
 class ListAccountsResponse(BaseModel):
     accounts: list[AccountResource]
     next_page_token: str = ""
@@ -345,6 +337,7 @@ class ImporterResource(BaseModel):
 
 class ListImportersResponse(BaseModel):
     importers: list[ImporterResource]
+    next_page_token: str = ""  # the registry is small: always one page
 
 
 class UpdateImporterData(BaseModel):

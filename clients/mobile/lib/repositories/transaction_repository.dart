@@ -6,7 +6,7 @@ import '../models/doctor_issue.dart';
 import '../models/transaction.dart';
 import '../screens/transactions/transaction_filter.dart';
 
-/// A preview imbalance derived from :normalize's echoed accountless filler
+/// A preview imbalance derived from a validate_only PATCH's accountless filler
 /// posting(s) — one per still-unbalanced symbol. [amount] is already the
 /// value that would need to be added to balance that symbol (the filler
 /// posting's own units.amount, not the raw unbalanced sum) — passed
@@ -38,14 +38,25 @@ class TransactionRepository {
     String name,
     TransactionUpdate tx,
   ) async {
-    final result = await _client.patch(
-      '/$name',
-      tx.toJson(),
-      queryParams: {'update_mask': TransactionUpdate.updateMask},
-    );
+    final result = await _patch(name, tx.toJson());
     if (result.error != null) return (data: null, error: result.error);
     return (data: TransactionResource.fromJson(result.data!), error: null);
   }
+
+  /// PATCH the edit's fields (the mask), or with [validateOnly] get what it
+  /// would store without storing it (AIP-163).
+  Future<Result<Map<String, dynamic>>> _patch(
+    String name,
+    Map<String, dynamic> body, {
+    bool validateOnly = false,
+  }) => _client.patch(
+    '/$name',
+    body,
+    queryParams: {
+      'update_mask': TransactionUpdate.updateMask,
+      if (validateOnly) 'validate_only': 'true',
+    },
+  );
 
   // One nonconforming issue (e.g. a future issue type/version skew) must
   // not blank every red indicator app-wide — skip just that entry.
@@ -67,22 +78,26 @@ class TransactionRepository {
     return (data: _parseIssues(result.data!['issues']), error: null);
   }
 
-  /// Previews imbalances for a not-yet-saved edit, without persisting
-  /// anything: the server echoes back exactly what it would store,
-  /// including an accountless filler posting per still-unbalanced symbol
-  /// (see ADR 0012) — this just picks those out. The server computes
-  /// balance via each posting's weight (cost/price-adjusted, not raw
-  /// units) — the client never re-derives that rule itself.
-  Future<Result<List<Imbalance>>> normalizeTransaction(
+  /// Previews imbalances for a not-yet-saved edit of [name], without
+  /// persisting anything: a validate_only PATCH (AIP-163) returns exactly
+  /// what the server would store, including an accountless filler posting
+  /// per still-unbalanced symbol (see ADR 0012) — this just picks those out.
+  /// The server computes balance via each posting's weight
+  /// (cost/price-adjusted, not raw units) — the client never re-derives that
+  /// rule itself.
+  Future<Result<List<Imbalance>>> previewUpdate(
+    String name,
     TransactionUpdate tx,
   ) async {
-    final result = await _client.post('/transactions:normalize', {
-      'transaction': tx.toJson(),
-    });
+    // Without the etag: the hint should stay current if the transaction
+    // changed elsewhere; the save still sends it and gets the 409.
+    final result = await _patch(
+      name,
+      tx.toJson()..remove('etag'),
+      validateOnly: true,
+    );
     if (result.error != null) return (data: null, error: result.error);
-    final postings =
-        (result.data!['transaction'] as Map<String, dynamic>)['postings']
-            as List;
+    final postings = result.data!['postings'] as List;
     final imbalances = <Imbalance>[];
     // One malformed posting (e.g. a future field/version skew) must not
     // blank the whole preview — skip just that entry, same as _parseIssues.

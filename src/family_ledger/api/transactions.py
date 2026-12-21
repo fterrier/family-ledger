@@ -11,8 +11,6 @@ from family_ledger.api.schemas import (
     DoctorLedgerResponse,
     ListTransactionsResponse,
     MergeTransactionRequest,
-    NormalizeTransactionRequest,
-    NormalizeTransactionResponse,
     SplitTransactionRequest,
     TransactionNormalizeData,
     TransactionResource,
@@ -58,18 +56,6 @@ def doctor_ledger(request: DoctorLedgerRequest, session: DbSession) -> DoctorLed
 
 
 @router.post(
-    "/transactions:normalize",
-    response_model=NormalizeTransactionResponse,
-    response_model_exclude_none=True,
-)
-def normalize_transaction(
-    request: NormalizeTransactionRequest,
-    session: DbSession,
-) -> NormalizeTransactionResponse:
-    return transactions_service.normalize_transaction(session, request.transaction)
-
-
-@router.post(
     "/transactions",
     response_model=TransactionResource,
     status_code=status.HTTP_201_CREATED,
@@ -84,8 +70,13 @@ def update_transaction(
     body: TransactionUpdateData,
     session: DbSession,
     update_mask: UpdateMask = None,
+    validate_only: Annotated[
+        bool, Query(description="Return the updated transaction without storing it.")
+    ] = False,
 ) -> TransactionResource:
-    return transactions_service.update_transaction(session, transaction, body, update_mask)
+    return transactions_service.update_transaction(
+        session, transaction, body, update_mask, validate_only
+    )
 
 
 @router.get("/transactions/{transaction:path}", response_model=TransactionResource)

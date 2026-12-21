@@ -361,3 +361,44 @@ def test_conditional_writes_on_postgres(integration_client: TestClient) -> None:
     third = create_transaction(client, "2026-01-17", postings=postings)
     assert client.delete(f"/{third['name']}", params={"etag": '"1"'}).status_code == 409
     assert client.delete(f"/{third['name']}", params={"etag": third["etag"]}).status_code == 204
+
+
+def test_validate_only_previews_an_edit_without_storing_it_on_postgres(
+    integration_client: TestClient,
+) -> None:
+    # The preview locks the row for its etag check, then rolls everything
+    # back. (The test session shares one connection, so this checks what is
+    # stored, not the lock.)
+    client = integration_client
+    create_commodity(client, "CHF")
+    checking = create_account(client, "Assets:Bank:Checking")
+    food = create_account(client, "Expenses:Food")
+    created = create_transaction(
+        client,
+        "2026-01-15",
+        postings=[
+            {"account": checking["name"], "units": {"amount": "-5.00", "symbol": "CHF"}},
+            {"account": food["name"], "units": {"amount": "5.00", "symbol": "CHF"}},
+        ],
+    )
+
+    preview = client.patch(
+        f"/{created['name']}",
+        json={
+            "etag": created["etag"],
+            "postings": [
+                {"account": checking["name"], "units": {"amount": "-8.00", "symbol": "CHF"}},
+                {"account": food["name"], "units": {"amount": "5.00", "symbol": "CHF"}},
+            ],
+        },
+        params={"validate_only": "true"},
+    )
+
+    assert preview.status_code == 200, preview.text
+    assert [p["units"]["amount"] for p in preview.json()["postings"]] == ["-8.00", "5.00", "3.00"]
+    assert client.get(f"/{created['name']}").json() == created
+    saved = client.patch(
+        f"/{created['name']}",
+        json={"payee": "Coop", "etag": created["etag"]},
+    )
+    assert saved.status_code == 200, saved.text

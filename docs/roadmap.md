@@ -10,7 +10,7 @@ This document tracks planned work, verified implementation state, and deferred s
 - authenticated FastAPI routes for all canonical entity types (including `PATCH /accounts/{account}` for name, dates, metadata)
 - `POST /ledger:doctor` — derived diagnostics: unbalanced transactions, FIFO lot failures, balance assertion failures, attachment issues
 - `GET /accounts/{account}:pad` — on-demand pad computation
-- `POST /transactions:normalize` — validation without persistence
+- `PATCH /transactions/{transaction}?validate_only=true` — an edit's result without persistence
 - Beancount export CLI (`export-beancount`): commodities, accounts (open/close), prices, transactions with cost/price annotations, balance assertions, `document` directives for stored attachments, metadata round-trip
 - attachment lifecycle with async Paperless-ngx integration and background poller
 - modular importer system via Python entry points

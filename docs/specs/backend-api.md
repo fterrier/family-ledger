@@ -64,7 +64,7 @@ The duplicate check is enforced by a database unique constraint. The unique keys
 | Balance assertion | `(assertion_date, account, symbol)` |
 | Attachment | `(account, original_filename, attachment_date)` |
 
-Custom methods on existing resources (`:upload`, `:normalize`, `:pad`, `:import`) do not follow this create pattern and have their own documented semantics.
+Custom methods on existing resources (`:upload`, `:pad`, `:import`) do not follow this create pattern and have their own documented semantics.
 
 ## Health
 
@@ -131,7 +131,6 @@ Accounts expose stable resource names such as `accounts/...` plus mutable `accou
 - `GET /transactions/{transaction}`
 - `PATCH /transactions/{transaction}`
 - `DELETE /transactions/{transaction}`
-- `POST /transactions:normalize`
 - `POST /transactions:merge`
 - `POST /transactions/{transaction}:split`
 - `POST /transactions/{transaction}:unsplit`
@@ -161,7 +160,7 @@ function is rejected with `400 INVALID_FILTER`.
 `400 INVALID_ORDER_BY`. `convert` (a currency) still values each posting's
 weight in that currency (`converted_weights`).
 
-`POST /transactions:normalize` validates and normalizes a candidate transaction payload without persisting it. The persisted create and update routes use the same transaction shape but store canonical rows.
+`PATCH /transactions/{transaction}?validate_only=true` (AIP-163) previews an edit: it runs every check and computation of the update, the etag check and balance filling included, and returns the transaction as it would be stored, then rolls back. Nothing is written; the returned `etag` and `update_time` are the stored ones, so a save may send the etag back.
 
 `PATCH /transactions/{transaction}` writes only the masked fields (see [Updates](#updates-patch)). Source-id uniqueness is checked only when `import_metadata` is in the mask.
 
@@ -264,7 +263,8 @@ ADR 0011.
 
 ## Importers
 
-- `GET /importers`
+- `GET /importers` (one page: `next_page_token` is always `""`)
+- `GET /importers/{importer}`
 - `PATCH /importers/{importer}`
 - `POST /importers/{importer}:import`
 

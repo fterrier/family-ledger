@@ -92,6 +92,34 @@ def test_list_importers_returns_registered_importers(monkeypatch: pytest.MonkeyP
     ]
 
 
+def test_list_importers_is_one_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    # AIP-158: list responses carry next_page_token from the start; the
+    # registry is small, so every importer is on the first (last) page.
+    client = make_client(monkeypatch, {"fake": _FakeImporter})
+
+    assert client.get("/importers").json()["next_page_token"] == ""
+
+
+def test_get_importer(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = make_client(monkeypatch, {"fake": _FakeImporter})
+    client.patch("/importers/fake", json={"config": {"key": "value"}})
+
+    response = client.get("/importers/fake")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "importers/fake"
+    assert response.json()["config"] == {"key": "value"}
+
+
+def test_get_unknown_importer_is_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = make_client(monkeypatch, {})
+
+    response = client.get("/importers/nope")
+
+    assert response.status_code == 404
+    assert error_reason(response) == "IMPORTER_NOT_FOUND"
+
+
 def test_list_importers_returns_empty_when_none_registered(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -3,7 +3,7 @@ import 'posting.dart';
 class PostingResource {
   // Null represents an unassigned posting — no account chosen yet (e.g. the
   // server's balancing filler for a not-yet-categorized transaction, or a
-  // preview residual echoed by :normalize). accountName is always null
+  // preview residual returned by a validate_only PATCH). accountName is always null
   // alongside it.
   final String? account;
   final String? accountName;

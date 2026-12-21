@@ -12,7 +12,6 @@ from family_ledger.api.schemas import (
     ImportMetadata,
     ListTransactionsResponse,
     MoneyValue,
-    NormalizeTransactionResponse,
     PostingNormalizePayload,
     PostingPayload,
     SplitTransactionRequest,
@@ -140,17 +139,6 @@ def serialize_transaction(
         etag=transaction.etag,
         update_time=transaction.update_time,
     )
-
-
-def normalize_transaction(
-    session: Session,
-    payload: TransactionNormalizeData,
-) -> NormalizeTransactionResponse:
-    # :normalize never persists (draft preview only) — it computes exactly
-    # what persist_transaction would store, via the same
-    # _prepare_canonical_transaction pipeline, and just doesn't write it.
-    prepared, _account_map = _prepare_canonical_transaction(session, payload)
-    return NormalizeTransactionResponse(transaction=prepared)
 
 
 def _reload_transaction_by_id(session: Session, transaction_id: int) -> Transaction:
@@ -342,7 +330,7 @@ def _posting_payload_from_orm(posting: Posting) -> PostingNormalizePayload:
 
 
 def _synthetic_posting_payload(money: MoneyValue) -> PostingPayload:
-    return PostingPayload(account=None, account_name=None, units=money, weight=money)
+    return PostingPayload(account=None, account_name=None, units=money)
 
 
 def _postings_balanced_with_residual_fillers(
@@ -351,8 +339,8 @@ def _postings_balanced_with_residual_fillers(
     """Appends one account=None posting per symbol needed to bring
     [postings] to a full balance (accountless entries included in the sum —
     see compute_full_balance_residuals_for_payload). Used by
-    _prepare_canonical_transaction as the last step of preparing a payload,
-    whether it's about to be persisted or just previewed by :normalize."""
+    _prepare_canonical_transaction as the last step of preparing a payload
+    for persistence."""
     residuals = compute_full_balance_residuals_for_payload(postings)
     if not residuals:
         return postings
@@ -364,10 +352,9 @@ def _prepare_canonical_transaction(
 ) -> tuple[TransactionCreate, dict[str, Account]]:
     """The one invariant every stored (or previewed) transaction must
     satisfy: fully explicit postings (normalize_and_validate_transaction_payload)
-    that fully balance (_postings_balanced_with_residual_fillers). This is
-    called exactly twice: by persist_transaction, as the first step of
-    actually writing a transaction, and by normalize_transaction, which
-    computes the same canonical result but never writes it anywhere."""
+    that fully balance (_postings_balanced_with_residual_fillers). Called by
+    persist_transaction as the first step of writing a transaction (a
+    validate_only update runs it too, then rolls back)."""
     normalized, account_map = normalize_and_validate_transaction_payload(session, payload)
     prepared = normalized.model_copy(
         update={"postings": _postings_balanced_with_residual_fillers(normalized.postings)}
@@ -556,10 +543,12 @@ def update_transaction(
     transaction: str,
     patch: TransactionUpdateData,
     update_mask: str | None,
+    validate_only: bool = False,
 ) -> TransactionResource:
     mask = parse_update_mask(update_mask, TRANSACTION_UPDATE_FIELDS, patch.model_fields_set)
     transaction_row = get_transaction_row(session, transaction)
     check_etag(session, transaction_row, patch.etag)
+    etag, update_time = transaction_row.etag, transaction_row.update_time
     payload = apply_patch(
         serialize_transaction(transaction_row), patch, mask, TransactionNormalizeData
     )
@@ -570,8 +559,17 @@ def update_transaction(
     persist_transaction(
         session, payload, transaction=transaction_row, update_mask=",".join(sorted(mask))
     )
-    commit_or_raise(session)
-    return serialize_transaction(_reload_transaction_by_id(session, transaction_row.id))
+    commit_or_raise(session, flush_only=validate_only)
+    updated = serialize_transaction(_reload_transaction_by_id(session, transaction_row.id))
+    if validate_only:
+        # Report the stored version: the previewed one is never stored.
+        updated = updated.model_copy(update={"etag": etag, "update_time": update_time})
+        # AIP-163: every check and computation of the update, but nothing stored.
+        # The rollback only undoes database writes: this update path must stay
+        # free of other side effects (external calls, caches, files), or a
+        # preview would trigger them (ADR 0014).
+        session.rollback()
+    return updated
 
 
 TRANSACTION_FILTER_HELP = (

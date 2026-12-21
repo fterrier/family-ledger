@@ -47,9 +47,11 @@ class UnavailableError(ServiceError):
     http_status, status = 503, "UNAVAILABLE"
 
 
-def commit_or_raise(session: Session) -> None:
+def commit_or_raise(session: Session, *, flush_only: bool = False) -> None:
+    """Commit (or, for a validate_only request, only flush) the session's
+    writes, reporting a constraint violation as a service error."""
     try:
-        session.commit()
+        session.flush() if flush_only else session.commit()
     except IntegrityError as exc:
         session.rollback()
         orig = exc.orig

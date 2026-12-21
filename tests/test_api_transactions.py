@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from api_helpers import (
@@ -12,6 +13,8 @@ from api_helpers import (
     error_reason,
     make_client,
 )
+from fastapi.testclient import TestClient
+from httpx import Response
 
 from family_ledger.services.errors import ValidationError
 
@@ -359,42 +362,101 @@ def test_create_transaction_rejects_unknown_commodity() -> None:
     assert error_reason(response) == "COMMODITY_NOT_FOUND"
 
 
-def test_normalize_transaction_interpolates_one_missing_posting() -> None:
+def _preview(client: TestClient, body: dict[str, Any]) -> Response:
+    """PATCH ?validate_only=true (AIP-163) on a transaction made from the
+    body's first posting: what saving `body` would store, without storing it."""
+    base = client.post(
+        "/transactions",
+        json={"transaction_date": body["transaction_date"], "postings": body["postings"][:1]},
+    )
+    assert base.status_code == 201, base.text
+    return client.patch(f"/{base.json()['name']}", json=body, params={"validate_only": "true"})
+
+
+def _migros(client: TestClient) -> dict[str, Any]:
+    checking = create_account(client, "Assets:Bank:Checking")
+    food = create_account(client, "Expenses:Food")
+    create_commodity(client, "CHF")
+    return create_transaction(
+        client,
+        "2026-04-19",
+        [
+            {"account": checking["name"], "units": {"amount": "-84.25", "symbol": "CHF"}},
+            {"account": food["name"], "units": {"amount": "84.25", "symbol": "CHF"}},
+        ],
+        payee="Migros",
+    )
+
+
+def test_validate_only_returns_the_update_without_writing_it() -> None:
+    client = make_client()
+    created = _migros(client)
+    before = client.get(f"/{created['name']}").json()
+
+    preview = client.patch(
+        f"/{created['name']}", json={"payee": "Coop"}, params={"validate_only": "true"}
+    )
+
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["payee"] == "Coop"
+    assert client.get(f"/{created['name']}").json() == before
+    # The preview reports the stored version, so a save may send it back.
+    assert preview.json()["etag"] == before["etag"]
+    assert preview.json()["update_time"] == before["update_time"]
+
+
+def test_validate_only_checks_the_etag() -> None:
+    client = make_client()
+    created = _migros(client)
+
+    response = client.patch(
+        f"/{created['name']}",
+        json={"payee": "Coop", "etag": '"1"'},
+        params={"validate_only": "true"},
+    )
+
+    assert response.status_code == 409
+    assert error_reason(response) == "ETAG_MISMATCH"
+
+
+def test_normalize_is_replaced_by_validate_only() -> None:
+    response = make_client().post("/transactions:normalize", json={})
+
+    assert response.status_code in (404, 405)
+
+
+def test_preview_interpolates_one_missing_posting() -> None:
     client = make_client()
 
     checking = create_account(client, "Assets:Bank:Checking:Family")
     food = create_account(client, "Expenses:Food")
     create_commodity(client, "CHF")
 
-    response = client.post(
-        "/transactions:normalize",
-        json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "payee": "Migros",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                    },
-                ],
-            }
+    response = _preview(
+        client,
+        {
+            "transaction_date": "2026-04-19",
+            "payee": "Migros",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                },
+            ],
         },
     )
 
     assert response.status_code == 200
-    body = response.json()["transaction"]
+    body = response.json()
     assert body["postings"][1]["units"] == {"amount": "84.25", "symbol": "CHF"}
 
 
-def test_normalize_transaction_populates_weight_on_echoed_postings() -> None:
-    # Regression: normalize's echoed `transaction` is built directly (no DB
-    # round-trip through serialize_transaction, which normally computes
-    # this), so weight must be filled in here too — a client must never
-    # need to re-derive it from cost/price itself, on any endpoint.
+def test_preview_populates_weight_on_postings() -> None:
+    # A preview carries each posting's weight like any read: a client must
+    # never need to re-derive it from cost/price itself.
     client = make_client()
 
     broker_usd = create_account(client, "Assets:Broker:USD")
@@ -402,28 +464,26 @@ def test_normalize_transaction_populates_weight_on_echoed_postings() -> None:
     for symbol in ("USD", "VSS"):
         create_commodity(client, symbol)
 
-    response = client.post(
-        "/transactions:normalize",
-        json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": broker_usd["name"],
-                        "units": {"amount": "-11779.00", "symbol": "USD"},
-                    },
-                    {
-                        "account": broker_vss["name"],
-                        "units": {"amount": "100", "symbol": "VSS"},
-                        "cost": {"amount": "117.79", "symbol": "USD"},
-                    },
-                ],
-            }
+    response = _preview(
+        client,
+        {
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": broker_usd["name"],
+                    "units": {"amount": "-11779.00", "symbol": "USD"},
+                },
+                {
+                    "account": broker_vss["name"],
+                    "units": {"amount": "100", "symbol": "VSS"},
+                    "cost": {"amount": "117.79", "symbol": "USD"},
+                },
+            ],
         },
     )
 
     assert response.status_code == 200
-    postings = response.json()["transaction"]["postings"]
+    postings = response.json()["postings"]
     by_account = {p["account"]: p for p in postings}
     assert by_account[broker_usd["name"]]["weight"] == {
         "amount": "-11779.00",
@@ -436,27 +496,26 @@ def test_normalize_transaction_populates_weight_on_echoed_postings() -> None:
     }
 
 
-def test_normalize_transaction_rejects_multiple_missing_postings() -> None:
+def test_preview_rejects_multiple_missing_postings() -> None:
     client = make_client()
 
     checking = create_account(client, "Assets:Bank:Checking:Family")
     food = create_account(client, "Expenses:Food")
     misc = create_account(client, "Expenses:Misc")
+    create_commodity(client, "CHF")
 
-    response = client.post(
-        "/transactions:normalize",
-        json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {"account": food["name"]},
-                    {"account": misc["name"]},
-                ],
-            }
+    response = _preview(
+        client,
+        {
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {"account": food["name"]},
+                {"account": misc["name"]},
+            ],
         },
     )
 
@@ -491,7 +550,7 @@ def test_create_transaction_normalizes_one_missing_posting() -> None:
     assert body["postings"][1]["units"]["symbol"] == "CHF"
 
 
-def test_create_transaction_matches_normalize_output() -> None:
+def test_create_transaction_matches_preview() -> None:
     client = make_client()
 
     checking = create_account(client, "Assets:Bank:Checking:Family")
@@ -514,13 +573,13 @@ def test_create_transaction_matches_normalize_output() -> None:
         }
     }
 
-    normalized = client.post("/transactions:normalize", json=payload)
+    normalized = _preview(client, payload["transaction"])
     created = client.post("/transactions", json=payload["transaction"])
 
     assert normalized.status_code == 200
     assert created.status_code == 201
     for created_posting, normalized_posting in zip(
-        created.json()["postings"], normalized.json()["transaction"]["postings"], strict=True
+        created.json()["postings"], normalized.json()["postings"], strict=True
     ):
         assert created_posting["account"] == normalized_posting["account"]
         assert Decimal(created_posting["units"]["amount"]) == Decimal(
@@ -529,36 +588,34 @@ def test_create_transaction_matches_normalize_output() -> None:
         assert created_posting["units"]["symbol"] == normalized_posting["units"]["symbol"]
 
 
-def test_normalize_transaction_returns_synthetic_posting_for_unbalanced_payload() -> None:
+def test_preview_returns_filler_posting_for_unbalanced_payload() -> None:
     client = make_client()
 
     checking = create_account(client, "Assets:Bank:Checking:Family")
     food = create_account(client, "Expenses:Food")
     create_commodity(client, "CHF")
 
-    response = client.post(
-        "/transactions:normalize",
-        json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-84.25", "symbol": "CHF"},
-                    },
-                    {
-                        "account": food["name"],
-                        "units": {"amount": "80.00", "symbol": "CHF"},
-                    },
-                ],
-            }
+    response = _preview(
+        client,
+        {
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-84.25", "symbol": "CHF"},
+                },
+                {
+                    "account": food["name"],
+                    "units": {"amount": "80.00", "symbol": "CHF"},
+                },
+            ],
         },
     )
 
     assert response.status_code == 200
     body = response.json()
     assert "issues" not in body
-    postings = body["transaction"]["postings"]
+    postings = body["postings"]
     assert len(postings) == 3
     assert postings[2].get("account") is None
     assert postings[2]["units"] == {"amount": "4.25", "symbol": "CHF"}
@@ -834,7 +891,7 @@ def test_patch_transaction_clears_posting_narration() -> None:
     assert patched.json()["postings"][1]["narration"] is None
 
 
-def test_patch_transaction_matches_normalize_output() -> None:
+def test_patch_transaction_matches_preview() -> None:
     client = make_client()
 
     checking = create_account(client, "Assets:Bank:Checking:Family")
@@ -873,7 +930,7 @@ def test_patch_transaction_matches_normalize_output() -> None:
         }
     }
 
-    normalized = client.post("/transactions:normalize", json=payload)
+    normalized = _preview(client, payload["transaction"])
     patched = client.patch(
         f"/{created.json()['name']}",
         json=payload["transaction"],
@@ -883,7 +940,7 @@ def test_patch_transaction_matches_normalize_output() -> None:
     assert normalized.status_code == 200
     assert patched.status_code == 200
     for patched_posting, normalized_posting in zip(
-        patched.json()["postings"], normalized.json()["transaction"]["postings"], strict=True
+        patched.json()["postings"], normalized.json()["postings"], strict=True
     ):
         assert patched_posting["account"] == normalized_posting["account"]
         assert Decimal(patched_posting["units"]["amount"]) == Decimal(
@@ -1436,7 +1493,7 @@ def test_delete_missing_transaction_returns_404() -> None:
     assert error_reason(response) == "TRANSACTION_NOT_FOUND"
 
 
-def test_normalize_transaction_expands_multi_currency_missing_posting() -> None:
+def test_preview_expands_multi_currency_missing_posting() -> None:
     client = make_client()
 
     checking = create_account(client, "Assets:Bank:Checking:Family")
@@ -1445,28 +1502,26 @@ def test_normalize_transaction_expands_multi_currency_missing_posting() -> None:
     create_commodity(client, "CHF")
     create_commodity(client, "EUR")
 
-    response = client.post(
-        "/transactions:normalize",
-        json={
-            "transaction": {
-                "transaction_date": "2026-04-19",
-                "postings": [
-                    {
-                        "account": checking["name"],
-                        "units": {"amount": "-95.65", "symbol": "CHF"},
-                    },
-                    {
-                        "account": cash["name"],
-                        "units": {"amount": "20.00", "symbol": "EUR"},
-                    },
-                    {"account": equity["name"]},
-                ],
-            }
+    response = _preview(
+        client,
+        {
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": checking["name"],
+                    "units": {"amount": "-95.65", "symbol": "CHF"},
+                },
+                {
+                    "account": cash["name"],
+                    "units": {"amount": "20.00", "symbol": "EUR"},
+                },
+                {"account": equity["name"]},
+            ],
         },
     )
 
     assert response.status_code == 200
-    postings = response.json()["transaction"]["postings"]
+    postings = response.json()["postings"]
     assert postings[2]["units"] == {"amount": "95.65", "symbol": "CHF"}
     assert postings[3]["units"] == {"amount": "-20.00", "symbol": "EUR"}
 
@@ -1497,13 +1552,13 @@ def test_create_transaction_expands_multi_currency_missing_posting() -> None:
         }
     }
 
-    normalized = client.post("/transactions:normalize", json=payload)
+    normalized = _preview(client, payload["transaction"])
     created = client.post("/transactions", json=payload["transaction"])
 
     assert normalized.status_code == 200
     assert created.status_code == 201
     for created_posting, normalized_posting in zip(
-        created.json()["postings"], normalized.json()["transaction"]["postings"], strict=True
+        created.json()["postings"], normalized.json()["postings"], strict=True
     ):
         assert created_posting["account"] == normalized_posting["account"]
         assert Decimal(created_posting["units"]["amount"]) == Decimal(

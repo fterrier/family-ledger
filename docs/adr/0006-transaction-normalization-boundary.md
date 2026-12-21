@@ -18,7 +18,7 @@ Canonical stored transactions must contain only explicit postings.
 
 Normalization and persistence are separate concerns, but they share one normalization-and-validation boundary:
 - canonical persistence stores only explicit postings
-- a normalization endpoint may accept narrowly defined incomplete postings and return the explicit result without persisting it
+- a preview may accept narrowly defined incomplete postings and return the explicit result without persisting it (since ADR 0014, a `validate_only` update rather than a separate endpoint)
 - transaction creation may accept the same narrowly defined incomplete form and must run the same normalization and validation logic before persistence
 - normalization and creation must not drift into separate rule sets
 

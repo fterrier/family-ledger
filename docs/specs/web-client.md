@@ -273,10 +273,11 @@ the server, following AIP conventions:
 
 - `GET /transactions/{transaction}?view=BEANCOUNT` fills an output-only
   `beancount` field, formatted like the `export-beancount` CLI
-- `POST /transactions:normalize` accepts `beancount` text as an alternative to
-  `transaction`, and returns the normalized transaction or errors with line numbers
-- saving uses the standard `PATCH` (and `POST /transactions` for new ones) with
-  what `:normalize` returned
+- `PATCH /transactions/{transaction}` (and `POST /transactions` for new ones,
+  which would need `validate_only` added) accepts `beancount` text as an
+  alternative to the structured fields; with `validate_only=true` it returns
+  the parsed transaction or errors with line numbers, without saving
+- saving sends the same request without `validate_only`
 - the formatter and the Beancount parser move into a shared core service used by
   the export CLI, the importer and the API
 

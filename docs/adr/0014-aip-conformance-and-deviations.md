@@ -43,6 +43,18 @@ resource and validates the result as a whole (`apply_patch`), so every update
 goes through the same per-field writes as before. A resource as returned by
 `GET` is a valid body, since output-only fields are ignored.
 
+**Previews (AIP-163).** `PATCH /transactions/{transaction}?validate_only=true`
+replaces the `:normalize` custom method: it runs the real update, every check
+and balance filling included, then rolls back and returns what would have been
+stored. A preview can no longer drift from a save, and the separate request and
+response shapes are gone. The price: the rollback only undoes database writes,
+so the transaction update path must stay free of side effects outside the
+database (external calls, caches, files). A preview also briefly holds the
+row lock of its etag check; it returns the stored `etag` and `update_time`,
+since the previewed version is never stored. Only transaction updates take `validate_only`, since
+only the mobile edit screen previews; other methods can add it when a client
+needs it.
+
 **Pagination (AIP-158).** An unset or zero `page_size` means the default and a
 negative one is an error. `next_page_token` is `""` on the last page.
 

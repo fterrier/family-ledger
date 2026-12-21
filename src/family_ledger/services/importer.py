@@ -108,6 +108,13 @@ def list_importers(session: Session) -> ListImportersResponse:
     return ListImportersResponse(importers=importers)
 
 
+def get_importer_resource(session: Session, plugin_name: str) -> ImporterResource:
+    if get_importer(plugin_name) is None:
+        raise NotFoundError(code="importer_not_found", message="Importer not found")
+    row = session.scalar(select(Importer).where(Importer.plugin_name == plugin_name))
+    return _serialize_importer(plugin_name, row.config if row is not None else {})
+
+
 IMPORTER_UPDATE_FIELDS = ("config",)
 
 

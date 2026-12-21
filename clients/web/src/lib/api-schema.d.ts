@@ -226,7 +226,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** Get Importer */
+    get: operations["get_importer_importers__importer__get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -406,23 +407,6 @@ export interface paths {
     put?: never;
     /** Merge Transactions */
     post: operations["merge_transactions_transactions_merge_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/transactions:normalize": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Normalize Transaction */
-    post: operations["normalize_transaction_transactions_normalize_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -835,6 +819,11 @@ export interface components {
     ListImportersResponse: {
       /** Importers */
       importers: components["schemas"]["ImporterResource"][];
+      /**
+       * Next Page Token
+       * @default
+       */
+      next_page_token: string;
     };
     /** ListPricesResponse */
     ListPricesResponse: {
@@ -894,14 +883,6 @@ export interface components {
       amount?: number | string | null;
       /** Symbol */
       symbol: string;
-    };
-    /** NormalizeTransactionRequest */
-    NormalizeTransactionRequest: {
-      transaction: components["schemas"]["TransactionNormalizeData"];
-    };
-    /** NormalizeTransactionResponse */
-    NormalizeTransactionResponse: {
-      transaction: components["schemas"]["TransactionCreate"];
     };
     /** PadEntry */
     PadEntry: {
@@ -1076,27 +1057,6 @@ export interface components {
        * @example ABORTED
        */
       status: string;
-    };
-    /** TransactionCreate */
-    TransactionCreate: {
-      /** Entity Metadata */
-      entity_metadata?: {
-        [key: string]: unknown;
-      };
-      import_metadata?: components["schemas"]["ImportMetadata"] | null;
-      /** Narration */
-      narration?: string | null;
-      /** Payee */
-      payee?: string | null;
-      /** Postings */
-      postings: components["schemas"]["PostingPayload"][];
-      /** Tags */
-      tags?: string[];
-      /**
-       * Transaction Date
-       * Format: date
-       */
-      transaction_date: string;
     };
     /** TransactionNormalizeData */
     TransactionNormalizeData: {
@@ -1993,6 +1953,39 @@ export interface operations {
       };
     };
   };
+  get_importer_importers__importer__get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        importer: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImporterResource"];
+        };
+      };
+      /** @description An error (AIP-193) */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   update_importer_importers__importer__patch: {
     parameters: {
       query?: {
@@ -2458,6 +2451,8 @@ export interface operations {
       query?: {
         /** @description Comma-separated fields to write; defaults to the fields sent. */
         update_mask?: string | null;
+        /** @description Return the updated transaction without storing it. */
+        validate_only?: boolean;
       };
       header?: {
         authorization?: string | null;
@@ -2589,41 +2584,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TransactionResource"];
-        };
-      };
-      /** @description An error (AIP-193) */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  normalize_transaction_transactions_normalize_post: {
-    parameters: {
-      query?: never;
-      header?: {
-        authorization?: string | null;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["NormalizeTransactionRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NormalizeTransactionResponse"];
         };
       };
       /** @description An error (AIP-193) */

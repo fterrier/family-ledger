@@ -244,8 +244,8 @@ transaction. Inline:
   account picker, whose first option **Unassigned** picks transactions with
   unassigned postings), currency, last import; plus a client-side text search
   over payee/narration among loaded rows
-- **issues toggle** in the page header, with the number of entries the doctor
-  flagged: a global view of just those (`issues=1`), combinable with the filters
+- **issues filter**, showing the number of entries the doctor flagged: only
+  those (`issues=1`), combinable with the other filters
 - **paged loading**: pages fetched with `page_token`, the next one prefetched before
   the user reaches it; rows virtualized
 - **journal lines** with inline, optimistic editing (see

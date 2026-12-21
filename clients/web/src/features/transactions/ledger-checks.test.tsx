@@ -174,12 +174,16 @@ describe("Doctor issues and balance assertions", () => {
         .toHaveAttribute("aria-pressed", "true");
     });
 
-    test("the toggle shows how many entries are flagged", async () => {
+    test("is a filter, showing how many entries are flagged", async () => {
       seed();
       const screen = await renderApp();
 
       await expect
-        .element(screen.getByRole("button", { name: /issues/ }))
+        .element(
+          screen
+            .getByRole("search", { name: "Filters" })
+            .getByRole("button", { name: /issues/ }),
+        )
         .toHaveTextContent("3 issues");
     });
 

@@ -118,9 +118,12 @@ const YEARS = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3].map(String);
 function FilterBar({
   filters,
   setFilters,
+  issueCount,
 }: {
   filters: Filters;
   setFilters: SetFilters;
+  /** How many entries the doctor flagged, once it has run. */
+  issueCount: number | undefined;
 }) {
   const accountOptions = useContext(AccountOptionsContext);
   // "Unassigned" is the account of postings that have none: listed first.
@@ -153,7 +156,7 @@ function FilterBar({
     </label>
   );
   return (
-    <div className={styles.toolbar}>
+    <div role="search" aria-label="Filters" className={styles.toolbar}>
       <div className={styles.pills}>
         {YEARS.map((year) => {
           const active =
@@ -229,6 +232,19 @@ function FilterBar({
           })}
         </div>
       </div>
+      {(filters.issues || Boolean(issueCount)) && (
+        <button
+          type="button"
+          className={styles.issuesToggle}
+          aria-pressed={Boolean(filters.issues)}
+          title="Show only what the doctor flagged"
+          onClick={() => {
+            setFilters({ issues: filters.issues ? "" : "1" });
+          }}
+        >
+          {issueCount ?? 0} {issueCount === 1 ? "issue" : "issues"}
+        </button>
+      )}
       {Object.keys(filters).length > 0 && (
         <button
           type="button"
@@ -1209,19 +1225,6 @@ export function TransactionsPage() {
                 : "transactions"}
             </span>
           )}
-          {(issuesView || (issues && issues.size > 0)) && (
-            <button
-              type="button"
-              className={styles.issuesToggle}
-              aria-pressed={issuesView}
-              title="Show only what the doctor flagged"
-              onClick={() => {
-                setFilters({ issues: issuesView ? "" : "1" });
-              }}
-            >
-              {issues?.size ?? 0} {issues?.size === 1 ? "issue" : "issues"}
-            </button>
-          )}
           <button
             type="button"
             className={`ghost ${styles.shortcutsButton ?? ""}`}
@@ -1264,7 +1267,11 @@ export function TransactionsPage() {
             }}
           />
         )}
-        <FilterBar filters={filters} setFilters={setFilters} />
+        <FilterBar
+          filters={filters}
+          setFilters={setFilters}
+          issueCount={issues?.size}
+        />
         {selection.names.size > 0 && (
           <BulkBar
             count={selection.names.size}

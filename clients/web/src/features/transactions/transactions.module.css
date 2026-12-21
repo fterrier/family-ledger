@@ -14,9 +14,8 @@
   color: var(--muted);
 }
 /* The doctor's findings, across the whole ledger. */
-.pageHeader .issuesToggle {
-  align-self: center;
-  height: 26px;
+.toolbar .issuesToggle {
+  height: 30px;
   padding: 0 10px;
   border-color: color-mix(in srgb, var(--danger) 30%, transparent);
   border-radius: 999px;
@@ -27,7 +26,7 @@
 .issuesToggle::before {
   content: "⚠ ";
 }
-.pageHeader .issuesToggle[aria-pressed="true"] {
+.toolbar .issuesToggle[aria-pressed="true"] {
   border-color: var(--danger);
   background: var(--danger);
   color: #fff;

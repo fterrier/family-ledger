@@ -40,8 +40,8 @@ How:
   and is debounced after writes. It never blocks an edit.
 - **Route-level code splitting** for the editor panel and import, so the first
   paint ships only the grid.
-- **Bulk actions use bounded concurrency** (4 requests in flight), not strictly
-  sequential calls.
+- **Bulk edits are optimistic**: every selected transaction shows its change at
+  once; the saves go through the same one-at-a-time queue as inline edits.
 
 ### 2. Small
 
@@ -261,11 +261,15 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
 - **multi-select bulk actions**: set the account of unassigned postings, merge,
   delete. Transactions are selected with a checkbox on their header line
   (Shift-click for a range) or from the keyboard (`Space` toggles, `Shift+↑/↓`
-  extends, `⌘/Ctrl+A` selects all loaded, `Esc` clears); a bar shows the count
-  and the actions, and a filter change clears the selection. Applied as
-  per-transaction API calls with bounded concurrency (4 in flight), applied
-  optimistically, with a progress indicator and a per-row failure summary (no bulk
-  endpoint needed)
+  extends, `⌘/Ctrl+A` selects all loaded, `Esc` clears); a bar floating at the
+  bottom (so the rows never move) shows the count and the actions, and a filter
+  change clears the selection. **Assign account** fills the one unassigned
+  posting of each selected transaction; one with several is skipped and named,
+  for the user to finish. **Merge** (exactly two selected) asks which one's date
+  and payee to keep and calls `POST /transactions:merge` with both etags.
+  Skipped and failed transactions stay selected. Applied as
+  per-transaction API calls, optimistically, with a failure summary naming each
+  transaction (no bulk endpoint needed); Delete is not built yet
 - **doctor issues inline**: on the transaction's header line, and failed balance
   assertions on their own line, both highlighted
 

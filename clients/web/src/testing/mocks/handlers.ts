@@ -64,6 +64,14 @@ const invalidArgument = (reason: string, message: string) =>
 const notFound = () =>
   apiError(404, "NOT_FOUND", "TRANSACTION_NOT_FOUND", "Not found");
 
+const etagMismatch = (sent: string, stored: Transaction) =>
+  apiError(
+    409,
+    "ABORTED",
+    "ETAG_MISMATCH",
+    `Transaction was modified since etag ${sent}; current etag is ${stored.etag}.`,
+  );
+
 /** Stores input postings and, like the server, appends one unassigned posting
  * per currency whose postings do not sum to zero. */
 function storePostings(input: Schemas["PostingNormalizePayload"][]): Posting[] {
@@ -156,14 +164,7 @@ export const handlers = [
     if (!stored) return notFound();
     const body = (await request.json()) as Schemas["TransactionUpdateData"];
     const { etag } = body;
-    if (etag && etag !== stored.etag) {
-      return apiError(
-        409,
-        "ABORTED",
-        "ETAG_MISMATCH",
-        `Transaction was modified since etag ${etag}; current etag is ${stored.etag}.`,
-      );
-    }
+    if (etag && etag !== stored.etag) return etagMismatch(etag, stored);
     const next: Transaction = {
       ...stored,
       etag: `"${String(Number(stored.etag.replaceAll('"', "")) + 1)}"`,
@@ -181,6 +182,45 @@ export const handlers = [
     }
     ledger.transactions[index] = next;
     return HttpResponse.json<Transaction>(next);
+  }),
+
+  // Like the server: one new transaction with both's assigned postings
+  // (duplicates once) and the primary's date and payee replaces the two.
+  http.post(/\/api\/transactions:merge$/, async ({ request }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const body = (await request.json()) as Schemas["MergeTransactionRequest"];
+    const find = (name: string) =>
+      ledger.transactions.find((t) => t.name === name);
+    const primary = find(body.primary_transaction);
+    const secondary = find(body.secondary_transaction);
+    if (!primary || !secondary) return notFound();
+    for (const [stored, etag] of [
+      [primary, body.primary_etag],
+      [secondary, body.secondary_etag],
+    ] as const) {
+      if (etag && etag !== stored.etag) return etagMismatch(etag, stored);
+    }
+    const seen = new Set<string>();
+    const postings = [...primary.postings, ...secondary.postings].filter(
+      (p) => {
+        const key = `${String(p.account)} ${p.units.amount} ${p.units.symbol}`;
+        if (!p.account || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      },
+    );
+    const merged: Transaction = {
+      ...primary,
+      name: `${primary.name}-merged`,
+      payee: primary.payee ?? secondary.payee ?? null,
+      narration: primary.narration ?? secondary.narration ?? null,
+      postings: storePostings(postings),
+    };
+    ledger.transactions = [
+      ...ledger.transactions.filter((t) => t !== primary && t !== secondary),
+      merged,
+    ];
+    return HttpResponse.json<Transaction>(merged);
   }),
 
   http.get("/api/balanceAssertions", ({ request }) => {

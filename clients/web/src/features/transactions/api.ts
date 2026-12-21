@@ -187,6 +187,39 @@ function cachedEtag(queryClient: QueryClient, name: string) {
 
 const transactionId = (name: string) => name.replace(/^transactions\//, "");
 
+/** Merges two transactions on the server, which replaces them with one; the
+ * list then reloads. Etags make a change made elsewhere fail the merge. */
+export function useMergeTransactions(onError: (message: string) => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      primary,
+      secondary,
+    }: {
+      primary: Transaction;
+      secondary: Transaction;
+    }) => {
+      const { data, error } = await api.POST("/transactions:merge", {
+        body: {
+          primary_transaction: primary.name,
+          primary_etag: primary.etag,
+          secondary_transaction: secondary.name,
+          secondary_etag: secondary.etag,
+        },
+      });
+      if (!data) throw new ApiError(error);
+      return data;
+    },
+    onError: (error) => {
+      onError(`Could not merge: ${errorMessage(error)}`);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      void queryClient.invalidateQueries({ queryKey: ["doctor"] });
+    },
+  });
+}
+
 /** Saves an edited transaction optimistically; rolls back on failure. */
 export function useSaveTransaction(onError: (message: string) => void) {
   const queryClient = useQueryClient();

@@ -521,3 +521,19 @@
   margin-left: 8px;
   font-size: 11px;
 }
+.bulkBar .assign {
+  width: 300px;
+}
+.dialogText {
+  margin: 8px 0 16px;
+  color: var(--muted);
+}
+.mergeChoices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mergeChoices button:not(:global(.ghost)) {
+  height: 40px;
+  text-align: start;
+}

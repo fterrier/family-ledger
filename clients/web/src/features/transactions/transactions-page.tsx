@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useSearchParams } from "react-router";
+import { errorMessage } from "../../lib/api";
 import {
   FILTER_KEYS,
   type Filters,
@@ -17,6 +18,7 @@ import {
   useAccounts,
   useBalanceAssertions,
   useDoctorIssues,
+  useMergeTransactions,
   useSaveTransaction,
   useTransactionsByName,
   useTransactionPages,
@@ -44,7 +46,7 @@ import {
   AccountOptionsContext,
   AccountPicker,
 } from "./account-picker";
-import { BulkBar } from "./bulk-bar";
+import { AssignAccount, BulkBar, MergeDialog } from "./bulk-bar";
 import {
   EMPTY,
   extendTo,
@@ -707,6 +709,7 @@ export function TransactionsPage() {
   } | null>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(EMPTY);
+  const [merging, setMerging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const issuesView = Boolean(filters.issues);
   const issues = useDoctorIssues().data;
@@ -724,6 +727,7 @@ export function TransactionsPage() {
   const accounts = useAccounts().data ?? NO_ACCOUNTS;
   const balances = useBalanceAssertions().data;
   const save = useSaveTransaction(setError);
+  const merge = useMergeTransactions(setError);
   const hasNextPage = !issuesView && pages.hasNextPage;
   const { isFetchingNextPage, fetchNextPage } = pages;
   const transactions = useMemo(() => {
@@ -971,6 +975,56 @@ export function TransactionsPage() {
     if (handled) e.preventDefault();
   };
 
+  const selected = transactions.filter((t) => selection.names.has(t.name));
+
+  /** Assigns the account to the one unassigned posting of each selected
+   * transaction. Those with several are skipped: which one is meant is for
+   * the user to say. Skipped and failed ones stay selected. */
+  const assignAccount = async (accountName: string) => {
+    setError(null);
+    const account = accounts.find((a) => a.account_name === accountName);
+    if (!account) {
+      setError(`Unknown account: ${accountName}`);
+      return;
+    }
+    const unassigned = (t: Transaction) =>
+      t.postings.filter((p) => !p.account).length;
+    const skipped = selected.filter((t) => unassigned(t) > 1);
+    const targets = selected.filter((t) => unassigned(t) === 1);
+    const results = await Promise.allSettled(
+      targets.map((t) =>
+        save.mutateAsync(
+          applyEdit(t, {
+            kind: "account",
+            postingIndex: t.postings.findIndex((p) => !p.account),
+            account,
+          }),
+        ),
+      ),
+    );
+    const failed = results.flatMap((result, i) =>
+      result.status === "rejected" && targets[i]
+        ? [[targets[i], errorMessage(result.reason)] as const]
+        : [],
+    );
+    setSelection({
+      names: new Set(
+        [...skipped, ...failed.map(([t]) => t)].map((t) => t.name),
+      ),
+      anchor: null,
+    });
+    const payee = (t: Transaction) => t.payee ?? t.transaction_date;
+    const report = [
+      ...failed.map(([t, message]) => `Could not save ${payee(t)}: ${message}`),
+      ...(skipped.length > 0
+        ? [
+            `Skipped ${skipped.map(payee).join(", ")}: more than one unassigned posting.`,
+          ]
+        : []),
+    ];
+    if (report.length > 0) setError(report.join(" "));
+  };
+
   const addPosting = (
     row: TxRow,
     accountName: string,
@@ -1051,6 +1105,41 @@ export function TransactionsPage() {
             count={selection.names.size}
             onClear={() => {
               setSelection(EMPTY);
+            }}
+          >
+            <AssignAccount
+              onAssign={(accountName) => {
+                void assignAccount(accountName);
+              }}
+            />
+            {selected.length === 2 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMerging(true);
+                }}
+              >
+                Merge
+              </button>
+            )}
+          </BulkBar>
+        )}
+        {merging && selected[0] && selected[1] && (
+          <MergeDialog
+            pair={[selected[0], selected[1]]}
+            onKeep={(primary, secondary) => {
+              setError(null);
+              merge.mutate(
+                { primary, secondary },
+                {
+                  onSuccess: () => {
+                    setSelection(EMPTY);
+                  },
+                },
+              );
+            }}
+            onClose={() => {
+              setMerging(false);
             }}
           />
         )}

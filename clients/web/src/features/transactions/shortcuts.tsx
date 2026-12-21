@@ -10,7 +10,7 @@ const GROUPS: [title: string, shortcuts: [keys: string[], action: string][]][] =
         [["Enter", "F2"], "Edit the cell"],
         [["Type"], "Replace the cell's value with what you type"],
         [["u"], "Jump to the next unassigned posting"],
-        [["i"], "Jump to the next transaction with issues"],
+        [["i"], "Jump to the next transaction or balance with issues"],
         [["+"], "Add a posting to the transaction"],
         [["Space"], "Select or deselect the transaction"],
         [["Shift ↑", "Shift ↓"], "Extend the selection"],

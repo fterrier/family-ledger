@@ -10,6 +10,7 @@ export type Move = "up" | "down" | "left" | "right" | "next" | "prev";
 const FIELDS: Partial<Record<Row["kind"], [Field, Field]>> = {
   transaction: ["payee", "narration"],
   posting: ["account", "amount"],
+  balance: ["account", "amount"],
 };
 
 /** The field a cursor at this column edits on this row, if any. */
@@ -18,8 +19,8 @@ export const fieldAt = (row: Row | undefined, column: Column): Field | null =>
 
 const navigable = (row: Row | undefined) => fieldAt(row, 0) !== null;
 
-/** Moves the keyboard cursor; balance and draft lines are skipped, and the
- * cursor stops at the ends. */
+/** Moves the keyboard cursor; draft lines are skipped, and the cursor stops
+ * at the ends. */
 export function moveCursor(rows: Row[], cursor: Cursor, move: Move): Cursor {
   const index = cursor ? rows.findIndex((r) => r.key === cursor.key) : -1;
   const first = rows.find(navigable);

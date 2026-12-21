@@ -477,18 +477,54 @@ function Issues({ issues }: { issues: DoctorIssue[] }) {
   );
 }
 
+/** A read-only cell the keyboard cursor can stand on. */
+function Cell({
+  rowKey,
+  field,
+  active,
+  onFocus,
+  children,
+}: {
+  rowKey: string;
+  field: Field;
+  active: Field | null;
+  onFocus: (field: Field) => void;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      id={cellId(rowKey, field)}
+      aria-current={active === field || undefined}
+      className={active === field ? styles.active : undefined}
+      onClick={() => {
+        onFocus(field);
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** A balance assertion: read-only here, as anything that changes amounts. */
 function BalanceLine({
+  rowKey,
   assertion,
   accountName,
   issue,
   top,
+  active,
+  onFocus,
 }: {
+  rowKey: string;
   assertion: BalanceAssertion;
   accountName: string;
   issue: DoctorIssue | undefined;
   top: number;
+  active: Field | null;
+  onFocus: (field: Field) => void;
 }) {
   const details = issue?.details;
+  const props = { rowKey, active, onFocus };
   return (
     <div
       role="row"
@@ -501,11 +537,15 @@ function BalanceLine({
       </span>
       <span role="gridcell" className={styles.description}>
         <span className={styles.balanceTag}>Balance</span>
-        <AccountName name={accountName} />
+        <Cell field="account" {...props}>
+          <AccountName name={accountName} />
+        </Cell>
       </span>
       <span role="gridcell" className={styles.amount}>
-        {amountFormat.format(Number(assertion.amount.amount))}{" "}
-        <span className={styles.symbol}>{assertion.amount.symbol}</span>
+        <Cell field="amount" {...props}>
+          <span>{amountFormat.format(Number(assertion.amount.amount))}</span>{" "}
+          <span className={styles.symbol}>{assertion.amount.symbol}</span>
+        </Cell>
       </span>
       <span role="gridcell" className={styles.annotation}>
         {details?.actual_amount &&
@@ -707,12 +747,12 @@ export function TransactionsPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [cursor, setCursor] = useState<Cursor>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  /** The last save, to undo: the transaction before it and the fields it
-   * changed. */
+  /** The last save, to undo: `revert` writes back the values from before
+   * it, with the etag the save returned, so a change made elsewhere since is
+   * reported, not overwritten. */
   const [undo, setUndo] = useState<{
-    before: Transaction;
-    mask: string;
     label: string;
+    revert: () => void;
   } | null>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(EMPTY);
@@ -807,12 +847,12 @@ export function TransactionsPage() {
     }
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, lastIndex, rows.length]);
 
-  const editingRow =
-    editing &&
-    rows.find((r): r is TxRow => r.key === editing.key && r.kind !== "balance");
-  const pickingDate =
-    editingRow?.transaction.transaction_date ??
-    transactions.find((t) => t.name === addingTo)?.transaction_date;
+  const editingRow = editing && rows.find((r) => r.key === editing.key);
+  const pickingDate = editingRow
+    ? editingRow.kind === "balance"
+      ? editingRow.assertion.assertion_date
+      : editingRow.transaction.transaction_date
+    : transactions.find((t) => t.name === addingTo)?.transaction_date;
 
   // Accounts used in the latest transactions rank higher in the picker.
   const recent = useMemo(() => {
@@ -840,23 +880,24 @@ export function TransactionsPage() {
     const next = applyEdit(before, edit);
     save.mutate(next, {
       onSuccess: (saved) => {
-        // Undo writes `before` back over this saved version.
         setUndo({
-          before: { ...before, etag: saved.etag },
-          mask: next.mask,
           label: saved.payee ?? "transaction",
+          revert: () => {
+            save.mutate({
+              transaction: { ...before, etag: saved.etag },
+              mask: next.mask,
+            });
+          },
         });
       },
     });
   };
 
-  /** Writes back the values from before the last save. The save checks the
-   * etag, so a change made elsewhere since is reported, not overwritten. */
   const undoLast = () => {
     if (!undo) return;
     setUndo(null);
     setError(null);
-    save.mutate({ transaction: undo.before, mask: undo.mask });
+    undo.revert();
   };
 
   /** Moves the keyboard cursor and scrolls its row into view. */
@@ -894,7 +935,7 @@ export function TransactionsPage() {
   const cursorRow = cursor && rows.find((r) => r.key === cursor.key);
   const startEditing = (seed?: string) => {
     const field = fieldAt(cursorRow ?? undefined, cursor?.column ?? 0);
-    if (cursor && field) {
+    if (cursor && field && cursorRow?.kind !== "balance") {
       setEditing({ key: cursor.key, field, ...(seed && { seed }) });
     }
   };
@@ -960,8 +1001,9 @@ export function TransactionsPage() {
           rows,
           cursor,
           (r) =>
-            r.kind === "transaction" &&
-            issues?.has(r.transaction.name) === true,
+            (r.kind === "transaction" &&
+              issues?.has(r.transaction.name) === true) ||
+            (r.kind === "balance" && issues?.has(r.assertion.name) === true),
         ) ?? cursor,
       );
     } else if (e.key === "+") {
@@ -1273,6 +1315,18 @@ export function TransactionsPage() {
                   return (
                     <BalanceLine
                       key={row.key}
+                      rowKey={row.key}
+                      active={
+                        cursor?.key === row.key
+                          ? fieldAt(row, cursor.column)
+                          : null
+                      }
+                      onFocus={(field) => {
+                        setCursor({
+                          key: row.key,
+                          column: field === "amount" ? 1 : 0,
+                        });
+                      }}
                       assertion={row.assertion}
                       accountName={
                         accountNames.get(row.assertion.account) ??

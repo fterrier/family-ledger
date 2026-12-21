@@ -15,7 +15,8 @@ const txn = (name: string, accounts: (string | null)[]): Transaction => ({
   })),
 });
 
-// t/1 header, t/1#0, t/1#1, balance b/1, t/2 header, t/2#0, t/2#1
+// t/1 header, t/1#0, t/1#1, t/2 header, t/2#0, t/2#1, then balance b/1 (it
+// follows the transactions of its date)
 const rows = journalRows(
   [
     txn("t/1", ["Assets:Bank", "Expenses:Food"]),
@@ -37,17 +38,14 @@ const rows = journalRows(
 const at = (key: string, column: 0 | 1): Cursor => ({ key, column });
 
 describe("fieldAt", () => {
-  test("headers edit payee and narration, postings account and amount", () => {
+  test("headers edit payee and narration; postings and balances account and amount", () => {
     expect(fieldAt(rows[0], 0)).toBe("payee");
     expect(fieldAt(rows[0], 1)).toBe("narration");
     expect(fieldAt(rows[1], 0)).toBe("account");
     expect(fieldAt(rows[1], 1)).toBe("amount");
-    expect(
-      fieldAt(
-        rows.find((r) => r.kind === "balance"),
-        0,
-      ),
-    ).toBeNull();
+    const balance = rows.find((r) => r.kind === "balance");
+    expect(fieldAt(balance, 0)).toBe("account");
+    expect(fieldAt(balance, 1)).toBe("amount");
   });
 });
 
@@ -57,14 +55,15 @@ describe("moveCursor", () => {
     expect(moveCursor(rows, null, "next")).toEqual(at("t/1", 0));
   });
 
-  test("up and down keep the column and skip balance lines", () => {
+  test("up and down keep the column, through balance lines", () => {
     expect(moveCursor(rows, at("t/1#1", 1), "down")).toEqual(at("t/2", 1));
-    expect(moveCursor(rows, at("t/2", 0), "up")).toEqual(at("t/1#1", 0));
+    expect(moveCursor(rows, at("t/2#1", 1), "down")).toEqual(at("b/1", 1));
+    expect(moveCursor(rows, at("b/1", 0), "up")).toEqual(at("t/2#1", 0));
   });
 
   test("stops at the ends", () => {
     expect(moveCursor(rows, at("t/1", 0), "up")).toEqual(at("t/1", 0));
-    expect(moveCursor(rows, at("t/2#1", 0), "down")).toEqual(at("t/2#1", 0));
+    expect(moveCursor(rows, at("b/1", 0), "down")).toEqual(at("b/1", 0));
   });
 
   test("left and right switch columns", () => {
@@ -78,6 +77,7 @@ describe("moveCursor", () => {
     expect(moveCursor(rows, at("t/1", 1), "next")).toEqual(at("t/1#0", 0));
     expect(moveCursor(rows, at("t/1#0", 0), "prev")).toEqual(at("t/1", 1));
     expect(moveCursor(rows, at("t/1#1", 1), "next")).toEqual(at("t/2", 0));
+    expect(moveCursor(rows, at("t/2#1", 1), "next")).toEqual(at("b/1", 0));
   });
 
   test("a cursor whose row is gone restarts at the top", () => {

@@ -85,6 +85,20 @@ describe("Selection", () => {
     await expect.element(bar(screen)).not.toBeInTheDocument();
   });
 
+  test("the header checkbox selects all, and shows a partial selection", async () => {
+    fourShops();
+    const screen = await renderApp();
+    const all = screen.getByRole("checkbox", { name: "Select all" });
+
+    await checkbox(screen, "Coop").click();
+    await expect.element(all).toBePartiallyChecked();
+    await all.click();
+    await expect.element(bar(screen)).toMatchTextContent(/4 selected/);
+    await expect.element(all).toBeChecked();
+    await all.click();
+    await expect.element(bar(screen)).not.toBeInTheDocument();
+  });
+
   test("changing a filter clears the selection", async () => {
     fourShops();
     const screen = await renderApp();

@@ -13,9 +13,13 @@ export function BulkBar({
 }) {
   return (
     <div role="toolbar" aria-label="Selection" className={styles.bulkBar}>
-      <span className={styles.count}>{count} selected</span>
+      <span className={styles.bulkCount}>{count} selected</span>
       {children}
-      <button type="button" className="ghost" onClick={onClear}>
+      <button
+        type="button"
+        className={`ghost ${styles.clear ?? ""}`}
+        onClick={onClear}
+      >
         Clear
       </button>
     </div>

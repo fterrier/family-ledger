@@ -427,6 +427,36 @@ function DraftLine({
   );
 }
 
+/** Checked when every loaded transaction is selected, partly when some are. */
+function SelectAll({
+  selected,
+  total,
+  onChange,
+}: {
+  selected: number;
+  total: number;
+  onChange: (all: boolean) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const some = selected > 0 && selected < total;
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = some;
+  }, [some]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className={styles.checkbox}
+      tabIndex={-1}
+      aria-label="Select all"
+      checked={total > 0 && selected >= total}
+      onChange={() => {
+        onChange(selected < total);
+      }}
+    />
+  );
+}
+
 function Issues({ issues }: { issues: DoctorIssue[] }) {
   return (
     <span
@@ -456,6 +486,7 @@ function BalanceLine({
       className={`${styles.row ?? ""} ${styles.balance ?? ""} ${issue ? (styles.failed ?? "") : ""}`}
       style={{ transform: `translateY(${String(top)}px)` }}
     >
+      <span role="gridcell" />
       <span role="gridcell" className={styles.date}>
         {assertion.assertion_date}
       </span>
@@ -527,10 +558,10 @@ function JournalLine({
         className={className}
         style={style}
       >
-        <span role="gridcell" className={styles.date}>
+        <span role="gridcell" className={styles.check}>
           <input
             type="checkbox"
-            className={styles.select}
+            className={styles.checkbox}
             tabIndex={-1}
             aria-label={`Select ${transaction.payee ?? transaction.transaction_date}`}
             checked={selected}
@@ -541,6 +572,8 @@ function JournalLine({
               );
             }}
           />
+        </span>
+        <span role="gridcell" className={styles.date}>
           {transaction.transaction_date}
         </span>
         <span role="gridcell" className={styles.description}>
@@ -604,6 +637,7 @@ function JournalLine({
     return (
       <div role="row" className={className} style={style}>
         <span role="gridcell" />
+        <span role="gridcell" />
         <span role="gridcell" className={styles.draftCell}>
           <DraftLine
             symbol={transaction.postings[0]?.units.symbol ?? "CHF"}
@@ -618,6 +652,7 @@ function JournalLine({
   const { posting } = row;
   return (
     <div role="row" className={className} style={style}>
+      <span role="gridcell" />
       <span role="gridcell" />
       <span role="gridcell" className={styles.account}>
         <Editable
@@ -1042,11 +1077,20 @@ export function TransactionsPage() {
                 : undefined
             }
             tabIndex={0}
-            className={styles.grid}
+            className={`${styles.grid ?? ""} ${selection.names.size > 0 ? (styles.selecting ?? "") : ""}`}
             onKeyDown={onGridKey}
           >
             <div role="rowgroup" className={styles.head}>
               <div role="row" className={styles.row}>
+                <span role="columnheader" className={styles.check}>
+                  <SelectAll
+                    selected={selection.names.size}
+                    total={order.length}
+                    onChange={(all) => {
+                      setSelection(all ? selectAll(order) : EMPTY);
+                    }}
+                  />
+                </span>
                 <span role="columnheader">Date</span>
                 <span role="columnheader">Description / Account</span>
                 <span role="columnheader" className={styles.amount}>

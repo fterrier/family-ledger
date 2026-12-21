@@ -13,18 +13,23 @@ async function post(request: APIRequestContext, path: string, data: object) {
   return (await response.json()) as { name: string; etag?: string };
 }
 
-async function seedTransaction(request: APIRequestContext, payee: string) {
+async function seedTransaction(
+  request: APIRequestContext,
+  payee: string,
+  // Far in the future by default, so it is first in the journal.
+  date = "2099-01-01",
+) {
   await post(request, "/commodities", { symbol: "CHF" });
   const account = (name: string) =>
     post(request, "/accounts", {
       account_name: name,
       effective_start_date: "2000-01-01",
     });
-  const bank = await account(`Assets:E2E${run}:Bank`);
-  const food = await account(`Expenses:E2E${run}:Food`);
+  // Accounts of their own (per date), so each seed creates its accounts.
+  const bank = await account(`Assets:E2E${run}:Bank${date.slice(0, 4)}`);
+  const food = await account(`Expenses:E2E${run}:Food${date.slice(0, 4)}`);
   return post(request, "/transactions", {
-    // Far in the future so it is first in the journal.
-    transaction_date: "2099-01-01",
+    transaction_date: date,
     payee,
     postings: [
       { account: bank?.name, units: { amount: "-12.50", symbol: "CHF" } },
@@ -82,6 +87,33 @@ test("an edit in the journal is saved to the ledger", async ({
       return ((await response.json()) as { payee: string }).payee;
     })
     .toBe(`Migros ${run}`);
+});
+
+test("a year button shows that year's transactions only", async ({
+  page,
+  request,
+}) => {
+  const year = new Date().getFullYear() - 1;
+  await seedTransaction(
+    request,
+    `In ${String(year)} ${run}`,
+    `${String(year)}-06-01`,
+  );
+  await seedTransaction(
+    request,
+    `In ${String(year - 1)} ${run}`,
+    `${String(year - 1)}-06-01`,
+  );
+  await page.addInitScript((token) => {
+    localStorage.setItem("family-ledger.api-token", token);
+  }, TOKEN);
+  await page.goto(`/?account_name=Assets:E2E${run}`);
+  await expect(page.getByText(`In ${String(year - 1)} ${run}`)).toBeVisible();
+
+  await page.getByRole("button", { name: String(year), exact: true }).click();
+
+  await expect(page.getByText(`In ${String(year)} ${run}`)).toBeVisible();
+  await expect(page.getByText(`In ${String(year - 1)} ${run}`)).toBeHidden();
 });
 
 test("deep links load the app", async ({ page }) => {

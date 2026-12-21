@@ -14,6 +14,8 @@ import { errorMessage } from "../../lib/api";
 import {
   FILTER_KEYS,
   type Filters,
+  KINDS,
+  shownKinds,
   type DoctorIssue,
   useAccounts,
   useBalanceAssertions,
@@ -185,6 +187,33 @@ function FilterBar({
         className: styles.currency,
         placeholder: "Any",
       })}
+      <div className={styles.field}>
+        Show
+        <div role="group" aria-label="Show" className={styles.pills}>
+          {KINDS.map(([kind, label]) => {
+            const shown = shownKinds(filters.show);
+            return (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={shown.has(kind)}
+                onClick={() => {
+                  const next = KINDS.map(([k]) => k).filter(
+                    (k) => shown.has(k) !== (k === kind),
+                  );
+                  // At least one kind stays shown.
+                  if (next.length === 0) return;
+                  setFilters({
+                    show: next.length === KINDS.length ? "" : next.join(","),
+                  });
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <div className={styles.pills}>
         <button
           type="button"
@@ -793,8 +822,13 @@ export function TransactionsPage() {
         .sort(),
     [issues],
   );
-  const pages = useTransactionPages(filters, !issuesView);
-  const byName = useTransactionsByName(flagged, issuesView && !!issues);
+  const kinds = useMemo(() => shownKinds(filters.show), [filters.show]);
+  const showTransactions = kinds.has("transactions");
+  const pages = useTransactionPages(filters, !issuesView && showTransactions);
+  const byName = useTransactionsByName(
+    flagged,
+    issuesView && !!issues && showTransactions,
+  );
   const query = issuesView ? byName : pages;
   const accounts = useAccounts().data ?? NO_ACCOUNTS;
   const balances = useBalanceAssertions().data;
@@ -804,12 +838,15 @@ export function TransactionsPage() {
   const remove = useDeleteTransaction();
   const hasNextPage = !issuesView && pages.hasNextPage;
   const { isFetchingNextPage, fetchNextPage } = pages;
+  // Hidden transactions are not loaded at all.
+  const loaded = !showTransactions || query.isSuccess;
   const transactions = useMemo(() => {
+    if (!showTransactions) return [];
     const loaded = query.data?.pages.flatMap((p) => p.transactions) ?? [];
     return issuesView
       ? loaded.filter((t) => matchesFilters(t, filters))
       : loaded;
-  }, [query.data, issuesView, filters]);
+  }, [query.data, issuesView, filters, showTransactions]);
   const accountNames = useMemo(
     () => new Map(accounts.map((a) => [a.name, a.account_name])),
     [accounts],
@@ -827,7 +864,7 @@ export function TransactionsPage() {
   // The API cannot filter balance assertions yet, so apply the filters here.
   const shownBalances = useMemo(
     () =>
-      (balances ?? []).filter((b) => {
+      (kinds.has("balances") ? (balances ?? []) : []).filter((b) => {
         const name = accountNames.get(b.account) ?? "";
         const { from_date, to_date, account_name, currency } = filters;
         return (
@@ -840,15 +877,15 @@ export function TransactionsPage() {
           (!issuesView || issues?.has(b.name) === true)
         );
       }),
-    [balances, accountNames, filters, issuesView, issues],
+    [balances, accountNames, filters, issuesView, issues, kinds],
   );
   const rows = useMemo(
     () =>
       journalRows(transactions, splitting, {
         balances: shownBalances,
-        complete: query.isSuccess && !hasNextPage,
+        complete: loaded && !hasNextPage,
       }),
-    [transactions, splitting, shownBalances, query.isSuccess, hasNextPage],
+    [transactions, splitting, shownBalances, loaded, hasNextPage],
   );
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1170,7 +1207,7 @@ export function TransactionsPage() {
       <section className={styles.page}>
         <header className={styles.pageHeader}>
           <h1>Transactions</h1>
-          {query.isSuccess && (
+          {showTransactions && query.isSuccess && (
             <span className={styles.count}>
               {transactions.length}
               {hasNextPage ? "+" : ""}{" "}
@@ -1338,14 +1375,16 @@ export function TransactionsPage() {
                 <span role="columnheader" />
               </div>
             </div>
-            {query.isPending && (
+            {showTransactions && query.isPending && (
               <p className={styles.status}>Loading transactions…</p>
             )}
-            {query.isSuccess && rows.length === 0 && (
+            {loaded && rows.length === 0 && (
               <p className={styles.status}>
                 {issuesView
                   ? "No issues match these filters."
-                  : "No transactions match these filters."}
+                  : showTransactions
+                    ? "No transactions match these filters."
+                    : "Nothing matches these filters."}
               </p>
             )}
             <div

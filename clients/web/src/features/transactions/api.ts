@@ -14,13 +14,14 @@ import type { BalanceAssertion, Transaction } from "./rows";
 
 import { type Filters, toListQuery } from "./filter";
 
-export { FILTER_KEYS, type Filters } from "./filter";
+export { FILTER_KEYS, type Filters, KINDS, shownKinds } from "./filter";
 
 type Page = { transactions: Transaction[]; next: string | null };
 
 export function useTransactionPages(filters: Filters, enabled = true) {
   return useInfiniteQuery({
-    queryKey: ["transactions", filters],
+    // Keyed on the request: filters the API doesn't see don't refetch.
+    queryKey: ["transactions", toListQuery(filters)],
     enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }): Promise<Page> => {

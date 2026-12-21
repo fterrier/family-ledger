@@ -266,6 +266,9 @@ transaction. Inline:
   `Tab`/`Shift+Tab` save and move sideways, `Esc` cancels; `u` jumps to the next
   unassigned posting, `i` to the next transaction or balance with issues (both wrap around the
   loaded rows), `s` splits the posting under the cursor
+- **show** transactions, balance assertions or both (attachments join when the
+  journal shows them), in the URL as `show=`; hidden transactions are not
+  loaded, and at least one kind stays shown
 - **multi-select bulk actions**: set the account of unassigned postings, merge,
   delete. Transactions are selected with a checkbox on their header line
   (Shift-click for a range) or from the keyboard (`Space` toggles, `Shift+↑/↓`

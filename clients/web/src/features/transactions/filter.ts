@@ -8,8 +8,24 @@ export const FILTER_KEYS = [
   "currency",
   "unassigned",
   "issues",
+  "show",
 ] as const;
 export type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
+
+/** The kinds of journal lines, which `show` (comma-separated, absent for all)
+ * picks from. */
+export const KINDS = [
+  ["transactions", "Transactions"],
+  ["balances", "Balances"],
+] as const;
+export type Kind = (typeof KINDS)[number][0];
+
+export const shownKinds = (show: string | undefined): ReadonlySet<Kind> =>
+  new Set(
+    KINDS.map(([kind]) => kind).filter(
+      (kind) => !show || show.split(",").includes(kind),
+    ),
+  );
 
 type Transaction = components["schemas"]["TransactionResource"];
 

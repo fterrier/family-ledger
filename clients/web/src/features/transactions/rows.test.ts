@@ -102,4 +102,30 @@ describe("journalRows with balance assertions", () => {
       order(journalRows(transactions, null, { balances, complete: true })),
     ).toEqual(["t/1", "b/1"]);
   });
+
+  test("attachments take their place by date too, after the balances of it", () => {
+    const attachment = (name: string, attachment_date: string) => ({
+      ...VERSION,
+      name,
+      attachment_date,
+      account: "accounts/bank",
+      original_filename: "statement.pdf",
+      status: "stored",
+    });
+    const rows = journalRows(
+      [dated("t/1", "2026-03-05"), dated("t/2", "2026-03-01")],
+      null,
+      {
+        balances: [balance("b/1", "2026-03-01")],
+        attachments: [
+          attachment("a/1", "2026-03-01"),
+          attachment("a/2", "2026-03-03"),
+        ],
+        complete: true,
+      },
+    );
+
+    expect(order(rows)).toEqual(["t/1", "a/2", "t/2", "b/1", "a/1"]);
+    expect(rows.find((r) => r.key === "a/1")?.kind).toBe("attachment");
+  });
 });

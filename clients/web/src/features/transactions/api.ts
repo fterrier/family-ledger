@@ -10,7 +10,7 @@ import {
 import { api, ApiError, errorMessage } from "../../lib/api";
 import type { components } from "../../lib/api-schema";
 import { type Account, toUpdateBody } from "./edit";
-import type { BalanceAssertion, Transaction } from "./rows";
+import type { Attachment, BalanceAssertion, Transaction } from "./rows";
 
 import { type Filters, toListQuery } from "./filter";
 
@@ -123,6 +123,29 @@ export function useBalanceAssertions() {
         page_token = data.next_page_token;
       } while (page_token);
       return assertions;
+    },
+  });
+}
+
+/** All attachments; the API cannot filter them yet. */
+export function useAttachments() {
+  return useQuery({
+    queryKey: ["attachments"],
+    staleTime: Infinity,
+    queryFn: async () => {
+      const attachments: Attachment[] = [];
+      let page_token: string | undefined;
+      do {
+        const { data, error } = await api.GET("/attachments", {
+          params: {
+            query: { page_size: 100, ...(page_token && { page_token }) },
+          },
+        });
+        if (!data) throw new ApiError(error);
+        attachments.push(...data.attachments);
+        page_token = data.next_page_token;
+      } while (page_token);
+      return attachments;
     },
   });
 }

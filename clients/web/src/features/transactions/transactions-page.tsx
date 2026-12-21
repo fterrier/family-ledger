@@ -18,6 +18,7 @@ import {
   shownKinds,
   type DoctorIssue,
   useAccounts,
+  useAttachments,
   useBalanceAssertions,
   useDeleteTransaction,
   useDoctorIssues,
@@ -38,6 +39,7 @@ import {
 import { type Account, applyEdit, type Edit, isActiveOn } from "./edit";
 import { matchesFilters } from "./filter";
 import {
+  type Attachment,
   type BalanceAssertion,
   journalRows,
   type Posting,
@@ -68,7 +70,9 @@ import { ShortcutsDialog } from "./shortcuts";
 import styles from "./transactions.module.css";
 
 /** Rows that belong to a transaction (everything but balance assertions). */
-type TxRow = Exclude<Row, { kind: "balance" }>;
+type TxRow = Exclude<Row, { kind: "balance" | "attachment" }>;
+const isTxRow = (row: Row | null | undefined): row is TxRow =>
+  row != null && "transaction" in row;
 
 const HEADER_HEIGHT = 36;
 const LINE_HEIGHT = 30;
@@ -643,6 +647,73 @@ function BalanceLine({
   );
 }
 
+/** What an attachment's line says until its document is stored. */
+const STORAGE_STATUS: Record<string, string> = {
+  pending_upload: "Not uploaded",
+  pending_storage: "Storing…",
+  failed: "Storage failed",
+  timed_out: "Storage timed out",
+};
+
+/** An attachment: its file and account, and a link to the stored document. */
+function AttachmentLine({
+  rowKey,
+  attachment,
+  accountName,
+  issue,
+  top,
+  active,
+  onFocus,
+}: {
+  rowKey: string;
+  attachment: Attachment;
+  accountName: string;
+  issue: DoctorIssue | undefined;
+  top: number;
+  active: Field | null;
+  onFocus: (field: Field) => void;
+}) {
+  const status = STORAGE_STATUS[attachment.status];
+  const file = attachment.original_filename;
+  return (
+    <div
+      role="row"
+      className={`${styles.row ?? ""} ${styles.balance ?? ""} ${issue ? (styles.failed ?? "") : ""}`}
+      style={{ transform: `translateY(${String(top)}px)` }}
+    >
+      <span role="gridcell" />
+      <span role="gridcell" className={styles.date}>
+        {attachment.attachment_date}
+      </span>
+      <span role="gridcell" className={styles.description}>
+        <span className={styles.balanceTag}>Document</span>
+        <Cell field="account" rowKey={rowKey} active={active} onFocus={onFocus}>
+          <AccountName name={accountName} />
+        </Cell>
+        <span className={styles.file} title={file}>
+          {file}
+        </span>
+      </span>
+      <span role="gridcell" className={styles.amount}>
+        {status && <span className={styles.storage}>{status}</span>}
+      </span>
+      <span role="gridcell" className={styles.annotation}>
+        {attachment.document_url && (
+          <a
+            href={attachment.document_url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`Open ${file}`}
+          >
+            Open ↗
+          </a>
+        )}
+      </span>
+      <span role="gridcell" />
+    </div>
+  );
+}
+
 function JournalLine({
   row,
   top,
@@ -841,6 +912,7 @@ export function TransactionsPage() {
   const query = issuesView ? byName : pages;
   const accounts = useAccounts().data ?? NO_ACCOUNTS;
   const balances = useBalanceAssertions().data;
+  const attachments = useAttachments().data;
   const save = useSaveTransaction(setError);
   const splitMutation = useSplitPosting(setError);
   const merge = useMergeTransactions(setError);
@@ -870,31 +942,49 @@ export function TransactionsPage() {
   const select = (name: string, range: boolean) => {
     setSelection((s) => (range ? extendTo(s, order, name) : toggle(s, name)));
   };
-  // The API cannot filter balance assertions yet, so apply the filters here.
-  const shownBalances = useMemo(
-    () =>
-      (kinds.has("balances") ? (balances ?? []) : []).filter((b) => {
-        const name = accountNames.get(b.account) ?? "";
-        const { from_date, to_date, account_name, currency } = filters;
-        return (
-          (!from_date || b.assertion_date >= from_date) &&
-          (!to_date || b.assertion_date <= to_date) &&
-          (!account_name ||
-            name === account_name ||
-            name.startsWith(`${account_name}:`)) &&
-          (!currency || b.amount.symbol === currency) &&
-          (!issuesView || issues?.has(b.name) === true)
-        );
-      }),
-    [balances, accountNames, filters, issuesView, issues, kinds],
-  );
+  // The API cannot filter balance assertions and attachments yet, so the
+  // filters apply here. Neither has unassigned postings, nor (attachments) a
+  // currency: those filters hide them.
+  const shownDated = useMemo(() => {
+    const { from_date, to_date, account_name, currency, unassigned } = filters;
+    const matches = (
+      name: string,
+      date: string,
+      account: string,
+      symbol: string | null,
+    ) => {
+      const accountName = accountNames.get(account) ?? "";
+      return (
+        !unassigned &&
+        (!from_date || date >= from_date) &&
+        (!to_date || date <= to_date) &&
+        (!account_name ||
+          accountName === account_name ||
+          accountName.startsWith(`${account_name}:`)) &&
+        (!currency || symbol === currency) &&
+        (!issuesView || issues?.has(name) === true)
+      );
+    };
+    return {
+      balances: kinds.has("balances")
+        ? (balances ?? []).filter((b) =>
+            matches(b.name, b.assertion_date, b.account, b.amount.symbol),
+          )
+        : [],
+      attachments: kinds.has("attachments")
+        ? (attachments ?? []).filter((a) =>
+            matches(a.name, a.attachment_date, a.account, null),
+          )
+        : [],
+    };
+  }, [balances, attachments, accountNames, filters, issuesView, issues, kinds]);
   const rows = useMemo(
     () =>
       journalRows(transactions, splitting, {
-        balances: shownBalances,
+        ...shownDated,
         complete: loaded && !hasNextPage,
       }),
-    [transactions, splitting, shownBalances, loaded, hasNextPage],
+    [transactions, splitting, shownDated, loaded, hasNextPage],
   );
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -902,7 +992,9 @@ export function TransactionsPage() {
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (i) =>
-      rows[i]?.kind === "transaction" || rows[i]?.kind === "balance"
+      rows[i]?.kind === "transaction" ||
+      rows[i]?.kind === "balance" ||
+      rows[i]?.kind === "attachment"
         ? HEADER_HEIGHT
         : LINE_HEIGHT,
     getItemKey: (i) => rows[i]?.key ?? i,
@@ -918,12 +1010,11 @@ export function TransactionsPage() {
     }
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, lastIndex, rows.length]);
 
+  // Only transaction lines are edited in the journal.
   const editingRow = editing && rows.find((r) => r.key === editing.key);
-  const pickingDate =
-    editingRow &&
-    (editingRow.kind === "balance"
-      ? editingRow.assertion.assertion_date
-      : editingRow.transaction.transaction_date);
+  const pickingDate = isTxRow(editingRow)
+    ? editingRow.transaction.transaction_date
+    : undefined;
 
   // Accounts used in the latest transactions rank higher in the picker.
   const recent = useMemo(() => {
@@ -1006,7 +1097,7 @@ export function TransactionsPage() {
   const cursorRow = cursor && rows.find((r) => r.key === cursor.key);
   const startEditing = (seed?: string) => {
     const field = fieldAt(cursorRow ?? undefined, cursor?.column ?? 0);
-    if (cursor && field && cursorRow?.kind !== "balance") {
+    if (cursor && field && isTxRow(cursorRow)) {
       setEditing({ key: cursor.key, field, ...(seed && { seed }) });
     }
   };
@@ -1039,10 +1130,9 @@ export function TransactionsPage() {
     if (e.shiftKey && (arrow === "up" || arrow === "down")) {
       // Extends the selection from the transaction under the cursor.
       const next = moveCursor(rows, cursor, arrow);
-      const from =
-        cursorRow && cursorRow.kind !== "balance" && cursorRow.transaction.name;
+      const from = isTxRow(cursorRow) && cursorRow.transaction.name;
       const to = rows.find((r) => r.key === next?.key);
-      if (to && to.kind !== "balance") {
+      if (isTxRow(to)) {
         setSelection((s) => {
           const anchored = s.anchor || !from ? s : toggle(s, from);
           return extendTo(anchored, order, to.transaction.name);
@@ -1074,7 +1164,9 @@ export function TransactionsPage() {
           (r) =>
             (r.kind === "transaction" &&
               issues?.has(r.transaction.name) === true) ||
-            (r.kind === "balance" && issues?.has(r.assertion.name) === true),
+            (r.kind === "balance" && issues?.has(r.assertion.name) === true) ||
+            (r.kind === "attachment" &&
+              issues?.has(r.attachment.name) === true),
         ) ?? cursor,
       );
     } else if (e.key === "s") {
@@ -1085,7 +1177,7 @@ export function TransactionsPage() {
         });
       }
     } else if (e.key === " ") {
-      if (cursorRow && cursorRow.kind !== "balance") {
+      if (isTxRow(cursorRow)) {
         select(cursorRow.transaction.name, false);
       }
     } else if (
@@ -1407,6 +1499,29 @@ export function TransactionsPage() {
             >
               {items.map((item) => {
                 const row = rows[item.index];
+                if (row?.kind === "attachment") {
+                  return (
+                    <AttachmentLine
+                      key={row.key}
+                      rowKey={row.key}
+                      active={
+                        cursor?.key === row.key
+                          ? fieldAt(row, cursor.column)
+                          : null
+                      }
+                      onFocus={() => {
+                        setCursor({ key: row.key, column: 0 });
+                      }}
+                      attachment={row.attachment}
+                      accountName={
+                        accountNames.get(row.attachment.account) ??
+                        row.attachment.account
+                      }
+                      issue={issues?.get(row.attachment.name)?.[0]}
+                      top={item.start}
+                    />
+                  );
+                }
                 if (row?.kind === "balance") {
                   return (
                     <BalanceLine

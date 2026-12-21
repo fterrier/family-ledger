@@ -299,6 +299,18 @@ export const handlers = [
     },
   ),
 
+  http.get("/api/attachments", ({ request }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const { items, next_page_token } = page(
+      ledger.attachments,
+      new URL(request.url).searchParams,
+    );
+    return HttpResponse.json<Schemas["ListAttachmentsResponse"]>({
+      attachments: items,
+      next_page_token,
+    });
+  }),
+
   http.get("/api/balanceAssertions", ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();
     const { items, next_page_token } = page(

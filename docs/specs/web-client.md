@@ -269,9 +269,15 @@ transaction. Inline:
   `Tab`/`Shift+Tab` save and move sideways, `Esc` cancels; `u` jumps to the next
   unassigned posting, `i` to the next transaction or balance with issues (both wrap around the
   loaded rows), `s` splits the posting under the cursor
-- **show** transactions, balance assertions or both (attachments join when the
-  journal shows them), in the URL as `show=`; hidden transactions are not
-  loaded, and at least one kind stays shown
+- **show** transactions, balance assertions, attachments or any combination, in
+  the URL as `show=`; hidden transactions are not loaded, and at least one kind
+  stays shown
+- **attachments** are journal lines too, placed by date after the balance
+  assertions of it: the account, the file name, a status badge until the
+  document is stored (not uploaded, storing, failed, timed out) and a link that
+  opens it; like balance assertions they are read-only here, follow the date and
+  account filters in the browser, and are hidden by the Unassigned and currency
+  filters
 - **multi-select bulk actions**: set the account of unassigned postings, merge,
   delete. Transactions are selected with a checkbox on their header line
   (Shift-click for a range) or from the keyboard (`Space` toggles, `Shift+↑/↓`

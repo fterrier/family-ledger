@@ -393,6 +393,28 @@
   font-size: 12px;
   font-weight: 600;
 }
+.file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.storage {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 560;
+}
+.annotation a {
+  color: var(--accent);
+  font-weight: 550;
+  text-decoration: none;
+}
+.annotation a:hover {
+  text-decoration: underline;
+}
 .grid:focus {
   outline: none;
 }

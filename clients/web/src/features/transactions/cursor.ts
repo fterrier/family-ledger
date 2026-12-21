@@ -11,6 +11,8 @@ const FIELDS: Partial<Record<Row["kind"], [Field, Field]>> = {
   transaction: ["payee", "narration"],
   posting: ["account", "narration"],
   balance: ["account", "amount"],
+  // One cell: the file and its account.
+  attachment: ["account", "account"],
 };
 
 /** The field a cursor at this column is on, if any. An unassigned posting

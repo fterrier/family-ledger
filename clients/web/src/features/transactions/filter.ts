@@ -17,6 +17,7 @@ export type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
 export const KINDS = [
   ["transactions", "Transactions"],
   ["balances", "Balances"],
+  ["attachments", "Attachments"],
 ] as const;
 export type Kind = (typeof KINDS)[number][0];
 

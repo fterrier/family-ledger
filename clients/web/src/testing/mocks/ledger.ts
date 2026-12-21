@@ -5,6 +5,7 @@ type Account = components["schemas"]["AccountResource"];
 type Transaction = components["schemas"]["TransactionResource"];
 type BalanceAssertion = components["schemas"]["BalanceAssertionResource"];
 type DoctorIssue = components["schemas"]["DoctorIssue"];
+type Attachment = components["schemas"]["AttachmentResource"];
 
 /** In-memory stand-in for the ledger behind the API, reset before each test.
  * Doctor issues are not computed: tests set the issues the doctor reports. */
@@ -12,6 +13,7 @@ export const ledger = {
   accounts: [] as Account[],
   transactions: [] as Transaction[],
   balanceAssertions: [] as BalanceAssertion[],
+  attachments: [] as Attachment[],
   issues: [] as DoctorIssue[],
 };
 
@@ -19,6 +21,7 @@ export function resetLedger(): void {
   ledger.accounts = [];
   ledger.transactions = [];
   ledger.balanceAssertions = [];
+  ledger.attachments = [];
   ledger.issues = [];
 }
 
@@ -90,4 +93,27 @@ export function addBalanceAssertion(
   };
   ledger.balanceAssertions.push(assertion);
   return assertion;
+}
+
+/** Adds an attachment, stored (with a document link) unless given. */
+export function addAttachment(
+  date: string,
+  accountName: string,
+  filename: string,
+  extra: Partial<Attachment> = {},
+): Attachment {
+  const id = String(ledger.attachments.length + 1);
+  const attachment: Attachment = {
+    ...VERSION,
+    name: `attachments/att_${id}`,
+    attachment_date: date,
+    account: accountResource(accountName),
+    original_filename: filename,
+    media_type: "application/pdf",
+    status: "stored",
+    document_url: `https://paperless.example/documents/${id}/`,
+    ...extra,
+  };
+  ledger.attachments.push(attachment);
+  return attachment;
 }

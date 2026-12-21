@@ -4,22 +4,31 @@ export type Transaction = components["schemas"]["TransactionResource"];
 export type Posting = components["schemas"]["PostingPayload"];
 export type BalanceAssertion =
   components["schemas"]["BalanceAssertionResource"];
+export type Attachment = components["schemas"]["AttachmentResource"];
 
 type Base = { key: string; transaction: Transaction; band: boolean };
 
 /** A journal line: a transaction header, one of its postings, the line
- * asking how much to split off a posting, or a balance assertion. `band`
- * alternates per transaction. */
+ * asking how much to split off a posting, a balance assertion or an
+ * attachment. `band` alternates per transaction. */
 export type Row =
   | (Base & { kind: "transaction" })
   | (Base & { kind: "posting"; index: number; posting: Posting })
   | (Base & { kind: "split"; index: number; posting: Posting })
-  | { kind: "balance"; key: string; assertion: BalanceAssertion };
+  | { kind: "balance"; key: string; assertion: BalanceAssertion }
+  | { kind: "attachment"; key: string; attachment: Attachment };
+
+type Dated = Extract<Row, { kind: "balance" | "attachment" }>;
+const dateOf = (row: Dated) =>
+  row.kind === "balance"
+    ? row.assertion.assertion_date
+    : row.attachment.attachment_date;
 
 /**
- * Journal lines, newest first. A balance assertion checks the start of its
- * day, so it follows the transactions of its own date. Assertions older than
- * every loaded transaction wait until the last page is in (`complete`).
+ * Journal lines, newest first. Balance assertions and attachments follow the
+ * transactions of their own date (an assertion checks the start of its day),
+ * assertions first. Those older than every loaded transaction wait until the
+ * last page is in (`complete`).
  */
 export function journalRows(
   transactions: Transaction[],
@@ -27,18 +36,32 @@ export function journalRows(
   splitting: { name: string; index: number } | null,
   {
     balances = [],
+    attachments = [],
     complete = true,
-  }: { balances?: BalanceAssertion[]; complete?: boolean } = {},
+  }: {
+    balances?: BalanceAssertion[];
+    attachments?: Attachment[];
+    complete?: boolean;
+  } = {},
 ): Row[] {
-  const pending = balances.toSorted((a, b) =>
-    b.assertion_date.localeCompare(a.assertion_date),
-  );
+  const pending: Dated[] = [
+    ...balances.map((assertion): Dated => ({
+      kind: "balance",
+      key: assertion.name,
+      assertion,
+    })),
+    ...attachments.map((attachment): Dated => ({
+      kind: "attachment",
+      key: attachment.name,
+      attachment,
+    })),
+    // A stable sort: on the same date, assertions stay first.
+  ].sort((a, b) => dateOf(b).localeCompare(dateOf(a)));
   const rows: Row[] = [];
   const flushNewerThan = (date: string | null) => {
-    while (pending[0] && (date === null || pending[0].assertion_date > date)) {
-      const assertion = pending.shift();
-      if (assertion)
-        rows.push({ kind: "balance", key: assertion.name, assertion });
+    while (pending[0] && (date === null || dateOf(pending[0]) > date)) {
+      const row = pending.shift();
+      if (row) rows.push(row);
     }
   };
 

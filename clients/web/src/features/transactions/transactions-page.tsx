@@ -1016,10 +1016,17 @@ export function TransactionsPage() {
           </button>
         </header>
         {editing ? (
-          <div className={styles.toast}>Enter to save · Esc to cancel</div>
+          <div
+            className={`${styles.toast ?? ""} ${selection.names.size > 0 ? (styles.raised ?? "") : ""}`}
+          >
+            Enter to save · Esc to cancel
+          </div>
         ) : (
           undo && (
-            <div role="status" className={styles.toast}>
+            <div
+              role="status"
+              className={`${styles.toast ?? ""} ${selection.names.size > 0 ? (styles.raised ?? "") : ""}`}
+            >
               Saved {undo.label}.
               <button
                 type="button"

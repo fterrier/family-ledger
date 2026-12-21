@@ -50,6 +50,21 @@ describe("Selection", () => {
     await expect.element(bar(screen)).not.toBeInTheDocument();
   });
 
+  test("selecting does not move the rows", async () => {
+    fourShops();
+    const screen = await renderApp();
+    const coop = checkbox(screen, "Coop");
+    await expect.element(coop).toBeInTheDocument();
+    const top = () => coop.element().getBoundingClientRect().top;
+    const before = top();
+
+    await coop.click();
+    await expect.element(bar(screen)).toBeVisible();
+
+    // Still under the pointer, so a second click can undo the first.
+    expect(top()).toBe(before);
+  });
+
   test("Shift-click selects the range from the last checked", async () => {
     fourShops();
     const screen = await renderApp();

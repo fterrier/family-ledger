@@ -178,15 +178,22 @@
     inset 2px 0 0 var(--accent),
     inset 0 1px 0 var(--border);
 }
+/* Floats over the page, so selecting never moves the rows. */
 .bulkBar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 10;
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 40px;
-  padding: 0 6px 0 14px;
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
-  border-radius: 10px;
-  background: var(--accent-soft);
+  height: 44px;
+  padding: 0 6px 0 16px;
+  transform: translateX(-50%);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
 }
 .bulkCount {
   margin-right: 6px;
@@ -194,7 +201,7 @@
   font-weight: 600;
 }
 .bulkBar .clear {
-  margin-left: auto;
+  margin-left: 8px;
 }
 .header {
   box-shadow: inset 0 1px 0 var(--border);
@@ -450,6 +457,10 @@
   color: #fafafa;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
   font-size: 13px;
+}
+/* Above the selection bar while both are shown. */
+.toast.raised {
+  bottom: 76px;
 }
 .toast .undo {
   padding: 2px 8px;

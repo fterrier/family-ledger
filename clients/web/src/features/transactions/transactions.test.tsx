@@ -193,13 +193,37 @@ describe("Transactions grid", () => {
     const screen = await renderApp();
     await expect.element(screen.getByText("Migros")).toBeVisible();
 
-    await screen.getByRole("button", { name: "Unassigned" }).click();
+    const account = screen.getByRole("combobox", { name: "Account" });
+    await account.click();
+    // Listed first, before the accounts.
+    await expect
+      .element(screen.getByRole("option").first())
+      .toHaveTextContent("Unassigned");
+    await screen.getByRole("option", { name: "Unassigned" }).click();
 
     await expect.element(screen.getByText("Migros")).not.toBeInTheDocument();
     await expect.element(screen.getByText("Coop")).toBeVisible();
-    await expect
-      .element(screen.getByRole("button", { name: "Unassigned" }))
-      .toHaveAttribute("aria-pressed", "true");
+    await expect.element(account).toHaveValue("Unassigned");
+  });
+
+  test("an account replaces the Unassigned filter", async () => {
+    addTransaction("2026-03-02", "Migros", [
+      ["Assets:Bank", "-10"],
+      ["Expenses:Food", "10"],
+    ]);
+    addTransaction("2026-03-01", "Coop", [
+      ["Assets:Bank", "-20"],
+      [null, "20"],
+    ]);
+    const screen = await renderApp({ url: "/?unassigned=1" });
+    const account = screen.getByRole("combobox", { name: "Account" });
+    await expect.element(account).toHaveValue("Unassigned");
+    await expect.element(screen.getByText("Migros")).not.toBeInTheDocument();
+
+    await account.fill("Expenses:Food");
+
+    await expect.element(screen.getByText("Migros")).toBeVisible();
+    await expect.element(screen.getByText("Coop")).not.toBeInTheDocument();
   });
 
   test("Clear removes all filters", async () => {

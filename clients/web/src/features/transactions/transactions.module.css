@@ -13,6 +13,25 @@
 .count {
   color: var(--muted);
 }
+/* The doctor's findings, across the whole ledger. */
+.pageHeader .issuesToggle {
+  align-self: center;
+  height: 26px;
+  padding: 0 10px;
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+  border-radius: 999px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12.5px;
+}
+.issuesToggle::before {
+  content: "⚠ ";
+}
+.pageHeader .issuesToggle[aria-pressed="true"] {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
 
 /* Toolbar */
 .toolbar {

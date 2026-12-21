@@ -159,7 +159,7 @@ describe("Doctor issues and balance assertions", () => {
       const screen = await renderApp();
       await expect.element(screen.getByText("Fine")).toBeVisible();
 
-      await screen.getByRole("button", { name: "Issues" }).click();
+      await screen.getByRole("button", { name: /issues/ }).click();
 
       await expect.element(screen.getByText("Fine")).not.toBeInTheDocument();
       await expect.element(screen.getByText("Broken")).toBeVisible();
@@ -170,8 +170,17 @@ describe("Doctor issues and balance assertions", () => {
         .element(table(screen).getByRole("row", { name: /Balance/ }))
         .toMatchTextContent(/2026-03-01.*99\.00 CHF/);
       await expect
-        .element(screen.getByRole("button", { name: "Issues" }))
+        .element(screen.getByRole("button", { name: /issues/ }))
         .toHaveAttribute("aria-pressed", "true");
+    });
+
+    test("the toggle shows how many entries are flagged", async () => {
+      seed();
+      const screen = await renderApp();
+
+      await expect
+        .element(screen.getByRole("button", { name: /issues/ }))
+        .toHaveTextContent("3 issues");
     });
 
     test("combines with the other filters", async () => {

@@ -119,7 +119,7 @@ describe("Selection", () => {
     const screen = await renderApp();
 
     await checkbox(screen, "Coop").click();
-    await screen.getByRole("button", { name: "Unassigned" }).click();
+    await screen.getByRole("combobox", { name: "Account" }).fill("Unassigned");
 
     await expect
       .element(screen.getByText("No transactions match these filters."))

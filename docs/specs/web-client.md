@@ -241,13 +241,16 @@ transaction. Inline:
 
 - **filter bar**, kept in the URL and mapped onto the `GET /transactions`
   `filter`: date range (year pills + custom range), account subtree (with the
-  account picker), currency, unassigned postings, last import; plus a
-  client-side text search over payee/narration among loaded rows
+  account picker, whose first option **Unassigned** picks transactions with
+  unassigned postings), currency, last import; plus a client-side text search
+  over payee/narration among loaded rows
+- **issues toggle** in the page header, with the number of entries the doctor
+  flagged: a global view of just those (`issues=1`), combinable with the filters
 - **paged loading**: pages fetched with `page_token`, the next one prefetched before
   the user reaches it; rows virtualized
 - **journal lines** with inline, optimistic editing (see
   [Journal Display Model](#journal-display-model))
-- **account picker** (posting accounts, the add-posting form, the account filter): each
+- **account picker** (posting accounts, the account filter): each
   typed word matches in order, as a substring or letter by letter ("food groc" →
   `Expenses:Food:Groceries`), with the matched letters marked; whole path segments,
   letters starting consecutive segments match too ("exfo" →

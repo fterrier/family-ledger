@@ -111,6 +111,7 @@ function useFilters(): [Filters, SetFilters] {
   return [filters, setFilters];
 }
 
+const UNASSIGNED = "Unassigned";
 const thisYear = new Date().getFullYear();
 const YEARS = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3].map(String);
 
@@ -122,6 +123,15 @@ function FilterBar({
   setFilters: SetFilters;
 }) {
   const accountOptions = useContext(AccountOptionsContext);
+  // "Unassigned" is the account of postings that have none: listed first.
+  const filterOptions = useMemo(
+    () => ({
+      ...accountOptions,
+      open: [UNASSIGNED, ...accountOptions.open],
+      recent: [UNASSIGNED, ...accountOptions.recent],
+    }),
+    [accountOptions],
+  );
   const field = (
     key: keyof Filters,
     label: string,
@@ -174,12 +184,17 @@ function FilterBar({
         <AccountPicker
           // Named explicitly: the label also holds the option list.
           aria-label="Account"
-          options={accountOptions}
+          options={filterOptions}
           className={styles.search}
           placeholder="e.g. Expenses:Food"
-          value={filters.account_name ?? ""}
+          value={filters.unassigned ? UNASSIGNED : (filters.account_name ?? "")}
           onValueChange={(value) => {
-            setFilters({ account_name: value.trim() });
+            const name = value.trim();
+            setFilters(
+              name === UNASSIGNED
+                ? { unassigned: "1", account_name: "" }
+                : { account_name: name, unassigned: "" },
+            );
           }}
         />
       </label>
@@ -213,28 +228,6 @@ function FilterBar({
             );
           })}
         </div>
-      </div>
-      <div className={styles.pills}>
-        <button
-          type="button"
-          aria-pressed={Boolean(filters.unassigned)}
-          title="Transactions with postings that still need an account"
-          onClick={() => {
-            setFilters({ unassigned: filters.unassigned ? "" : "1" });
-          }}
-        >
-          Unassigned
-        </button>
-        <button
-          type="button"
-          aria-pressed={Boolean(filters.issues)}
-          title="Transactions and balance assertions the doctor flagged"
-          onClick={() => {
-            setFilters({ issues: filters.issues ? "" : "1" });
-          }}
-        >
-          Issues
-        </button>
       </div>
       {Object.keys(filters).length > 0 && (
         <button
@@ -1215,6 +1208,19 @@ export function TransactionsPage() {
                 ? "transaction"
                 : "transactions"}
             </span>
+          )}
+          {(issuesView || (issues && issues.size > 0)) && (
+            <button
+              type="button"
+              className={styles.issuesToggle}
+              aria-pressed={issuesView}
+              title="Show only what the doctor flagged"
+              onClick={() => {
+                setFilters({ issues: issuesView ? "" : "1" });
+              }}
+            >
+              {issues?.size ?? 0} {issues?.size === 1 ? "issue" : "issues"}
+            </button>
           )}
           <button
             type="button"

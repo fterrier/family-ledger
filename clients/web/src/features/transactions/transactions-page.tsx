@@ -44,6 +44,14 @@ import {
   AccountOptionsContext,
   AccountPicker,
 } from "./account-picker";
+import { BulkBar } from "./bulk-bar";
+import {
+  EMPTY,
+  extendTo,
+  type Selection,
+  selectAll,
+  toggle,
+} from "./selection";
 import { ShortcutsDialog } from "./shortcuts";
 import styles from "./transactions.module.css";
 
@@ -480,9 +488,14 @@ function JournalLine({
   onRemovePosting,
   onAdd,
   onCancelAdd,
+  selected,
+  onSelect,
 }: {
   row: TxRow;
   top: number;
+  selected: boolean;
+  /** Toggles the transaction, or with `range` selects up to it. */
+  onSelect: (range: boolean) => void;
   issues: DoctorIssue[] | undefined;
   editing: Editing;
   active: Field | null;
@@ -500,6 +513,7 @@ function JournalLine({
     row.kind === "transaction" ? styles.header : styles.line,
     row.band && styles.band,
     row.kind === "transaction" && issues && styles.withIssues,
+    selected && styles.selected,
   ]
     .filter(Boolean)
     .join(" ");
@@ -507,8 +521,26 @@ function JournalLine({
 
   if (row.kind === "transaction") {
     return (
-      <div role="row" className={className} style={style}>
+      <div
+        role="row"
+        aria-selected={selected}
+        className={className}
+        style={style}
+      >
         <span role="gridcell" className={styles.date}>
+          <input
+            type="checkbox"
+            className={styles.select}
+            tabIndex={-1}
+            aria-label={`Select ${transaction.payee ?? transaction.transaction_date}`}
+            checked={selected}
+            onChange={(e) => {
+              const { nativeEvent } = e;
+              onSelect(
+                nativeEvent instanceof MouseEvent && nativeEvent.shiftKey,
+              );
+            }}
+          />
           {transaction.transaction_date}
         </span>
         <span role="gridcell" className={styles.description}>
@@ -639,6 +671,7 @@ export function TransactionsPage() {
     label: string;
   } | null>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const issuesView = Boolean(filters.issues);
   const issues = useDoctorIssues().data;
@@ -668,6 +701,16 @@ export function TransactionsPage() {
     () => new Map(accounts.map((a) => [a.name, a.account_name])),
     [accounts],
   );
+  const order = useMemo(() => transactions.map((t) => t.name), [transactions]);
+  // A filter change clears the selection: hidden transactions never stay
+  // selected for a bulk action.
+  const filterKey = JSON.stringify(filters);
+  useEffect(() => {
+    setSelection(EMPTY);
+  }, [filterKey]);
+  const select = (name: string, range: boolean) => {
+    setSelection((s) => (range ? extendTo(s, order, name) : toggle(s, name)));
+  };
   // The API cannot filter balance assertions yet, so apply the filters here.
   const shownBalances = useMemo(
     () =>
@@ -825,10 +868,28 @@ export function TransactionsPage() {
       undoLast();
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      setSelection(selectAll(order));
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const arrow = ARROWS[e.key];
     let handled = true;
-    if (arrow) {
+    if (e.shiftKey && (arrow === "up" || arrow === "down")) {
+      // Extends the selection from the transaction under the cursor.
+      const next = moveCursor(rows, cursor, arrow);
+      const from =
+        cursorRow && cursorRow.kind !== "balance" && cursorRow.transaction.name;
+      const to = rows.find((r) => r.key === next?.key);
+      if (to && to.kind !== "balance") {
+        setSelection((s) => {
+          const anchored = s.anchor || !from ? s : toggle(s, from);
+          return extendTo(anchored, order, to.transaction.name);
+        });
+      }
+      goTo(next);
+    } else if (arrow) {
       goTo(moveCursor(rows, cursor, arrow));
     } else if (e.key === "Tab") {
       const next = moveCursor(rows, cursor, e.shiftKey ? "prev" : "next");
@@ -859,6 +920,12 @@ export function TransactionsPage() {
       if (cursorRow && cursorRow.kind !== "balance") {
         setAddingTo(cursorRow.transaction.name);
       }
+    } else if (e.key === " ") {
+      if (cursorRow && cursorRow.kind !== "balance") {
+        select(cursorRow.transaction.name, false);
+      }
+    } else if (e.key === "Escape" && selection.names.size > 0) {
+      setSelection(EMPTY);
     } else if (e.key === "?") {
       setShowShortcuts(true);
     } else if (e.key.length === 1) {
@@ -937,6 +1004,14 @@ export function TransactionsPage() {
           />
         )}
         <FilterBar filters={filters} setFilters={setFilters} />
+        {selection.names.size > 0 && (
+          <BulkBar
+            count={selection.names.size}
+            onClear={() => {
+              setSelection(EMPTY);
+            }}
+          />
+        )}
         {(error ?? query.isError) && (
           <div className="banner">
             <span role="alert">{error ?? "Could not load transactions."}</span>
@@ -1052,6 +1127,10 @@ export function TransactionsPage() {
                       onCancelAdd={() => {
                         setAddingTo(null);
                         refocusGrid();
+                      }}
+                      selected={selection.names.has(row.transaction.name)}
+                      onSelect={(range) => {
+                        select(row.transaction.name, range);
                       }}
                     />
                   )

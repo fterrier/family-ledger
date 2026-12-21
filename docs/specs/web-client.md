@@ -259,7 +259,10 @@ All edits are optimistic `PATCH /transactions/{transaction}` calls with an
   unassigned posting, `i` to the next transaction with issues (both wrap around the
   loaded rows), `+` adds a posting to the transaction under the cursor
 - **multi-select bulk actions**: set the account of unassigned postings, merge,
-  delete; applied as
+  delete. Transactions are selected with a checkbox on their header line
+  (Shift-click for a range) or from the keyboard (`Space` toggles, `Shift+↑/↓`
+  extends, `⌘/Ctrl+A` selects all loaded, `Esc` clears); a bar shows the count
+  and the actions, and a filter change clears the selection. Applied as
   per-transaction API calls with bounded concurrency (4 in flight), applied
   optimistically, with a progress indicator and a per-row failure summary (no bulk
   endpoint needed)

@@ -36,7 +36,9 @@ import {
   type Move,
   moveCursor,
 } from "./cursor";
-import { type Account, applyEdit, type Edit, isActiveOn } from "./edit";
+import { formatAmount, money } from "./format";
+import { TransactionDialog } from "./transaction-dialog";
+import { type Account, accountOptionsFor, applyEdit, type Edit } from "./edit";
 import { matchesFilters } from "./filter";
 import {
   type Attachment,
@@ -76,10 +78,6 @@ const isTxRow = (row: Row | null | undefined): row is TxRow =>
 
 const HEADER_HEIGHT = 36;
 const LINE_HEIGHT = 30;
-const amountFormat = new Intl.NumberFormat(undefined, {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 8,
-});
 
 /** The cell being edited; `seed` replaces its value when editing started by
  * typing on it. */
@@ -278,8 +276,6 @@ function AccountName({ name }: { name: string | null }) {
 
 const NO_ACCOUNTS: Account[] = [];
 const AMOUNT = /^-?(\d+\.?\d*|\.\d+)$/;
-const money = (m: { amount: string; symbol: string }) =>
-  `${amountFormat.format(Number(m.amount))} ${m.symbol}`;
 
 /** Turns a committed value into an edit, or an error message. Only light
  * sanity checks here; the server validates everything else. */
@@ -634,13 +630,13 @@ function BalanceLine({
       </span>
       <span role="gridcell" className={styles.amount}>
         <Cell field="amount" {...props}>
-          <span>{amountFormat.format(Number(assertion.amount.amount))}</span>{" "}
+          <span>{formatAmount(assertion.amount.amount)}</span>{" "}
           <span className={styles.symbol}>{assertion.amount.symbol}</span>
         </Cell>
       </span>
       <span role="gridcell" className={styles.annotation}>
         {details?.actual_amount &&
-          `actual ${money({ amount: details.actual_amount, symbol: details.symbol ?? assertion.amount.symbol })} · off by ${amountFormat.format(Number(details.diff))}`}
+          `actual ${money({ amount: details.actual_amount, symbol: details.symbol ?? assertion.amount.symbol })} · off by ${formatAmount(details.diff ?? "")}`}
       </span>
       <span role="gridcell" />
     </div>
@@ -724,6 +720,7 @@ function JournalLine({
   onDone,
   onSplit,
   onUnsplit,
+  onOpen,
   onSplitOff,
   onCancelSplit,
   selected,
@@ -741,6 +738,8 @@ function JournalLine({
   onDone: (field: Field, value: string | null, exit: Exit) => void;
   /** Opens the line asking how much to split off this posting. */
   onSplit: () => void;
+  /** Opens the edit dialog of the line's transaction. */
+  onOpen: () => void;
   onUnsplit: () => void;
   /** On a split line: split off this (typed) amount. */
   onSplitOff: (value: string) => void;
@@ -799,7 +798,16 @@ function JournalLine({
         </span>
         <span role="gridcell" />
         <span role="gridcell" />
-        <span role="gridcell" />
+        <span role="gridcell" className={styles.actions}>
+          <button
+            type="button"
+            className={`ghost ${styles.reveal ?? ""}`}
+            title="Edit dates, amounts and postings (e)"
+            onClick={onOpen}
+          >
+            Edit
+          </button>
+        </span>
       </div>
     );
   }
@@ -841,7 +849,7 @@ function JournalLine({
         {posting.account && <Narration value={posting.narration} {...edit} />}
       </span>
       <span role="gridcell" className={styles.amount}>
-        <span>{amountFormat.format(Number(posting.units.amount))}</span>{" "}
+        <span>{formatAmount(posting.units.amount)}</span>{" "}
         <span className={styles.symbol}>{posting.units.symbol}</span>
       </span>
       <span role="gridcell" className={styles.annotation}>
@@ -914,6 +922,10 @@ export function TransactionsPage() {
   const balances = useBalanceAssertions().data;
   const attachments = useAttachments().data;
   const save = useSaveTransaction(setError);
+  // The dialog shows its own errors.
+  const dialogSave = useSaveTransaction(() => undefined);
+  /** The transaction in the edit dialog, as it was when opened. */
+  const [opened, setOpened] = useState<Transaction | null>(null);
   const splitMutation = useSplitPosting(setError);
   const merge = useMergeTransactions(setError);
   const remove = useDeleteTransaction();
@@ -1025,16 +1037,10 @@ export function TransactionsPage() {
     }
     return [...seen];
   }, [transactions]);
-  const accountOptions = useMemo<AccountOptions>(() => {
-    const open: string[] = [];
-    const closed: string[] = [];
-    for (const a of accounts) {
-      (!pickingDate || isActiveOn(a, pickingDate) ? open : closed).push(
-        a.account_name,
-      );
-    }
-    return { open, closed, recent };
-  }, [accounts, pickingDate, recent]);
+  const accountOptions = useMemo(
+    () => accountOptionsFor(accounts, pickingDate, recent),
+    [accounts, pickingDate, recent],
+  );
 
   const apply = (row: TxRow, edit: Edit) => {
     setError(null);
@@ -1169,6 +1175,8 @@ export function TransactionsPage() {
               issues?.has(r.attachment.name) === true),
         ) ?? cursor,
       );
+    } else if (e.key === "e") {
+      if (isTxRow(cursorRow)) setOpened(cursorRow.transaction);
     } else if (e.key === "s") {
       if (cursorRow?.kind === "posting") {
         setSplitting({
@@ -1351,6 +1359,37 @@ export function TransactionsPage() {
               </button>
             </div>
           )
+        )}
+        {opened && (
+          <TransactionDialog
+            transaction={opened}
+            accounts={accounts}
+            recent={recent}
+            onSave={async (next, mask) => {
+              setError(null);
+              const saved = await dialogSave.mutateAsync({
+                transaction: next,
+                mask,
+              });
+              setUndo({
+                label: saved.payee ?? "transaction",
+                revert: () => {
+                  save.mutate({
+                    transaction: { ...opened, etag: saved.etag },
+                    mask,
+                  });
+                },
+              });
+            }}
+            onDelete={async () => {
+              setError(null);
+              await remove.mutateAsync(opened);
+            }}
+            onClose={() => {
+              setOpened(null);
+              refocusGrid();
+            }}
+          />
         )}
         {showShortcuts && (
           <ShortcutsDialog
@@ -1583,6 +1622,9 @@ export function TransactionsPage() {
                         if (row.kind === "posting") {
                           runSplit(row.transaction, row.index);
                         }
+                      }}
+                      onOpen={() => {
+                        setOpened(row.transaction);
                       }}
                       onSplitOff={(value) => {
                         if (row.kind !== "split") return;

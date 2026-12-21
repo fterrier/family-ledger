@@ -180,6 +180,10 @@ export const handlers = [
         Object.assign(next, { [field]: body[field as keyof typeof body] });
       }
     }
+    // AIP-163: a preview is not stored and reports the stored version.
+    if (new URL(request.url).searchParams.get("validate_only") === "true") {
+      return HttpResponse.json<Transaction>({ ...next, etag: stored.etag });
+    }
     ledger.transactions[index] = next;
     return HttpResponse.json<Transaction>(next);
   }),

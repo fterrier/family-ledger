@@ -227,6 +227,26 @@ transaction. Inline:
 - the last save can be undone (toast button or `⌘Z`/`Ctrl+Z` in the journal): the
   previous values are written back with the saved version's etag, so a change made
   elsewhere since is reported (409), not overwritten
+- amounts are decimal strings end to end: never parsed to floating-point numbers,
+  never computed in the browser (display formats the string exactly)
+
+### Edit dialog
+
+One dialog for every kind of entry (`components/edit-dialog.tsx`, like the Sheets
+client's edit sidebar): each entity declares only its fields (a typed input, or
+its own editor), and the dialog keeps the values, saves with **Save** or
+`⌘/Ctrl+Enter`, shows what the server refused and stays open, asks before
+discarding changes (`Esc`, Cancel), and deletes after a confirmation.
+
+- **transaction** (the line's **Edit** button, or `e` on it): date, payee,
+  narration and the postings table (account, amount, currency, cost, price;
+  add and remove postings); saved in one `PATCH` with
+  `update_mask=transaction_date,payee,narration,postings`, undoable like an
+  inline edit
+- the remainder under the postings is the server's: a `validate_only` `PATCH`
+  (without the etag) previews the draft a moment after each change and shows
+  its unassigned postings, or what it refuses; the browser only checks that an
+  account exists and amounts look like numbers
 
 ## MVP Scope (Phase 1: replace Sheets editing)
 
@@ -268,7 +288,7 @@ transaction. Inline:
   character starts an edit with it; in an edit `Enter` saves and moves down,
   `Tab`/`Shift+Tab` save and move sideways, `Esc` cancels; `u` jumps to the next
   unassigned posting, `i` to the next transaction or balance with issues (both wrap around the
-  loaded rows), `s` splits the posting under the cursor
+  loaded rows), `s` splits the posting under the cursor, `e` opens the edit dialog
 - **show** transactions, balance assertions, attachments or any combination, in
   the URL as `show=`; hidden transactions are not loaded, and at least one kind
   stays shown

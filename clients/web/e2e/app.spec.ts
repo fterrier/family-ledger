@@ -89,6 +89,43 @@ test("an edit in the journal is saved to the ledger", async ({
     .toBe(`Migros ${run}`);
 });
 
+test("the edit dialog previews the server's remainder and saves", async ({
+  page,
+  request,
+}) => {
+  const created = await seedTransaction(request, `Dialog ${run}`, "2098-01-01");
+  await page.addInitScript((token) => {
+    localStorage.setItem("family-ledger.api-token", token);
+  }, TOKEN);
+  await page.goto("/");
+
+  await page
+    .getByRole("row", { name: `Dialog ${run}` })
+    .getByRole("button", { name: "Edit" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Edit transaction" });
+  await dialog.getByLabel("Posting 2 amount").fill("10.25");
+  await expect(dialog.getByRole("status", { name: "Remainder" })).toContainText(
+    /Unassigned\s+2\.25\s+CHF/,
+  );
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+
+  const response = await request.get(`/api/${String(created?.name)}`, {
+    headers: auth,
+  });
+  const saved = (await response.json()) as {
+    postings: { account: string | null; units: { amount: string } }[];
+  };
+  expect(
+    saved.postings.map((p) => [p.account === null, p.units.amount]),
+  ).toEqual([
+    [false, "-12.50"],
+    [false, "10.25"],
+    [true, "2.25"],
+  ]);
+});
+
 test("a year button shows that year's transactions only", async ({
   page,
   request,

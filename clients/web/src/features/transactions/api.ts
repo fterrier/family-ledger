@@ -209,7 +209,8 @@ function cachedEtag(queryClient: QueryClient, name: string) {
   return undefined;
 }
 
-const transactionId = (name: string) => name.replace(/^transactions\//, "");
+export const transactionId = (name: string) =>
+  name.replace(/^transactions\//, "");
 
 export type SplitChange = {
   transaction: Transaction;

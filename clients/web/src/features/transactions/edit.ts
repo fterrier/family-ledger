@@ -1,4 +1,5 @@
 import type { components } from "../../lib/api-schema";
+import type { AccountOptions } from "./account-picker";
 import type { Transaction } from "./rows";
 
 type Schemas = components["schemas"];
@@ -52,3 +53,17 @@ export const toUpdateBody = (transaction: Transaction): Transaction => ({
 export const isActiveOn = (account: Account, date: string): boolean =>
   account.effective_start_date <= date &&
   (!account.effective_end_date || date <= account.effective_end_date);
+
+/** The picker's accounts for an entry dated `date` (all open without one). */
+export function accountOptionsFor(
+  accounts: readonly Account[],
+  date: string | undefined,
+  recent: readonly string[],
+): AccountOptions {
+  const open: string[] = [];
+  const closed: string[] = [];
+  for (const a of accounts) {
+    (!date || isActiveOn(a, date) ? open : closed).push(a.account_name);
+  }
+  return { open, closed, recent };
+}

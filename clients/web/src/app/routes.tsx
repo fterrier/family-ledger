@@ -33,7 +33,7 @@ function Layout() {
         </div>
         <NavLink to="/" end className={navClass}>
           {icon("M4 6h16M4 12h16M4 18h10")}
-          Transactions
+          Ledger
         </NavLink>
         <div className="sidebar-bottom">
           <NavLink to="/settings" className={navClass}>

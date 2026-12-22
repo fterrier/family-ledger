@@ -1,0 +1,116 @@
+import { describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+import { addAccount, addTransaction, ledger } from "../../testing/mocks/ledger";
+import { renderApp } from "../../testing/test-utils";
+
+type Screen = Awaited<ReturnType<typeof renderApp>>;
+
+const grid = (screen: Screen) =>
+  screen.getByRole("grid", { name: "Transactions" });
+const dialog = (screen: Screen) =>
+  screen.getByRole("dialog", { name: "New transaction" });
+const created = () => ledger.transactions.find((t) => t.payee === "Bakery");
+
+function accounts() {
+  addAccount("Assets:Bank");
+  addAccount("Expenses:Food");
+}
+
+/** Fills the new transaction: 12.50 from the bank, the rest to food. */
+async function fill(screen: Screen) {
+  await dialog(screen).getByLabelText("Payee").fill("Bakery");
+  await dialog(screen).getByLabelText("Posting 1 account").fill("Assets:Bank");
+  await dialog(screen).getByLabelText("Posting 1 amount").fill("-12.50");
+  await dialog(screen)
+    .getByLabelText("Posting 2 account")
+    .fill("Expenses:Food");
+  await userEvent.keyboard("{Tab}");
+}
+
+describe("New transaction", () => {
+  test("the New transaction button opens an empty dialog dated today", async () => {
+    accounts();
+    const screen = await renderApp();
+
+    await screen.getByRole("button", { name: "New transaction" }).click();
+
+    const today = new Date().toLocaleDateString("sv");
+    await expect
+      .element(dialog(screen).getByLabelText("Date"))
+      .toHaveValue(today);
+    await expect
+      .element(dialog(screen).getByLabelText("Payee"))
+      .toHaveValue("");
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 2 account"))
+      .toHaveValue("");
+    await expect
+      .element(dialog(screen).getByRole("button", { name: "Delete" }))
+      .not.toBeInTheDocument();
+  });
+
+  test("previews the server's result: a posting without an amount takes the rest", async () => {
+    accounts();
+    const screen = await renderApp();
+    await screen.getByRole("button", { name: "New transaction" }).click();
+
+    await fill(screen);
+
+    await expect
+      .element(dialog(screen).getByRole("status", { name: "Remainder" }))
+      .toMatchTextContent(/Balanced/);
+    expect(ledger.transactions).toHaveLength(0);
+  });
+
+  test("creates the transaction; it shows in the journal and can be undone", async () => {
+    accounts();
+    const screen = await renderApp();
+    await screen.getByRole("button", { name: "New transaction" }).click();
+    await fill(screen);
+    await dialog(screen).getByLabelText("Date").fill("2026-03-04");
+
+    await dialog(screen).getByRole("button", { name: "Create" }).click();
+
+    await expect.element(dialog(screen)).not.toBeInTheDocument();
+    expect(created()).toMatchObject({ transaction_date: "2026-03-04" });
+    expect(
+      created()?.postings.map((p) => [p.account_name, p.units.amount]),
+    ).toEqual([
+      ["Assets:Bank", "-12.50"],
+      ["Expenses:Food", "12.5"],
+    ]);
+    await expect.element(grid(screen).getByText("Bakery")).toBeVisible();
+
+    await screen.getByRole("button", { name: "Undo" }).click();
+
+    await expect.poll(created).toBeUndefined();
+  });
+
+  test("empty posting lines are left out", async () => {
+    accounts();
+    const screen = await renderApp();
+    await screen.getByRole("button", { name: "New transaction" }).click();
+    await fill(screen);
+    await dialog(screen).getByRole("button", { name: "Add posting" }).click();
+
+    await dialog(screen).getByRole("button", { name: "Create" }).click();
+
+    await expect.poll(() => created()?.postings).toHaveLength(2);
+  });
+
+  test("n opens it dated like the line under the cursor", async () => {
+    addTransaction("2025-11-20", "Migros", [
+      ["Assets:Bank", "-5"],
+      ["Expenses:Food", "5"],
+    ]);
+    const screen = await renderApp();
+    await expect.element(grid(screen).getByText("Migros")).toBeVisible();
+    grid(screen).element().focus();
+
+    await userEvent.keyboard("{ArrowDown}n");
+
+    await expect
+      .element(dialog(screen).getByLabelText("Date"))
+      .toHaveValue("2025-11-20");
+  });
+});

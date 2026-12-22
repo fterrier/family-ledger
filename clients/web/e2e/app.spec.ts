@@ -45,7 +45,10 @@ test.beforeEach(({ page }) => {
   errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    // A 400 is the server refusing input (a draft's preview, say), which the
+    // app shows; the browser logs it as an error too.
+    const refused = /status of 400\b/.test(message.text());
+    if (message.type() === "error" && !refused) errors.push(message.text());
   });
 });
 
@@ -124,6 +127,54 @@ test("the edit dialog previews the server's remainder and saves", async ({
     [false, "10.25"],
     [true, "2.25"],
   ]);
+});
+
+test("a new transaction is previewed and created on the server", async ({
+  page,
+  request,
+}) => {
+  // Its accounts, made by seeding another transaction on the same date.
+  await seedTransaction(request, `Seed ${run}`, "2097-01-01");
+  await page.addInitScript((token) => {
+    localStorage.setItem("family-ledger.api-token", token);
+  }, TOKEN);
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "New transaction" }).click();
+  const dialog = page.getByRole("dialog", { name: "New transaction" });
+  await dialog.getByLabel("Date").fill("2097-01-01");
+  await dialog.getByLabel("Payee").fill(`Bakery ${run}`);
+  await dialog
+    .getByLabel("Posting 1 account")
+    .fill(`Assets:E2E${run}:Bank2097`);
+  await dialog.getByLabel("Posting 1 amount").fill("-3.20");
+  await dialog
+    .getByLabel("Posting 2 account")
+    .fill(`Expenses:E2E${run}:Food2097`);
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("status", { name: "Remainder" })).toContainText(
+    "Balanced",
+  );
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(dialog).toBeHidden();
+
+  const response = await request.get("/api/transactions", {
+    headers: auth,
+    params: {
+      filter: `transaction_date = 2097-01-01 AND postings.account_name:"Assets:E2E${run}"`,
+    },
+  });
+  const { transactions } = (await response.json()) as {
+    transactions: {
+      payee: string;
+      postings: { units: { amount: string } }[];
+    }[];
+  };
+  expect(
+    transactions
+      .filter((t) => t.payee === `Bakery ${run}`)
+      .map((t) => t.postings.map((p) => p.units.amount)),
+  ).toEqual([["-3.20", "3.20"]]);
 });
 
 test("a year button shows that year's transactions only", async ({

@@ -24,6 +24,7 @@ import {
   useDoctorIssues,
   useMergeTransactions,
   useSaveTransaction,
+  useWriteTransaction,
   useSplitPosting,
   useTransactionsByName,
   useTransactionPages,
@@ -918,9 +919,29 @@ export function TransactionsPage() {
   const attachments = useAttachments().data;
   const save = useSaveTransaction(setError);
   // The dialog shows its own errors.
-  const dialogSave = useSaveTransaction(() => undefined);
-  /** The transaction in the edit dialog, as it was when opened. */
-  const [opened, setOpened] = useState<Transaction | null>(null);
+  const write = useWriteTransaction();
+  /** The transaction dialog: the transaction as it was when opened (null
+   * for a new one) and the date a new one starts on. */
+  const [opened, setOpened] = useState<{
+    transaction: Transaction | null;
+    date: string;
+  } | null>(null);
+  const edit = (transaction: Transaction) => {
+    setOpened({ transaction, date: transaction.transaction_date });
+  };
+  /** A new transaction, dated like the line under the cursor (or today). */
+  const create = () => {
+    setOpened({
+      transaction: null,
+      date:
+        cursorRow?.kind === "balance"
+          ? cursorRow.assertion.assertion_date
+          : cursorRow?.kind === "attachment"
+            ? cursorRow.attachment.attachment_date
+            : (cursorRow?.transaction.transaction_date ??
+              new Date().toLocaleDateString("sv")),
+    });
+  };
   const splitMutation = useSplitPosting(setError);
   const merge = useMergeTransactions(setError);
   const remove = useDeleteTransaction();
@@ -1171,7 +1192,9 @@ export function TransactionsPage() {
         ) ?? cursor,
       );
     } else if (e.key === "e") {
-      if (isTxRow(cursorRow)) setOpened(cursorRow.transaction);
+      if (isTxRow(cursorRow)) edit(cursorRow.transaction);
+    } else if (e.key === "n") {
+      create();
     } else if (e.key === "s") {
       if (cursorRow?.kind === "posting") {
         setSplitting({
@@ -1322,6 +1345,14 @@ export function TransactionsPage() {
           )}
           <button
             type="button"
+            className={`primary ${styles.newButton ?? ""}`}
+            title="New transaction (n)"
+            onClick={create}
+          >
+            New transaction
+          </button>
+          <button
+            type="button"
             className={`ghost ${styles.shortcutsButton ?? ""}`}
             aria-label="Keyboard shortcuts"
             title="Keyboard shortcuts (?)"
@@ -1357,28 +1388,44 @@ export function TransactionsPage() {
         )}
         {opened && (
           <TransactionDialog
-            transaction={opened}
+            transaction={opened.transaction}
+            date={opened.date}
+            symbol={transactions[0]?.postings[0]?.units.symbol ?? "CHF"}
             accounts={accounts}
             recent={recent}
-            onSave={async (next, mask) => {
+            onSave={async (body, mask) => {
               setError(null);
-              const saved = await dialogSave.mutateAsync({
-                transaction: next,
-                mask,
+              const before = opened.transaction;
+              const saved = await write.mutateAsync({
+                body,
+                ...(before && {
+                  update: { name: before.name, etag: before.etag, mask },
+                }),
               });
+              setCursor({ key: saved.name, column: 0 });
               setUndo({
                 label: saved.payee ?? "transaction",
                 revert: () => {
-                  save.mutate({
-                    transaction: { ...opened, etag: saved.etag },
-                    mask,
-                  });
+                  if (before) {
+                    save.mutate({
+                      transaction: { ...before, etag: saved.etag },
+                      mask,
+                    });
+                  } else {
+                    remove.mutate(saved, {
+                      onError: (e) => {
+                        setError(`Could not undo: ${errorMessage(e)}`);
+                      },
+                    });
+                  }
                 },
               });
             }}
             onDelete={async () => {
               setError(null);
-              await remove.mutateAsync(opened);
+              if (opened.transaction) {
+                await remove.mutateAsync(opened.transaction);
+              }
             }}
             onClose={() => {
               setOpened(null);
@@ -1619,7 +1666,7 @@ export function TransactionsPage() {
                         }
                       }}
                       onOpen={() => {
-                        setOpened(row.transaction);
+                        edit(row.transaction);
                       }}
                       onSplitOff={(value) => {
                         if (row.kind !== "split") return;

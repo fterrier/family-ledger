@@ -72,14 +72,16 @@ const etagMismatch = (sent: string, stored: Transaction) =>
     `Transaction was modified since etag ${sent}; current etag is ${stored.etag}.`,
   );
 
-/** Stores input postings and, like the server, appends one unassigned posting
- * per currency whose postings do not sum to zero. */
+/** Stores input postings and, like the server, fills in the one posting
+ * sent without an amount and appends one unassigned posting per currency
+ * whose postings do not sum to zero. */
 function storePostings(input: Schemas["PostingNormalizePayload"][]): Posting[] {
+  const symbol = input.find((p) => p.units)?.units?.symbol ?? "CHF";
+  const rest = -input.reduce((sum, p) => sum + Number(p.units?.amount ?? 0), 0);
   const postings: Posting[] = input.map((p) => {
-    const units = {
-      amount: String(p.units?.amount),
-      symbol: p.units?.symbol ?? "CHF",
-    };
+    const units = p.units
+      ? { amount: String(p.units.amount), symbol: p.units.symbol ?? "CHF" }
+      : { amount: String(Number(rest.toFixed(8))), symbol };
     return {
       ...p,
       account: p.account ?? null,
@@ -153,6 +155,27 @@ export const handlers = [
       (t) => t.name === `transactions/${String(params.id)}`,
     );
     return stored ? HttpResponse.json<Transaction>(stored) : notFound();
+  }),
+
+  http.post("/api/transactions", async ({ request }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const body = (await request.json()) as Schemas["TransactionNormalizeData"];
+    const created: Transaction = {
+      name: `transactions/txn-new-${String(ledger.transactions.length + 1)}`,
+      etag: '"1"',
+      update_time: "2026-01-01T00:00:00Z",
+      transaction_date: body.transaction_date,
+      payee: body.payee ?? null,
+      narration: body.narration ?? null,
+      tags: body.tags ?? [],
+      postings: storePostings(body.postings),
+    };
+    // AIP-163: a preview creates nothing.
+    if (new URL(request.url).searchParams.get("validate_only") === "true") {
+      return HttpResponse.json<Transaction>(created);
+    }
+    ledger.transactions.push(created);
+    return HttpResponse.json<Transaction>(created, { status: 201 });
   }),
 
   http.patch("/api/transactions/:id", async ({ request, params }) => {

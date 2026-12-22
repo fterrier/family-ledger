@@ -212,6 +212,56 @@ function cachedEtag(queryClient: QueryClient, name: string) {
 export const transactionId = (name: string) =>
   name.replace(/^transactions\//, "");
 
+/** A transaction as the dialog writes it: postings may leave out an amount
+ * (the server fills it in). */
+export type TransactionInput =
+  components["schemas"]["TransactionNormalizeData"];
+
+/** Creates a transaction, or (with `name`) writes the masked fields of one.
+ * Not optimistic: the dialog waits for the server's answer. */
+export function useWriteTransaction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: "transaction-edits" },
+    mutationFn: async ({
+      body,
+      update,
+    }: {
+      body: TransactionInput;
+      update?: { name: string; etag: string; mask: string };
+    }) => {
+      if (!update) {
+        const { data, error } = await api.POST("/transactions", { body });
+        if (!data) throw new ApiError(error);
+        return data;
+      }
+      const { data, error } = await api.PATCH("/transactions/{transaction}", {
+        params: {
+          path: { transaction: transactionId(update.name) },
+          query: { update_mask: update.mask },
+        },
+        body: {
+          ...body,
+          etag: cachedEtag(queryClient, update.name) ?? update.etag,
+        },
+      });
+      if (!data) throw new ApiError(error);
+      return data;
+    },
+    onSuccess: (saved, { update }) => {
+      if (update) replaceTransaction(queryClient, saved);
+      else void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      void queryClient.invalidateQueries({ queryKey: ["doctor"] });
+    },
+    onError: (error) => {
+      // Changed elsewhere: show the current version.
+      if (error instanceof ApiError && error.reason === "ETAG_MISMATCH") {
+        void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      }
+    },
+  });
+}
+
 export type SplitChange = {
   transaction: Transaction;
   postingIndex: number;

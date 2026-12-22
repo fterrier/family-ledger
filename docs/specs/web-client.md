@@ -244,10 +244,15 @@ discarding changes (`Esc`, Cancel), and deletes after a confirmation.
   add and remove postings); saved in one `PATCH` with
   `update_mask=transaction_date,payee,narration,postings`, undoable like an
   inline edit
+- **new transaction** (the **New transaction** button, or `n`, dated like the
+  line under the cursor): the same fields, created with `POST /transactions`;
+  undo deletes it
+- a posting line left without an amount takes the rest (the server fills it
+  in); a line with neither account nor amount is left out
 - the remainder under the postings is the server's: a `validate_only` `PATCH`
-  (without the etag) previews the draft a moment after each change and shows
-  its unassigned postings, or what it refuses; the browser only checks that an
-  account exists and amounts look like numbers
+  (without the etag) or `POST` previews the draft a moment after each change
+  and shows its unassigned postings, or what it refuses; the browser only
+  checks that an account exists and amounts look like numbers
 
 ## MVP Scope (Phase 1: replace Sheets editing)
 
@@ -289,7 +294,8 @@ discarding changes (`Esc`, Cancel), and deletes after a confirmation.
   character starts an edit with it; in an edit `Enter` saves and moves down,
   `Tab`/`Shift+Tab` save and move sideways, `Esc` cancels; `u` jumps to the next
   unassigned posting, `i` to the next transaction or balance with issues (both wrap around the
-  loaded rows), `s` splits the posting under the cursor, `e` opens the edit dialog
+  loaded rows), `s` splits the posting under the cursor, `e` opens the edit dialog, `n` a new
+  transaction
 - **show** transactions, balance assertions, attachments or any combination, in
   the URL as `show=`; hidden transactions are not loaded, and at least one kind
   stays shown

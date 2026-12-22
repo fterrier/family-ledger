@@ -12,6 +12,7 @@ const GROUPS: [title: string, shortcuts: [keys: string[], action: string][]][] =
         [["u"], "Jump to the next unassigned posting"],
         [["i"], "Jump to the next transaction or balance with issues"],
         [["e"], "Edit the transaction: dates, amounts, postings"],
+        [["n"], "New transaction, dated like the line under the cursor"],
         [["s"], "Split off part of the posting (a new unassigned one)"],
         [["Space"], "Select or deselect the transaction"],
         [["Shift ↑", "Shift ↓"], "Extend the selection"],

@@ -31,6 +31,7 @@ export type Field<V> =
  */
 export function EditDialog<V>({
   title,
+  saveLabel = "Save",
   fields,
   initial,
   onSave,
@@ -39,6 +40,7 @@ export function EditDialog<V>({
   aside,
 }: {
   title: string;
+  saveLabel?: string;
   fields: Field<V>[];
   initial: V;
   /** Saves the values; a thrown error is shown and the dialog stays open. */
@@ -195,7 +197,7 @@ export function EditDialog<V>({
                 Cancel
               </button>
               <button className="primary" disabled={!changed || busy}>
-                Save
+                {saveLabel}
               </button>
             </>
           )}

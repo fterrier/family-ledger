@@ -10,9 +10,9 @@ import { errorMessage } from "../lib/api";
 import styles from "./edit-dialog.module.css";
 
 /**
- * Where a field goes: `title` is the entry's headline (large, borderless),
- * with optional quieter fields under it; `corner` holds a small chip such as
- * the date; `body` takes the rest of the width.
+ * Where a field goes: `title` fields head the entry (the first one in
+ * semibold, the next ones quieter), `corner` holds a small chip such as the
+ * date, next to the dialog's title, and `body` takes the rest.
  */
 type Placement = "title" | "corner" | "body";
 
@@ -23,8 +23,6 @@ export type Field<V> =
       label: string;
       type: "date" | "text";
       placement: Placement;
-      /** Hidden behind an "Add …" link while empty. */
-      optional?: boolean;
       placeholder?: string;
     }
   | {
@@ -65,12 +63,14 @@ export function EditDialog<V>({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState<"discard" | "delete" | null>(null);
-  // Optional fields the user asked for while still empty.
-  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   const changed = JSON.stringify(values) !== JSON.stringify(initial);
 
   useEffect(() => {
     ref.current?.showModal();
+    // Start in the entry's leading field, not the first in the page order.
+    form.current
+      ?.querySelector<HTMLInputElement>(`.${styles.title ?? ""} input`)
+      ?.focus();
     // Anywhere in the dialog, even when focus was lost to the page.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -111,30 +111,13 @@ export function EditDialog<V>({
     if ("render" in field) {
       return <div key={field.key}>{field.render(values, set)}</div>;
     }
-    const value = String(values[field.key] ?? "");
-    if (field.optional && !value && !revealed.has(field.key)) {
-      return (
-        <button
-          key={field.key}
-          type="button"
-          className={`ghost ${styles.add ?? ""}`}
-          onClick={() => {
-            setRevealed((r) => new Set(r).add(field.key));
-          }}
-        >
-          Add {field.label.toLowerCase()}
-        </button>
-      );
-    }
     return (
       <input
         key={field.key}
         aria-label={field.label}
         type={field.type}
-        value={value}
+        value={String(values[field.key] ?? "")}
         placeholder={field.placeholder ?? field.label}
-        autoFocus={revealed.has(field.key)}
-        className={field.optional ? styles.quiet : undefined}
         onChange={(e) => {
           set({ [field.key]: e.target.value } as Partial<V>);
         }}
@@ -166,13 +149,11 @@ export function EditDialog<V>({
           }
         }}
       >
-        <h2 id={`${id}-title`} className={styles.eyebrow}>
-          {title}
-        </h2>
         <div className={styles.top}>
-          <div className={styles.title}>{at("title")}</div>
+          <h2 id={`${id}-title`}>{title}</h2>
           <div className={styles.corner}>{at("corner")}</div>
         </div>
+        <div className={styles.title}>{at("title")}</div>
         <div className={styles.body}>{at("body")}</div>
         {error && (
           <p role="alert" className={styles.error}>

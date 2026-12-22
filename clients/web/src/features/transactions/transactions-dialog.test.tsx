@@ -53,6 +53,11 @@ describe("Edit dialog for a transaction", () => {
     await expect
       .element(dialog(screen).getByRole("button", { name: "Save" }))
       .toBeDisabled();
+    // Suggestions wait for typing: none just because the payee has focus.
+    await expect.element(dialog(screen).getByLabelText("Payee")).toHaveFocus();
+    await expect
+      .element(dialog(screen).getByRole("listbox"))
+      .not.toBeInTheDocument();
   });
 
   test("previews the server's remainder as amounts change, saving nothing", async () => {

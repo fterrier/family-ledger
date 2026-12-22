@@ -217,6 +217,7 @@ function Payee({
   }, [known]);
   return (
     <AccountPicker
+      suggestOnFocus={false}
       aria-label="Payee"
       placeholder="Payee"
       options={options}
@@ -341,6 +342,7 @@ function Postings({
         return (
           <div key={p.id} className={styles.line}>
             <AccountPicker
+              suggestOnFocus={false}
               aria-label={`${n} account`}
               placeholder={isNew ? "Add a posting…" : "Unassigned"}
               options={options}
@@ -474,8 +476,8 @@ function Postings({
             <div key={r.units.symbol} className={styles.line}>
               <span className={styles.unassigned}>Unassigned</span>{" "}
               <span className={styles.rest}>
-                {formatAmount(r.units.amount)}{" "}
-                <span className={styles.restSymbol}>{r.units.symbol}</span>
+                <span>{formatAmount(r.units.amount)}</span>{" "}
+                <span>{r.units.symbol}</span>
               </span>{" "}
               <span>
                 <button
@@ -553,7 +555,7 @@ export function TransactionDialog({
       label: "Narration",
       type: "text",
       placement: "title",
-      optional: true,
+      placeholder: "Add a narration",
     },
     {
       key: "transaction_date",

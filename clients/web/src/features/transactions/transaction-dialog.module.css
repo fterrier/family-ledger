@@ -1,10 +1,14 @@
-/* Postings, laid out like the journal's lines. */
+/*
+ * Postings, laid out like the journal's lines. Every text sits 11px inside
+ * its column (an input's 1px border and 10px padding), as in the rest of the
+ * dialog; the amount column ends with a 48px currency suffix.
+ */
 .table {
   display: grid;
 }
 .line {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) 200px 200px 76px;
+  grid-template-columns: minmax(220px, 1fr) 200px 200px 80px;
   gap: 8px;
   align-items: center;
   min-height: 38px;
@@ -19,9 +23,11 @@
   text-transform: uppercase;
 }
 .head span {
-  padding: 0 9px;
+  padding: 0 11px;
 }
-.right {
+/* Over the numbers, not the currency: suffix 48 + borders 2 + padding 10. */
+.head .right {
+  padding-right: 60px;
   text-align: right;
 }
 .line input {
@@ -40,15 +46,13 @@
 }
 .amount:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .line .amount input,
 .line .amount input:hover,
 .line .amount input:focus {
   border-color: transparent;
   box-shadow: none;
-}
-.amount:focus-within {
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .amount input:first-child {
   text-align: right;
@@ -62,7 +66,7 @@
 .line .symbol {
   flex: none;
   width: 48px;
-  padding-left: 2px;
+  padding: 0 4px;
   color: var(--faint);
   font-size: 12px;
 }
@@ -76,6 +80,7 @@
 }
 /* Line actions show on the line being hovered or edited. */
 .onHover {
+  padding: 0 10px;
   color: var(--faint);
   font-weight: 500;
   opacity: 0;
@@ -93,37 +98,39 @@
   color: var(--warn);
 }
 .unassigned {
-  padding-left: 9px;
+  padding-left: 11px;
   font-style: italic;
   font-weight: 560;
 }
+/* Laid out like the amount field above it. */
 .rest {
-  padding-right: 9px;
-  text-align: right;
-  font-weight: 600;
+  display: flex;
+  border: 1px solid transparent;
   font-variant-numeric: tabular-nums;
 }
-.restSymbol {
-  display: inline-block;
-  width: 44px;
-  padding-left: 6px;
-  color: var(--warn);
+.rest :first-child {
+  flex: 1;
+  padding-right: 11px;
+  font-weight: 600;
+  text-align: right;
+}
+.rest :last-child {
+  width: 48px;
+  padding-left: 5px;
   font-size: 12px;
-  font-weight: 500;
-  text-align: left;
 }
 .remainder .assign {
-  padding-left: 9px;
+  padding: 0 10px;
   color: var(--accent);
 }
 .note {
   display: block;
-  padding: 8px 9px 0;
+  padding: 8px 11px 0;
   color: var(--ok);
   font-size: 13px;
 }
 .problem {
-  margin: 10px 0 0;
+  margin: 10px 11px 0;
   padding: 8px 12px;
   border-radius: var(--radius-sm);
   background: var(--danger-soft);
@@ -133,9 +140,9 @@
 .template {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   margin: 0;
-  padding: 8px 9px 0;
+  padding: 8px 0 0 11px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -147,5 +154,6 @@
 }
 .template .use {
   flex: none;
+  padding: 0 10px;
   color: var(--accent);
 }

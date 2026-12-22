@@ -41,6 +41,7 @@ describe("New transaction", () => {
     await expect
       .element(dialog(screen).getByLabelText("Payee"))
       .toHaveValue("");
+    await expect.element(dialog(screen).getByLabelText("Payee")).toHaveFocus();
     // One line to start; the next appears as soon as it is typed in.
     await expect
       .element(dialog(screen).getByLabelText("Posting 1 account"))
@@ -131,17 +132,16 @@ describe("New transaction", () => {
       .toHaveValue("");
   });
 
-  test("narration and cost or price are added only when needed", async () => {
+  test("narration is a quiet field; cost or price are added per line", async () => {
     accounts();
     const screen = await renderApp();
     await screen.getByRole("button", { name: "New transaction" }).click();
-    await expect
-      .element(dialog(screen).getByLabelText("Narration"))
-      .not.toBeInTheDocument();
 
-    await dialog(screen).getByRole("button", { name: "Add narration" }).click();
     await dialog(screen).getByLabelText("Narration").fill("Bread");
     await fill(screen);
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 1 price"))
+      .not.toBeInTheDocument();
     await dialog(screen)
       .getByRole("button", { name: "Add cost or price to posting 1" })
       .click();

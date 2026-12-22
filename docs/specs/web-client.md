@@ -235,10 +235,11 @@ transaction. Inline:
 
 One dialog for every kind of entry (`components/edit-dialog.tsx`, like the Sheets
 client's edit sidebar): each entity declares only its fields (a typed input, or
-its own editor) and where they go, so every entry reads alike: a **title** (the
-entry's headline, large and borderless, with optional quieter fields under it
-behind "Add …"), a **corner** chip (the date) and the **body**. Inputs show no
-box until hovered or edited. The dialog keeps the values, saves with **Save**
+its own editor) and where they go, so every entry reads alike: **title** fields
+head the entry (the first in semibold, the next quieter), a **corner** chip (the
+date) sits by the dialog's title, and the **body** takes the rest. Inputs show
+no box until hovered or edited; all text shares one left edge; the dialog opens
+in the leading field, whose suggestions wait for typing. The dialog keeps the values, saves with **Save**
 or `⌘/Ctrl+Enter` (a plain `Enter` never saves), shows what the server refused
 and stays open, asks before discarding changes (`Esc`, Cancel), and deletes
 after a confirmation.

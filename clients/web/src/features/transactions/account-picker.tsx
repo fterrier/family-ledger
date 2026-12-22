@@ -36,6 +36,9 @@ type Props = Omit<
   onValueChange?: (value: string) => void;
   /** Called after an option is clicked. */
   onPick?: (input: HTMLInputElement) => void;
+  /** Show the suggestions as soon as the box has focus (default), or only
+   * once something is typed or ↓/↑ pressed. */
+  suggestOnFocus?: boolean;
 };
 
 /** An account input with a fuzzy-matching list of suggestions. Typing only
@@ -47,6 +50,7 @@ export function AccountPicker({
   defaultValue,
   onValueChange,
   onPick,
+  suggestOnFocus = true,
   onKeyDown,
   onFocus,
   onBlur,
@@ -61,6 +65,8 @@ export function AccountPicker({
   const [focused, setFocused] = useState(false);
   // Closed by a click on a suggestion, until the next keystroke.
   const [picked, setPicked] = useState(false);
+  // Something typed (or arrowed) since the box got focus.
+  const [typed, setTyped] = useState(false);
   const [highlight, setHighlight] = useState(-1);
 
   const open = useMemo(
@@ -72,7 +78,11 @@ export function AccountPicker({
     [query, options],
   );
   const active = open[highlight];
-  const shown = focused && !picked && open.length + closed.length > 0;
+  const shown =
+    focused &&
+    !picked &&
+    (suggestOnFocus || typed) &&
+    open.length + closed.length > 0;
   const optionId = (i: number) => `${id}-option-${String(i)}`;
 
   useEffect(() => {
@@ -107,6 +117,7 @@ export function AccountPicker({
         style={{ ...style, anchorName: anchor }}
         onChange={(e) => {
           setPicked(false);
+          setTyped(true);
           setQuery(e.target.value);
           setHighlight(-1);
           onValueChange?.(e.target.value);
@@ -115,6 +126,7 @@ export function AccountPicker({
           setQuery(e.currentTarget.value);
           setHighlight(-1);
           setFocused(true);
+          setTyped(false);
           onFocus?.(e);
         }}
         onBlur={(e) => {
@@ -125,6 +137,8 @@ export function AccountPicker({
           const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
           if (step && open.length) {
             e.preventDefault();
+            setTyped(true);
+            setPicked(false);
             // From no highlight, ↓ goes to the first and ↑ to the last.
             const next =
               (Math.max(highlight, step > 0 ? -1 : 0) + step + open.length) %

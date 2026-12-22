@@ -9,25 +9,36 @@ import {
 import { errorMessage } from "../lib/api";
 import styles from "./edit-dialog.module.css";
 
+/**
+ * Where a field goes: `title` is the entry's headline (large, borderless),
+ * with optional quieter fields under it; `corner` holds a small chip such as
+ * the date; `body` takes the rest of the width.
+ */
+type Placement = "title" | "corner" | "body";
+
 /** A field of an entity's form: a plain input by type, or its own editor. */
 export type Field<V> =
   | {
       key: keyof V & string;
       label: string;
       type: "date" | "text";
+      placement: Placement;
+      /** Hidden behind an "Add …" link while empty. */
+      optional?: boolean;
       placeholder?: string;
     }
   | {
       key: string;
+      placement: Placement;
       /** Renders the editor for these values; `set` changes some of them. */
       render: (values: V, set: (patch: Partial<V>) => void) => ReactNode;
     };
 
 /**
  * The edit dialog shared by every kind of entry: the entity only declares
- * its fields. It keeps the values, saves with ⌘/Ctrl+Enter or Save, shows
- * what the server refused, asks before discarding changes, and deletes
- * after a confirmation.
+ * its fields and where they go. It keeps the values, saves with ⌘/Ctrl+Enter
+ * or the save button (a plain Enter never saves), shows what the server
+ * refused, asks before discarding changes, and deletes after a confirmation.
  */
 export function EditDialog<V>({
   title,
@@ -37,7 +48,6 @@ export function EditDialog<V>({
   onSave,
   onDelete,
   onClose,
-  aside,
 }: {
   title: string;
   saveLabel?: string;
@@ -47,8 +57,6 @@ export function EditDialog<V>({
   onSave: (values: V) => Promise<void>;
   onDelete?: { label: string; run: () => Promise<void> };
   onClose: () => void;
-  /** Entity-specific information under the fields, such as a preview. */
-  aside?: (values: V, changed: boolean) => ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -57,6 +65,8 @@ export function EditDialog<V>({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState<"discard" | "delete" | null>(null);
+  // Optional fields the user asked for while still empty.
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   const changed = JSON.stringify(values) !== JSON.stringify(initial);
 
   useEffect(() => {
@@ -92,6 +102,47 @@ export function EditDialog<V>({
   const set = (patch: Partial<V>) => {
     setValues((v) => ({ ...v, ...patch }));
   };
+  const close = () => {
+    if (changed) setAsking("discard");
+    else onClose();
+  };
+
+  const render = (field: Field<V>) => {
+    if ("render" in field) {
+      return <div key={field.key}>{field.render(values, set)}</div>;
+    }
+    const value = String(values[field.key] ?? "");
+    if (field.optional && !value && !revealed.has(field.key)) {
+      return (
+        <button
+          key={field.key}
+          type="button"
+          className={`ghost ${styles.add ?? ""}`}
+          onClick={() => {
+            setRevealed((r) => new Set(r).add(field.key));
+          }}
+        >
+          Add {field.label.toLowerCase()}
+        </button>
+      );
+    }
+    return (
+      <input
+        key={field.key}
+        aria-label={field.label}
+        type={field.type}
+        value={value}
+        placeholder={field.placeholder ?? field.label}
+        autoFocus={revealed.has(field.key)}
+        className={field.optional ? styles.quiet : undefined}
+        onChange={(e) => {
+          set({ [field.key]: e.target.value } as Partial<V>);
+        }}
+      />
+    );
+  };
+  const at = (placement: Placement) =>
+    fields.filter((f) => f.placement === placement).map(render);
 
   return (
     <dialog
@@ -101,34 +152,28 @@ export function EditDialog<V>({
       onCancel={(e) => {
         // Escape: never lose changes without asking.
         e.preventDefault();
-        if (changed) setAsking("discard");
-        else onClose();
+        close();
       }}
     >
-      <form ref={form} onSubmit={submit}>
-        <h2 id={`${id}-title`}>{title}</h2>
-        <div className={styles.fields}>
-          {fields.map((field) =>
-            "render" in field ? (
-              <div key={field.key} className={styles.wide}>
-                {field.render(values, set)}
-              </div>
-            ) : (
-              <label key={field.key} className={styles.field}>
-                <span>{field.label}</span>
-                <input
-                  type={field.type}
-                  value={String(values[field.key] ?? "")}
-                  placeholder={field.placeholder}
-                  onChange={(e) => {
-                    set({ [field.key]: e.target.value } as Partial<V>);
-                  }}
-                />
-              </label>
-            ),
-          )}
+      <form
+        ref={form}
+        onSubmit={submit}
+        onKeyDown={(e) => {
+          // Only ⌘/Ctrl+Enter saves: a stray Enter never writes.
+          const target = e.target as HTMLElement;
+          if (e.key === "Enter" && target.tagName === "INPUT") {
+            e.preventDefault();
+          }
+        }}
+      >
+        <h2 id={`${id}-title`} className={styles.eyebrow}>
+          {title}
+        </h2>
+        <div className={styles.top}>
+          <div className={styles.title}>{at("title")}</div>
+          <div className={styles.corner}>{at("corner")}</div>
         </div>
-        {aside?.(values, changed)}
+        <div className={styles.body}>{at("body")}</div>
         {error && (
           <p role="alert" className={styles.error}>
             {error}
@@ -185,15 +230,10 @@ export function EditDialog<V>({
                   Delete
                 </button>
               )}
-              <span className={styles.hint}>⌘/Ctrl Enter to save</span>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => {
-                  if (changed) setAsking("discard");
-                  else onClose();
-                }}
-              >
+              <span className={styles.hint}>
+                ⌘ Enter to {saveLabel.toLowerCase()}
+              </span>
+              <button type="button" className="ghost" onClick={close}>
                 Cancel
               </button>
               <button className="primary" disabled={!changed || busy}>

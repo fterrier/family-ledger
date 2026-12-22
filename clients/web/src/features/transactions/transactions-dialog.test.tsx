@@ -49,7 +49,7 @@ describe("Edit dialog for a transaction", () => {
       .toHaveValue("Assets:Bank");
     await expect
       .element(dialog(screen).getByLabelText("Posting 2 amount"))
-      .toHaveValue("100");
+      .toHaveValue("100.00"); // formatted while not being edited
     await expect
       .element(dialog(screen).getByRole("button", { name: "Save" }))
       .toBeDisabled();
@@ -80,7 +80,6 @@ describe("Edit dialog for a transaction", () => {
     await dialog(screen).getByLabelText("Date").fill("2026-03-05");
     await dialog(screen).getByLabelText("Payee").fill("Migros City");
     await dialog(screen).getByLabelText("Posting 2 amount").fill("60");
-    await dialog(screen).getByRole("button", { name: "Add posting" }).click();
     await dialog(screen)
       .getByLabelText("Posting 3 account")
       .fill("Expenses:Household");
@@ -98,6 +97,66 @@ describe("Edit dialog for a transaction", () => {
       ["Expenses:Household", "40"],
     ]);
     await expect.element(grid(screen).getByText("Migros City")).toBeVisible();
+  });
+
+  test("a new line is always ready after the last one", async () => {
+    migros();
+    const screen = await renderApp();
+    await open(screen);
+
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 3 account"))
+      .toHaveValue("");
+    await dialog(screen)
+      .getByLabelText("Posting 3 account")
+      .fill("Expenses:Household");
+
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 4 account"))
+      .toHaveValue("");
+  });
+
+  test("the unassigned rest can be assigned to a new line", async () => {
+    migros();
+    const screen = await renderApp();
+    await open(screen);
+    await dialog(screen).getByLabelText("Posting 2 amount").fill("60");
+
+    await dialog(screen).getByRole("button", { name: "Assign" }).click();
+
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 3 amount"))
+      .toHaveValue("40.00");
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 3 account"))
+      .toHaveFocus();
+  });
+
+  test("an amount being edited shows its exact text", async () => {
+    migros();
+    const screen = await renderApp();
+    await open(screen);
+
+    await dialog(screen).getByLabelText("Posting 1 amount").click();
+
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 1 amount"))
+      .toHaveValue("-100");
+  });
+
+  test("Enter in an amount goes to the next line, it never saves", async () => {
+    migros();
+    const screen = await renderApp();
+    await open(screen);
+
+    await dialog(screen).getByLabelText("Posting 1 amount").fill("-90");
+    await userEvent.keyboard("{Enter}");
+
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 2 account"))
+      .toHaveFocus();
+    await expect.element(dialog(screen)).toBeVisible();
+    expect(ledger.transactions[0]?.etag).toBe('"1"');
   });
 
   test("removes a posting; Ctrl+Enter saves", async () => {

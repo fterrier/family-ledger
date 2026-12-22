@@ -1404,6 +1404,7 @@ export function TransactionsPage() {
             transaction={opened.transaction}
             date={opened.date}
             symbol={transactions[0]?.postings[0]?.units.symbol ?? "CHF"}
+            known={transactions}
             accounts={accounts}
             recent={recent}
             onSave={async (body, mask) => {

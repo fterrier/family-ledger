@@ -235,9 +235,13 @@ transaction. Inline:
 
 One dialog for every kind of entry (`components/edit-dialog.tsx`, like the Sheets
 client's edit sidebar): each entity declares only its fields (a typed input, or
-its own editor), and the dialog keeps the values, saves with **Save** or
-`⌘/Ctrl+Enter`, shows what the server refused and stays open, asks before
-discarding changes (`Esc`, Cancel), and deletes after a confirmation.
+its own editor) and where they go, so every entry reads alike: a **title** (the
+entry's headline, large and borderless, with optional quieter fields under it
+behind "Add …"), a **corner** chip (the date) and the **body**. Inputs show no
+box until hovered or edited. The dialog keeps the values, saves with **Save**
+or `⌘/Ctrl+Enter` (a plain `Enter` never saves), shows what the server refused
+and stays open, asks before discarding changes (`Esc`, Cancel), and deletes
+after a confirmation.
 
 - **transaction** (the line's **Edit** button, or `e` on it): date, payee,
   narration and the postings table (account, amount, currency, cost, price;
@@ -248,8 +252,19 @@ discarding changes (`Esc`, Cancel), and deletes after a confirmation.
   line under the cursor; or the **+ New** line that appears when hovering the
   boundary above a transaction, dated like it): the same fields, created with
   `POST /transactions`; undo deletes it
-- a posting line left without an amount takes the rest (the server fills it
-  in); a line with neither account nor amount is left out
+- transaction: the payee is the title (suggesting payees used before), the
+  narration under it, the date in the corner; the postings are laid out like
+  journal lines, amounts formatted except while edited; an empty line is
+  always ready after the last one (no "add" button), `Enter` moves account →
+  amount → next line; cost and price, and Remove, show per line on demand
+- a posting line left without an amount takes the rest: the server fills it in
+  and the preview's amount shows faintly in it; a line with neither account nor
+  amount is left out
+- the server's remainder is the last line ("Unassigned", in amber); **Assign**
+  puts it in the empty line and moves to its account
+- a payee picked on an entry without accounts offers the accounts its last
+  transaction used (**Use these accounts**): an explicit choice, never applied
+  on its own
 - the remainder under the postings is the server's: a `validate_only` `PATCH`
   (without the etag) or `POST` previews the draft a moment after each change
   and shows its unassigned postings, or what it refuses; the browser only

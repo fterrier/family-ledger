@@ -59,6 +59,8 @@ export function AccountPicker({
   // What was typed, which the list follows (the box may hold a suggestion).
   const [query, setQuery] = useState(() => String(value ?? defaultValue ?? ""));
   const [focused, setFocused] = useState(false);
+  // Closed by a click on a suggestion, until the next keystroke.
+  const [picked, setPicked] = useState(false);
   const [highlight, setHighlight] = useState(-1);
 
   const open = useMemo(
@@ -70,7 +72,7 @@ export function AccountPicker({
     [query, options],
   );
   const active = open[highlight];
-  const shown = focused && open.length + closed.length > 0;
+  const shown = focused && !picked && open.length + closed.length > 0;
   const optionId = (i: number) => `${id}-option-${String(i)}`;
 
   useEffect(() => {
@@ -104,6 +106,7 @@ export function AccountPicker({
         {...(value === undefined ? { defaultValue } : { value })}
         style={{ ...style, anchorName: anchor }}
         onChange={(e) => {
+          setPicked(false);
           setQuery(e.target.value);
           setHighlight(-1);
           onValueChange?.(e.target.value);
@@ -156,6 +159,7 @@ export function AccountPicker({
               aria-selected={i === highlight}
               onClick={() => {
                 fill(match.name);
+                setPicked(true);
                 if (inputRef.current) onPick?.(inputRef.current);
               }}
             >

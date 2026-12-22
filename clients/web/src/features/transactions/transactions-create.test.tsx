@@ -41,9 +41,13 @@ describe("New transaction", () => {
     await expect
       .element(dialog(screen).getByLabelText("Payee"))
       .toHaveValue("");
+    // One line to start; the next appears as soon as it is typed in.
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 1 account"))
+      .toHaveValue("");
     await expect
       .element(dialog(screen).getByLabelText("Posting 2 account"))
-      .toHaveValue("");
+      .not.toBeInTheDocument();
     await expect
       .element(dialog(screen).getByRole("button", { name: "Delete" }))
       .not.toBeInTheDocument();
@@ -59,6 +63,10 @@ describe("New transaction", () => {
     await expect
       .element(dialog(screen).getByRole("status", { name: "Remainder" }))
       .toMatchTextContent(/Balanced/);
+    // What the server fills in shows in the empty amount.
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 2 amount"))
+      .toHaveAttribute("placeholder", "12.50");
     expect(ledger.transactions).toHaveLength(0);
   });
 
@@ -91,11 +99,58 @@ describe("New transaction", () => {
     const screen = await renderApp();
     await screen.getByRole("button", { name: "New transaction" }).click();
     await fill(screen);
-    await dialog(screen).getByRole("button", { name: "Add posting" }).click();
 
     await dialog(screen).getByRole("button", { name: "Create" }).click();
 
     await expect.poll(() => created()?.postings).toHaveLength(2);
+  });
+
+  test("suggests payees used before, and offers their accounts", async () => {
+    addTransaction("2025-11-20", "Migros", [
+      ["Assets:Bank", "-5"],
+      ["Expenses:Food", "5"],
+    ]);
+    const screen = await renderApp();
+    await expect.element(grid(screen).getByText("Migros")).toBeVisible();
+    await screen.getByRole("button", { name: "New transaction" }).click();
+
+    await dialog(screen).getByLabelText("Payee").fill("mig");
+    await dialog(screen).getByRole("option", { name: "Migros" }).click();
+    await dialog(screen)
+      .getByRole("button", { name: "Use the accounts of Migros" })
+      .click();
+
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 1 account"))
+      .toHaveValue("Assets:Bank");
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 2 account"))
+      .toHaveValue("Expenses:Food");
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 1 amount"))
+      .toHaveValue("");
+  });
+
+  test("narration and cost or price are added only when needed", async () => {
+    accounts();
+    const screen = await renderApp();
+    await screen.getByRole("button", { name: "New transaction" }).click();
+    await expect
+      .element(dialog(screen).getByLabelText("Narration"))
+      .not.toBeInTheDocument();
+
+    await dialog(screen).getByRole("button", { name: "Add narration" }).click();
+    await dialog(screen).getByLabelText("Narration").fill("Bread");
+    await fill(screen);
+    await dialog(screen)
+      .getByRole("button", { name: "Add cost or price to posting 1" })
+      .click();
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 1 price"))
+      .toBeVisible();
+    await dialog(screen).getByRole("button", { name: "Create" }).click();
+
+    await expect.poll(created).toMatchObject({ narration: "Bread" });
   });
 
   test("the + between lines opens it dated like the line below", async () => {

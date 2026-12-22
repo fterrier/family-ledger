@@ -1,65 +1,126 @@
-.postings {
-  margin: 4px 0 0;
-  padding: 0;
-  border: 0;
-}
-.postings legend {
-  margin-bottom: 6px;
-  padding: 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 550;
-}
-.head,
-.posting {
+/* Postings, laid out like the journal's lines. */
+.table {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) 120px 76px 120px 120px 72px;
-  gap: 6px;
+}
+.line {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 200px 200px 76px;
+  gap: 8px;
   align-items: center;
+  min-height: 38px;
+  border-bottom: 1px solid var(--border);
 }
 .head {
-  padding: 0 2px 4px;
+  min-height: 28px;
   color: var(--faint);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
-.posting {
-  margin-bottom: 6px;
+.head span {
+  padding: 0 9px;
 }
-.posting input {
+.right {
+  text-align: right;
+}
+.line input {
   width: 100%;
   min-width: 0;
 }
-.number {
+/* The amount and its currency, as one field. */
+.amount {
+  display: flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+.amount:hover {
+  border-color: var(--border);
+}
+.amount:focus-within {
+  border-color: var(--accent);
+}
+.line .amount input,
+.line .amount input:hover,
+.line .amount input:focus {
+  border-color: transparent;
+  box-shadow: none;
+}
+.amount:focus-within {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.amount input:first-child {
   text-align: right;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.postings .add {
-  margin-top: 2px;
-  padding-left: 0;
+.amount input::placeholder {
+  color: var(--faint);
+  font-weight: 400;
+}
+.line .symbol {
+  flex: none;
+  width: 48px;
+  padding-left: 2px;
+  color: var(--faint);
+  font-size: 12px;
+}
+.cost {
+  display: flex;
+  gap: 4px;
+}
+.cost input {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+/* Line actions show on the line being hovered or edited. */
+.onHover {
+  color: var(--faint);
+  font-weight: 500;
+  opacity: 0;
+}
+.line:hover .onHover,
+.line:focus-within .onHover {
+  opacity: 1;
+}
+.onHover:hover {
   color: var(--accent);
 }
-.remainder .posting {
+/* The server's remainder: the last line, until assigned. */
+.remainder .line {
+  border-bottom: 0;
   color: var(--warn);
-  font-weight: 560;
 }
 .unassigned {
-  padding-left: 11px;
+  padding-left: 9px;
   font-style: italic;
+  font-weight: 560;
 }
-/* Lined up with the inputs' text. */
-.remainder .number {
-  padding-right: 11px;
+.rest {
+  padding-right: 9px;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-.symbol {
-  padding-left: 11px;
+.restSymbol {
+  display: inline-block;
+  width: 44px;
+  padding-left: 6px;
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+.remainder .assign {
+  padding-left: 9px;
+  color: var(--accent);
 }
 .note {
   display: block;
-  margin-top: 4px;
-  color: var(--muted);
+  padding: 8px 9px 0;
+  color: var(--ok);
+  font-size: 13px;
 }
 .problem {
   margin: 10px 0 0;
@@ -67,4 +128,24 @@
   border-radius: var(--radius-sm);
   background: var(--danger-soft);
   color: var(--danger);
+}
+/* The accounts the payee used last time, offered under the empty line. */
+.template {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 9px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.template span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.template .use {
+  flex: none;
+  color: var(--accent);
 }

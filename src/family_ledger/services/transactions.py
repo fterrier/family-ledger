@@ -515,11 +515,16 @@ def _import_metadata_ids(payload: TransactionCreate | TransactionNormalizeData) 
 def create_transaction(
     session: Session,
     payload: TransactionCreate | TransactionNormalizeData,
+    validate_only: bool = False,
 ) -> TransactionResource:
     _check_source_ids_available(session, _import_metadata_ids(payload))
     transaction = persist_transaction(session, payload)
-    commit_or_raise(session)
-    return serialize_transaction(_reload_transaction_by_id(session, transaction.id))
+    commit_or_raise(session, flush_only=validate_only)
+    created = serialize_transaction(_reload_transaction_by_id(session, transaction.id))
+    if validate_only:
+        # AIP-163, as for an update: every check, nothing stored (ADR 0014).
+        session.rollback()
+    return created
 
 
 TRANSACTION_UPDATE_FIELDS = (

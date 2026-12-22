@@ -2337,7 +2337,10 @@ export interface operations {
   };
   create_transaction_transactions_post: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Return the transaction without creating it. */
+        validate_only?: boolean;
+      };
       header?: {
         authorization?: string | null;
       };

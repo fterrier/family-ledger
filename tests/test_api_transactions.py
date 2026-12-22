@@ -391,14 +391,9 @@ def test_create_transaction_rejects_unknown_commodity() -> None:
 
 
 def _preview(client: TestClient, body: dict[str, Any]) -> Response:
-    """PATCH ?validate_only=true (AIP-163) on a transaction made from the
-    body's first posting: what saving `body` would store, without storing it."""
-    base = client.post(
-        "/transactions",
-        json={"transaction_date": body["transaction_date"], "postings": body["postings"][:1]},
-    )
-    assert base.status_code == 201, base.text
-    return client.patch(f"/{base.json()['name']}", json=body, params={"validate_only": "true"})
+    """POST ?validate_only=true (AIP-163): what creating `body` would store,
+    without storing it."""
+    return client.post("/transactions", json=body, params={"validate_only": "true"})
 
 
 def _migros(client: TestClient) -> dict[str, Any]:
@@ -431,6 +426,56 @@ def test_validate_only_returns_the_update_without_writing_it() -> None:
     # The preview reports the stored version, so a save may send it back.
     assert preview.json()["etag"] == before["etag"]
     assert preview.json()["update_time"] == before["update_time"]
+
+
+def test_validate_only_create_returns_the_transaction_without_storing_it() -> None:
+    client = make_client()
+    checking = create_account(client, "Assets:Bank:Checking")
+    food = create_account(client, "Expenses:Food")
+    create_commodity(client, "CHF")
+
+    preview = _preview(
+        client,
+        {
+            "transaction_date": "2026-04-19",
+            "payee": "Migros",
+            "postings": [
+                {"account": checking["name"], "units": {"amount": "-84.25", "symbol": "CHF"}},
+                {"account": food["name"], "units": {"amount": "80", "symbol": "CHF"}},
+            ],
+        },
+    )
+
+    assert preview.status_code == 200, preview.text
+    assert [(p["account"], p["units"]["amount"]) for p in preview.json()["postings"]] == [
+        (checking["name"], "-84.25"),
+        (food["name"], "80"),
+        (None, "4.25"),
+    ]
+    assert client.get("/transactions").json()["transactions"] == []
+
+
+def test_validate_only_create_checks_the_import_ids() -> None:
+    client = make_client()
+    created = _migros(client)
+    stored = client.get(f"/{created['name']}").json()
+    client.patch(
+        f"/{created['name']}",
+        json={"import_metadata": {"source_native_ids": ["zkb:1"]}},
+        params={"update_mask": "import_metadata"},
+    )
+
+    response = _preview(
+        client,
+        {
+            "transaction_date": "2026-04-19",
+            "import_metadata": {"source_native_ids": ["zkb:1"]},
+            "postings": [{**p, "units": p["units"]} for p in stored["postings"]],
+        },
+    )
+
+    assert response.status_code == 409, response.text
+    assert error_reason(response) == "ALREADY_EXISTS"
 
 
 def test_validate_only_checks_the_etag() -> None:

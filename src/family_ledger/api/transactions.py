@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from family_ledger.api._helpers import DbSession, UpdateMask
 from family_ledger.api.auth import require_api_token
@@ -60,8 +60,17 @@ def doctor_ledger(request: DoctorLedgerRequest, session: DbSession) -> DoctorLed
     response_model=TransactionResource,
     status_code=status.HTTP_201_CREATED,
 )
-def create_transaction(body: TransactionNormalizeData, session: DbSession) -> TransactionResource:
-    return transactions_service.create_transaction(session, body)
+def create_transaction(
+    body: TransactionNormalizeData,
+    session: DbSession,
+    response: Response,
+    validate_only: Annotated[
+        bool, Query(description="Return the transaction without creating it.")
+    ] = False,
+) -> TransactionResource:
+    if validate_only:
+        response.status_code = status.HTTP_200_OK  # nothing was created
+    return transactions_service.create_transaction(session, body, validate_only)
 
 
 @router.patch("/transactions/{transaction:path}", response_model=TransactionResource)

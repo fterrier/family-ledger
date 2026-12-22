@@ -162,6 +162,8 @@ weight in that currency (`converted_weights`).
 
 `PATCH /transactions/{transaction}?validate_only=true` (AIP-163) previews an edit: it runs every check and computation of the update, the etag check and balance filling included, and returns the transaction as it would be stored, then rolls back. Nothing is written; the returned `etag` and `update_time` are the stored ones, so a save may send the etag back.
 
+`POST /transactions?validate_only=true` previews a create the same way: every check of the create (source ids included) and balance filling, then a rollback. It answers `200` (not `201`) with the transaction as it would be created.
+
 `PATCH /transactions/{transaction}` writes only the masked fields (see [Updates](#updates-patch)). Source-id uniqueness is checked only when `import_metadata` is in the mask.
 
 A posting's `account` is optional; `null` represents money not yet assigned to any account. Whenever a transaction's postings are (re)written by any of the routes below, the server appends one additional `account: null` posting per currency if the given postings don't already sum to zero within tolerance — a transaction's stored postings are therefore always fully balanced. There is no separate `issues`/imbalance field on a transaction response; any structural gap is represented directly as an `account: null` posting. See [domain-model.md](domain-model.md) and ADR 0012.

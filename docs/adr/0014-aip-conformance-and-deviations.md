@@ -51,9 +51,9 @@ response shapes are gone. The price: the rollback only undoes database writes,
 so the transaction update path must stay free of side effects outside the
 database (external calls, caches, files). A preview also briefly holds the
 row lock of its etag check; it returns the stored `etag` and `update_time`,
-since the previewed version is never stored. Only transaction updates take `validate_only`, since
-only the mobile edit screen previews; other methods can add it when a client
-needs it.
+since the previewed version is never stored. Transaction creates and updates
+take `validate_only` (a create preview answers `200`, as nothing was created);
+other methods can add it when a client needs it.
 
 **Pagination (AIP-158).** An unset or zero `page_size` means the default and a
 negative one is an error. `next_page_token` is `""` on the last page.

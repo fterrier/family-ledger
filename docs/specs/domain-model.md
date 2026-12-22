@@ -140,5 +140,5 @@ Importer persistence is intentionally small.
 The following are derived outputs rather than canonical entities:
 
 - doctor issues
-- transaction previews returned by `PATCH /transactions/{transaction}?validate_only=true`
+- transaction previews returned by `POST /transactions?validate_only=true` and `PATCH /transactions/{transaction}?validate_only=true`
 - pad computations returned by `GET /accounts/{account}:pad`

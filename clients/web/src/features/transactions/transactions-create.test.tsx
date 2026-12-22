@@ -98,6 +98,29 @@ describe("New transaction", () => {
     await expect.poll(() => created()?.postings).toHaveLength(2);
   });
 
+  test("the + between lines opens it dated like the line below", async () => {
+    addTransaction("2025-11-20", "Migros", [
+      ["Assets:Bank", "-5"],
+      ["Expenses:Food", "5"],
+    ]);
+    addTransaction("2025-11-02", "Coop", [
+      ["Assets:Bank", "-7"],
+      ["Expenses:Food", "7"],
+    ]);
+    const screen = await renderApp();
+    const coop = grid(screen).getByRole("row", { name: /Coop/ }).first();
+    await expect.element(coop).toBeVisible();
+
+    await coop.hover();
+    await coop
+      .getByRole("button", { name: "New transaction on 2025-11-02" })
+      .click();
+
+    await expect
+      .element(dialog(screen).getByLabelText("Date"))
+      .toHaveValue("2025-11-02");
+  });
+
   test("n opens it dated like the line under the cursor", async () => {
     addTransaction("2025-11-20", "Migros", [
       ["Assets:Bank", "-5"],

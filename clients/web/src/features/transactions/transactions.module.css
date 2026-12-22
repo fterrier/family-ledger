@@ -196,6 +196,43 @@
     inset 2px 0 0 var(--accent),
     inset 0 1px 0 var(--border);
 }
+/* Between two lines: a band over the boundary that, hovered, draws an
+   insertion line with a "+ New" label. */
+.insert {
+  position: absolute;
+  inset-inline: 0;
+  top: -6px;
+  z-index: 2;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms 150ms;
+}
+.insert::before {
+  content: "";
+  position: absolute;
+  inset-inline: 30px 12px;
+  top: 5px;
+  border-top: 2px solid var(--accent);
+}
+.insert span {
+  position: absolute;
+  top: -1px;
+  left: 40px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+}
+.insert:hover {
+  opacity: 1;
+}
 /* Floats over the page, so selecting never moves the rows. */
 .bulkBar {
   position: fixed;

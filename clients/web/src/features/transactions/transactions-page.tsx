@@ -717,6 +717,7 @@ function JournalLine({
   onSplit,
   onUnsplit,
   onOpen,
+  onInsert,
   onSplitOff,
   onCancelSplit,
   selected,
@@ -736,6 +737,8 @@ function JournalLine({
   onSplit: () => void;
   /** Opens the edit dialog of the line's transaction. */
   onOpen: () => void;
+  /** Opens a new transaction dated like this line. */
+  onInsert: () => void;
   onUnsplit: () => void;
   /** On a split line: split off this (typed) amount. */
   onSplitOff: (value: string) => void;
@@ -763,6 +766,16 @@ function JournalLine({
         style={style}
       >
         <span role="gridcell" className={styles.check}>
+          {/* Hovering the boundary above the line offers a new one there. */}
+          <button
+            type="button"
+            className={styles.insert}
+            tabIndex={-1}
+            aria-label={`New transaction on ${transaction.transaction_date}`}
+            onClick={onInsert}
+          >
+            <span>+ New</span>
+          </button>
           <input
             type="checkbox"
             className={styles.checkbox}
@@ -1667,6 +1680,12 @@ export function TransactionsPage() {
                       }}
                       onOpen={() => {
                         edit(row.transaction);
+                      }}
+                      onInsert={() => {
+                        setOpened({
+                          transaction: null,
+                          date: row.transaction.transaction_date,
+                        });
                       }}
                       onSplitOff={(value) => {
                         if (row.kind !== "split") return;

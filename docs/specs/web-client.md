@@ -244,9 +244,10 @@ discarding changes (`Esc`, Cancel), and deletes after a confirmation.
   add and remove postings); saved in one `PATCH` with
   `update_mask=transaction_date,payee,narration,postings`, undoable like an
   inline edit
-- **new transaction** (the **New transaction** button, or `n`, dated like the
-  line under the cursor): the same fields, created with `POST /transactions`;
-  undo deletes it
+- **new transaction** (the **New transaction** button; `n`, dated like the
+  line under the cursor; or the **+ New** line that appears when hovering the
+  boundary above a transaction, dated like it): the same fields, created with
+  `POST /transactions`; undo deletes it
 - a posting line left without an amount takes the rest (the server fills it
   in); a line with neither account nor amount is left out
 - the remainder under the postings is the server's: a `validate_only` `PATCH`

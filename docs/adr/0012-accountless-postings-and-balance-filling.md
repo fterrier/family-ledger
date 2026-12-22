@@ -51,3 +51,7 @@ Negative:
 - `merge_transactions` initially shipped as the one write path that did *not* go through `persist_transaction` (so it did not guarantee full balance, and kept both sides' accountless postings verbatim) — since fixed to route through `persist_transaction` like every other write path (see the Decision section); no remaining exception.
 - (Fixed by ADR 0013.) Second-precision `update_time` meant two mutations within the same wall-clock second are indistinguishable to the concurrency precondition — acceptable for a single-user system; would need microsecond precision if that assumption changes.
 - Unsplitting a balancing posting with no merge target is a no-op *only on the resulting postings* (same accounts, same amounts) — `update_time` still bumps like any other mutation, and if that specific posting carried `entity_metadata`, it is not carried over to the re-synthesized replacement (the replacement is always a fresh, empty-metadata filler). Low practical risk today: `persist_transaction`'s own fillers never carry `entity_metadata` in the first place, so this only matters for an explicitly client-supplied accountless posting that happened to have metadata set.
+
+## Update (2026-12-22)
+
+Postings no longer have `entity_metadata` (a posting is part of its transaction, not an entity; migration `0017_drop_posting_metadata`). The caveats above about a removed or merged posting's metadata not being carried over no longer apply.

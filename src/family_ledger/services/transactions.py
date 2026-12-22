@@ -82,7 +82,7 @@ def _converted_weight(
 
 
 def _posting_payload_fields_from_orm(posting: Posting) -> dict[str, Any]:
-    """account/units/cost/price/entity_metadata — the fields common to
+    """account/units/cost/price — the fields common to
     building a full read response (serialize_transaction, which adds
     account_name/weight/converted_weights on top) and a write payload
     (merge_transactions) from an ORM Posting. narration is deliberately
@@ -96,7 +96,6 @@ def _posting_payload_fields_from_orm(posting: Posting) -> dict[str, Any]:
         "price": None
         if posting.price_per_unit is None
         else MoneyValue(amount=posting.price_per_unit, symbol=cast(str, posting.price_symbol)),
-        "entity_metadata": posting.entity_metadata,
     }
 
 
@@ -283,7 +282,6 @@ def persist_transaction(
                     cost_symbol=None if posting.cost is None else posting.cost.symbol,
                     price_per_unit=None if posting.price is None else posting.price.amount,
                     price_symbol=None if posting.price is None else posting.price.symbol,
-                    entity_metadata=posting.entity_metadata,
                 )
             )
 
@@ -325,7 +323,6 @@ def _posting_payload_from_orm(posting: Posting) -> PostingNormalizePayload:
         price=None
         if posting.price_per_unit is None
         else MoneyValue(amount=posting.price_per_unit, symbol=cast(str, posting.price_symbol)),
-        entity_metadata=posting.entity_metadata,
     )
 
 
@@ -485,10 +482,8 @@ def unsplit_transaction(
         # posting can be deleted outright with no merge target. Removing it
         # here just reopens the gap it was covering; the persist below will
         # re-synthesize an equivalent filler posting, so the resulting
-        # postings are unchanged (see persist_transaction) — but this isn't
-        # a no-op in every sense: update_time still bumps, and this specific
-        # posting's entity_metadata (if any) is not carried over to its
-        # replacement.
+        # postings are unchanged (see persist_transaction) — though
+        # update_time still bumps.
         if target.account is not None:
             raise ValidationError(
                 code="merge_target_not_found",

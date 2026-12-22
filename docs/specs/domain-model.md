@@ -50,7 +50,9 @@ Postings belong to transactions in explicit `posting_order` and carry:
 - optional narration
 - optional per-unit cost pair (amount + symbol)
 - optional per-unit price pair (amount + symbol)
-- `entity_metadata`
+
+A posting is part of its transaction, not an entity of its own: it has no
+`entity_metadata` (metadata belongs on the transaction).
 
 `source_native_id` is the minimal import lineage key used for idempotent create-or-skip imports. It may be supplied either directly on the transaction or inside `import_metadata`.
 

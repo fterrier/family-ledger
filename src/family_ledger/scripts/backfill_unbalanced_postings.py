@@ -54,7 +54,6 @@ def backfill_unbalanced_transaction_fillers(session: Session) -> int:
                     posting_order=next_order,
                     units_amount=-residuals[symbol],
                     units_symbol=symbol,
-                    entity_metadata={},
                 )
             )
             next_order += 1

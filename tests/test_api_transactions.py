@@ -62,6 +62,34 @@ def test_create_and_get_transaction() -> None:
     assert get_response.json()["postings"][1]["narration"] == "Produce"
 
 
+def test_postings_have_no_metadata_of_their_own() -> None:
+    # A posting is part of its transaction, not an entity: metadata lives on
+    # the transaction. A posting's metadata sent by an older client is ignored.
+    client = make_client()
+    bank = create_account(client, "Assets:Bank")
+    food = create_account(client, "Expenses:Food")
+    create_commodity(client, "CHF")
+
+    response = client.post(
+        "/transactions",
+        json={
+            "transaction_date": "2026-04-19",
+            "postings": [
+                {
+                    "account": bank["name"],
+                    "units": {"amount": "-5", "symbol": "CHF"},
+                    "entity_metadata": {"note": "ignored"},
+                },
+                {"account": food["name"], "units": {"amount": "5", "symbol": "CHF"}},
+            ],
+        },
+    )
+
+    assert response.status_code == 201
+    stored = client.get(f"/{response.json()['name']}").json()
+    assert all("entity_metadata" not in posting for posting in stored["postings"])
+
+
 def test_list_transactions_supports_filters_and_pagination() -> None:
     client = make_client()
 

@@ -912,10 +912,6 @@ export interface components {
       /** Account */
       account?: string | null;
       cost?: components["schemas"]["MoneyValue-Input"] | null;
-      /** Entity Metadata */
-      entity_metadata?: {
-        [key: string]: unknown;
-      };
       /** Narration */
       narration?: string | null;
       /** Price */
@@ -937,10 +933,6 @@ export interface components {
       account_name?: string | null;
       converted_weights?: components["schemas"]["MoneyValue-Output"] | null;
       cost?: components["schemas"]["MoneyValue-Output"] | null;
-      /** Entity Metadata */
-      entity_metadata?: {
-        [key: string]: unknown;
-      };
       /** Narration */
       narration?: string | null;
       price?: components["schemas"]["MoneyValue-Output"] | null;

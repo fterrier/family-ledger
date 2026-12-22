@@ -64,7 +64,6 @@ def _mk_posting(
         price_per_unit=price_per_unit,
         price_symbol=price_symbol,
         narration=narration,
-        entity_metadata={},
     )
     p.account = _mk_account(account_name)
     return p
@@ -297,7 +296,6 @@ def _mk_accountless_posting(
         units_amount=amount,
         units_symbol=symbol,
         narration=narration,
-        entity_metadata={},
     )
     p.account = None
     return p
@@ -563,14 +561,12 @@ def test_export_beancount_emits_transactions(export_session: Session) -> None:
         posting_order=1,
         units_amount=Decimal("-84.25"),
         units_symbol="CHF",
-        entity_metadata={},
     )
     p1.account = checking
     p2 = Posting(
         posting_order=2,
         units_amount=Decimal("84.25"),
         units_symbol="CHF",
-        entity_metadata={},
     )
     p2.account = food
 

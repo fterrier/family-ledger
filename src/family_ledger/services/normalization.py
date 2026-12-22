@@ -116,7 +116,6 @@ def normalize_transaction_payload(
                         narration=posting.narration,
                         cost=None,
                         price=None,
-                        entity_metadata=posting.entity_metadata,
                     )
                 )
         elif posting.units.symbol is None:
@@ -127,7 +126,6 @@ def normalize_transaction_payload(
                     narration=posting.narration,
                     cost=None,
                     price=None,
-                    entity_metadata=posting.entity_metadata,
                 )
             )
         elif posting.price is not None and posting.price.amount is None:
@@ -148,7 +146,6 @@ def normalize_transaction_payload(
                         amount=(-implied_weight / posting.units.amount),
                         symbol=symbol,
                     ),
-                    entity_metadata=posting.entity_metadata,
                 )
             )
         else:
@@ -166,7 +163,6 @@ def normalize_transaction_payload(
                     narration=posting.narration,
                     cost=posting.cost,
                     price=explicit_price,
-                    entity_metadata=posting.entity_metadata,
                 )
             )
 

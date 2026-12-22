@@ -55,7 +55,6 @@ class PostingPayload(BaseModel):
     # without the param, or when no price path exists for the weight's
     # currency. Response-only; ignored on input.
     converted_weights: MoneyValue | None = None
-    entity_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class ImportMetadata(BaseModel):
@@ -249,7 +248,6 @@ class PostingNormalizePayload(BaseModel):
     narration: str | None = None
     cost: MoneyValue | None = None
     price: MoneyValue | NormalizePriceValue | None = None
-    entity_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class TransactionNormalizeData(BaseModel):
@@ -379,8 +377,7 @@ class UnsplitTransactionRequest(BaseModel):
     # unassigned posting with no match just reopens the balance gap it was
     # covering — the next persist re-synthesizes an equivalent balancing
     # posting, so the *resulting postings* are unchanged (same accounts,
-    # same amounts) — the etag still changes as usual, and any
-    # entity_metadata on that specific posting is not carried over.
+    # same amounts) — the etag still changes as usual.
     # The etag of the TransactionResource this edit was based on. Required:
     # posting_index is only meaningful for a known version.
     etag: str

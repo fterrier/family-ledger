@@ -154,7 +154,6 @@ class Posting(Base):
     cost_symbol: Mapped[str | None] = mapped_column(Text, nullable=True)
     price_per_unit: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
     price_symbol: Mapped[str | None] = mapped_column(Text, nullable=True)
-    entity_metadata: Mapped[dict[str, Any]] = mapped_column(json_type, default=dict)
 
     transaction: Mapped[Transaction] = relationship(back_populates="postings")
     account: Mapped[Account | None] = relationship(back_populates="postings")

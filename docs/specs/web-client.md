@@ -217,7 +217,8 @@ transaction. Inline:
 - the account and the narration of a posting (`update_mask=postings`); an
   unassigned posting has no narration (the server re-fills it)
 - **split** a posting: the size typed is carved off it, signed like it, into a
-  new unassigned posting (`POST /transactions/{t}:split`); **unsplit** merges a
+  new unassigned posting (`POST /transactions/{t}:split`); the browser only
+  checks it is a number, as the Sheets client does; **unsplit** merges a
   posting back into a matching one (`:unsplit`, the server picks it)
 - unassigned postings are left out of the request; the server re-fills whatever
   remainder is still unassigned

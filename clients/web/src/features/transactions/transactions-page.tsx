@@ -307,18 +307,13 @@ function toEdit(
 }
 
 /** The amount to split off a posting, signed like it (only its size is
- * typed), or an error when it isn't a part of the posting. */
+ * typed), or an error when it isn't a number. The server checks the rest. */
 function toSplitAmount(posting: Posting, value: string): string | Error {
-  const total = posting.units.amount;
-  const size = value.replace(/^-/, "");
-  if (
-    !AMOUNT.test(size) ||
-    Number(size) <= 0 ||
-    Number(size) >= Math.abs(Number(total))
-  ) {
-    return new Error(`Split off part of ${total}, not "${value}".`);
+  const size = value.trim().replace(/^-/, "");
+  if (!AMOUNT.test(size)) {
+    return new Error(`Enter an amount to split off, like 30, not "${value}".`);
   }
-  return total.startsWith("-") ? `-${size}` : size;
+  return posting.units.amount.startsWith("-") ? `-${size}` : size;
 }
 
 function CellInput({

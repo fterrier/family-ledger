@@ -59,17 +59,24 @@ describe("Split", () => {
     ]);
   });
 
-  test("refuses an amount that is not part of the posting", async () => {
+  test("refuses only what is not a number; the server decides the rest", async () => {
     migros();
     const screen = await renderApp();
 
-    for (const amount of ["0", "abc", "100", "150"]) {
-      await split(screen, /Expenses:Food/, amount);
-      await expect
-        .element(screen.getByRole("alert"))
-        .toMatchTextContent(/Split off part of 100/);
-    }
+    await split(screen, /Expenses:Food/, "abc");
+    await expect
+      .element(screen.getByRole("alert"))
+      .toMatchTextContent(/Enter an amount to split off, like 30, not "abc"\./);
     expect(ledger.transactions[0]?.etag).toBe('"1"');
+
+    await screen.getByLabelText("Amount to split off").fill("150");
+    await userEvent.keyboard("{Enter}");
+
+    await expect.poll(postingsOf).toEqual([
+      ["Assets:Bank", "-100"],
+      ["Expenses:Food", "-50"],
+      [null, "150"],
+    ]);
   });
 
   test("s splits the posting under the cursor; Escape cancels", async () => {

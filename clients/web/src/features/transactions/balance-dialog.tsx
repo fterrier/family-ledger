@@ -94,7 +94,6 @@ export function BalanceDialog({
             <div className={styles.amount}>
               <AmountInput
                 aria-label="Amount"
-                placeholder="0.00"
                 value={draft.amount}
                 onValue={(amount) => {
                   set({ amount });

@@ -23,6 +23,8 @@ import {
 } from "./account-picker";
 import styles from "./transactions.module.css";
 import { cx } from "../../lib/cx";
+import { RowButton } from "../../components/list";
+import list from "../../components/list.module.css";
 
 /** The cell being edited; `seed` replaces its value when editing started by
  * typing on it. */
@@ -296,7 +298,7 @@ function Narration({
       tabIndex={-1}
       className={cx(
         "ghost",
-        styles.reveal,
+        list.reveal,
         edit.active === "narration" && styles.active,
       )}
       onClick={() => {
@@ -378,7 +380,7 @@ function EntryLine({
       className={cx(styles.row, styles.entry, failed && styles.failed)}
     >
       <span role="gridcell" />
-      <span role="gridcell" className={styles.date}>
+      <span role="gridcell" className={list.date}>
         {date}
       </span>
       <span role="gridcell" className={styles.description}>
@@ -394,16 +396,10 @@ function EntryLine({
       <span role="gridcell" className={styles.annotation}>
         {annotation}
       </span>
-      <span role="gridcell" className={styles.actions}>
-        <button
-          type="button"
-          className={cx("ghost", styles.reveal)}
-          aria-label={editLabel}
-          title="Edit (e)"
-          onClick={onOpen}
-        >
+      <span role="gridcell" className={list.actions}>
+        <RowButton label={editLabel} title="Edit (e)" onClick={onOpen}>
           Edit
-        </button>
+        </RowButton>
       </span>
     </GridRow>
   );
@@ -554,7 +550,7 @@ export function JournalLine({
             }}
           />
         </span>
-        <span role="gridcell" className={styles.date}>
+        <span role="gridcell" className={list.date}>
           {transaction.transaction_date}
         </span>
         <span role="gridcell" className={styles.description}>
@@ -571,15 +567,13 @@ export function JournalLine({
         </span>
         <span role="gridcell" />
         <span role="gridcell" />
-        <span role="gridcell" className={styles.actions}>
-          <button
-            type="button"
-            className={cx("ghost", styles.reveal)}
+        <span role="gridcell" className={list.actions}>
+          <RowButton
             title="Edit dates, amounts and postings (e)"
             onClick={onOpen}
           >
             Edit
-          </button>
+          </RowButton>
         </span>
       </GridRow>
     );
@@ -624,25 +618,21 @@ export function JournalLine({
       <span role="gridcell" className={styles.annotation}>
         <Annotation posting={posting} />
       </span>
-      <span role="gridcell" className={styles.actions}>
+      <span role="gridcell" className={list.actions}>
         {transaction.postings.length > 2 && (
-          <button
-            type="button"
-            className={cx("ghost", styles.reveal)}
+          <RowButton
             title="Merge this posting back into a matching one"
             onClick={onUnsplit}
           >
             Unsplit
-          </button>
+          </RowButton>
         )}
-        <button
-          type="button"
-          className={cx("ghost", styles.reveal)}
+        <RowButton
           title="Split off part of this posting into a new one (s)"
           onClick={onSplit}
         >
           Split
-        </button>
+        </RowButton>
       </span>
     </GridRow>
   );

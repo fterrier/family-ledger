@@ -44,48 +44,22 @@
 
 /* Grid */
 .grid {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  font-variant-numeric: tabular-nums;
+  composes: scroll from "../../components/list.module.css";
 }
 .row {
-  display: grid;
+  composes: row from "../../components/list.module.css";
   grid-template-columns:
     28px 104px minmax(240px, 1fr) 180px minmax(160px, 260px)
     128px;
-  align-items: center;
-  height: 36px;
-  padding: 0 12px 0 6px;
-  white-space: nowrap;
 }
-.row > * {
-  min-width: 0;
-  padding: 0 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
+/* Placed by the virtual list. */
 .body {
+  composes: body from "../../components/list.module.css";
   position: relative;
 }
 .body .row {
   position: absolute;
   inset-inline: 0;
-}
-.body .row:hover {
-  background: var(--hover);
 }
 .band {
   background: var(--surface-2);
@@ -216,11 +190,6 @@
 .line {
   height: 30px;
 }
-.date {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12.5px;
-}
 .description {
   display: flex;
   align-items: center;
@@ -235,22 +204,6 @@
 .annotation {
   color: var(--muted);
   font-size: 12.5px;
-}
-.actions {
-  display: flex;
-  justify-content: flex-end;
-}
-.actions {
-  gap: 4px;
-}
-.actions button {
-  height: 24px;
-  padding: 0 8px;
-  font-size: 12px;
-}
-.actions button:hover {
-  border-color: var(--border);
-  background: var(--surface);
 }
 /* The split line: a form laid out on the row's own columns. */
 .contents {
@@ -281,13 +234,6 @@
   padding: 0 6px;
   font-weight: 500;
   font-size: 12.5px;
-}
-.reveal {
-  opacity: 0;
-}
-.row:hover .reveal,
-.reveal:focus-visible {
-  opacity: 1;
 }
 .narration {
   color: var(--muted);
@@ -337,11 +283,6 @@
   height: 6px;
   border-radius: 50%;
   background: currentColor;
-}
-.status {
-  padding: 48px 16px;
-  text-align: center;
-  color: var(--muted);
 }
 .currency::placeholder {
   text-transform: none;

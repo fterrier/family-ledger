@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { RowButton } from "../../components/list";
+import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
 import { cx } from "../../lib/cx";
 import { useAccounts, useLedgerWrites } from "../transactions/api";
@@ -54,49 +56,59 @@ export function AccountsPage() {
         </div>
       )}
       <Card>
-        <div className={styles.scroll}>
-          <table role="treegrid" aria-label="Accounts" className={styles.tree}>
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th className={styles.when}>Opens</th>
-                <th className={styles.when}>Closes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.path}
-                  aria-level={row.depth + 1}
-                  className={cx(!row.account && styles.group)}
+        <div role="treegrid" aria-label="Accounts" className={list.scroll}>
+          <div role="rowgroup" className={list.head}>
+            <div role="row" className={styles.row}>
+              <span role="columnheader">Account</span>
+              <span role="columnheader">Opens</span>
+              <span role="columnheader">Closes</span>
+              <span role="columnheader" />
+            </div>
+          </div>
+          {accounts.isPending && (
+            <p className={list.status}>Loading accounts…</p>
+          )}
+          <div role="rowgroup" className={list.body}>
+            {rows.map(({ path, label, depth, account }) => (
+              <div
+                key={path}
+                role="row"
+                aria-level={depth + 1}
+                className={cx(
+                  styles.row,
+                  styles.line,
+                  !account && styles.group,
+                )}
+              >
+                <span
+                  role="gridcell"
+                  title={path}
+                  style={{ paddingLeft: 8 + depth * 20 }}
                 >
-                  <td style={{ paddingLeft: 16 + row.depth * 20 }}>
-                    {row.account ? (
-                      <button
-                        type="button"
-                        className={styles.name}
-                        aria-label={`Edit account ${row.path}`}
-                        title={row.path}
-                        onClick={() => {
-                          setOpened({ account: row.account });
-                        }}
-                      >
-                        {row.label}
-                      </button>
-                    ) : (
-                      row.label
-                    )}
-                  </td>
-                  <td className={styles.date}>
-                    {row.account?.effective_start_date}
-                  </td>
-                  <td className={styles.date}>
-                    {row.account?.effective_end_date}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  {label}
+                </span>
+                <span role="gridcell" className={list.date}>
+                  {account?.effective_start_date}
+                </span>
+                <span role="gridcell" className={list.date}>
+                  {account?.effective_end_date}
+                </span>
+                <span role="gridcell" className={list.actions}>
+                  {account && (
+                    <RowButton
+                      label={`Edit account ${path}`}
+                      title="Edit name and dates"
+                      onClick={() => {
+                        setOpened({ account });
+                      }}
+                    >
+                      Edit
+                    </RowButton>
+                  )}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </Card>
     </Page>

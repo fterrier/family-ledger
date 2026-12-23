@@ -48,6 +48,29 @@ describe("Accounts", () => {
       .toMatchTextContent(/2021-05-01.*2025-12-31/);
   });
 
+  test("a row is edited like a ledger line: hovered, it shows Edit at its end", async () => {
+    addAccount("Expenses:Food");
+    const screen = await renderApp({ url: "/accounts" });
+    const food = row(screen, "Food");
+    const edit = food.getByRole("button", {
+      name: "Edit account Expenses:Food",
+    });
+
+    await expect.element(edit).toHaveTextContent("Edit");
+    // The name is plain text: Edit is the row's only button, in its last cell.
+    expect(food.getByRole("button").elements()).toHaveLength(1);
+    expect(food.getByRole("gridcell").last().element()).toContainElement(
+      edit.element(),
+    );
+    expect(getComputedStyle(edit.element()).opacity).toBe("0");
+    const resting = getComputedStyle(food.element()).backgroundColor;
+
+    await food.hover();
+
+    await expect.poll(() => getComputedStyle(edit.element()).opacity).toBe("1");
+    expect(getComputedStyle(food.element()).backgroundColor).not.toBe(resting);
+  });
+
   test("an account's dates are changed in its dialog", async () => {
     addAccount("Expenses:Food", { start: "2020-01-01" });
     const screen = await renderApp({ url: "/accounts" });

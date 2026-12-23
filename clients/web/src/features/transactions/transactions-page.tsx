@@ -68,6 +68,7 @@ import {
 } from "./journal-lines";
 import { EntryDialog, type Opened } from "./entry-dialog";
 import styles from "./transactions.module.css";
+import list from "../../components/list.module.css";
 
 const NO_ACCOUNTS: Account[] = [];
 const HEADER_HEIGHT = 36;
@@ -727,7 +728,7 @@ export function TransactionsPage() {
             )}
             onKeyDown={onGridKey}
           >
-            <div role="rowgroup" className={styles.head}>
+            <div role="rowgroup" className={list.head}>
               <div role="row" className={styles.row}>
                 <span role="columnheader" className={styles.check}>
                   <SelectAll
@@ -748,10 +749,10 @@ export function TransactionsPage() {
               </div>
             </div>
             {showTransactions && query.isPending && (
-              <p className={styles.status}>Loading transactions…</p>
+              <p className={list.status}>Loading transactions…</p>
             )}
             {loaded && rows.length === 0 && (
-              <p className={styles.status}>
+              <p className={list.status}>
                 {issuesView
                   ? "No issues match these filters."
                   : showTransactions

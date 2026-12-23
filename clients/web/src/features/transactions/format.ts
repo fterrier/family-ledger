@@ -10,3 +10,17 @@ export const formatAmount = (amount: string) =>
 
 export const money = (m: { amount: string; symbol: string }) =>
   `${formatAmount(m.amount)} ${m.symbol}`;
+
+/** A failed balance check as the doctor details it: the actual balance
+ * and the difference, both as the server sent them. Short enough for a
+ * journal line. */
+export const balanceOff = (
+  details: Partial<Record<string, string>> | undefined,
+  symbol: string,
+) =>
+  details?.actual_amount
+    ? `Actual ${money({
+        amount: details.actual_amount,
+        symbol: details.symbol ?? symbol,
+      })}, off by ${formatAmount(details.diff ?? "")}`
+    : null;

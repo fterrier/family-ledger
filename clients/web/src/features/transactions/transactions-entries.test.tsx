@@ -147,9 +147,7 @@ describe("Balances", () => {
     const balance = dialog(screen, "Edit balance");
 
     await expect
-      .element(
-        balance.getByText("The ledger has 90.00 CHF here, off by -10.00"),
-      )
+      .element(balance.getByText("Actual 90.00 CHF, off by -10.00"))
       .toBeVisible();
     await expect
       .element(balance.getByLabelText("Amount"))

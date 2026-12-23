@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { EditDialog, type Field } from "../../components/edit-dialog";
-import { AccountPicker } from "./account-picker";
 import { AMOUNT, AmountInput } from "./amount-input";
 import type { BalanceInput, DoctorIssue } from "./api";
-import { type Account, accountOptionsFor } from "./edit";
-import { formatAmount, money } from "./format";
+import type { Account } from "./edit";
+import { AccountField, type EntryProps, findAccount } from "./entry-fields";
+import { balanceOff } from "./format";
 import type { BalanceAssertion } from "./rows";
 import styles from "./transaction-dialog.module.css";
 
@@ -15,17 +15,14 @@ type Draft = {
   symbol: string;
 };
 
-type Kinds = Parameters<typeof EditDialog>[0]["kinds"];
-
 /** The assertion the draft describes, or what is wrong with it (light
  * checks only: the server validates the rest). */
 function fromDraft(
   draft: Draft,
   accounts: readonly Account[],
 ): BalanceInput | Error {
-  const name = draft.account.trim();
-  const account = accounts.find((a) => a.account_name === name);
-  if (!account) return new Error(`No account "${name}".`);
+  const account = findAccount(accounts, draft.account);
+  if (account instanceof Error) return account;
   const amount = draft.amount.trim();
   if (!AMOUNT.test(amount)) {
     return new Error("The balance is a number, like 1234.50.");
@@ -37,10 +34,10 @@ function fromDraft(
   };
 }
 
-/** The dialog for one balance assertion: editing `assertion` (`issue` is the
- * doctor's finding on it, if any), or a new one on `date` in `symbol`. */
+/** The dialog for one balance assertion; a new one is in `symbol`. `issue`
+ * is the doctor's finding on the stored one, once `checked`. */
 export function BalanceDialog({
-  assertion,
+  entry,
   accountName,
   issue,
   checked,
@@ -52,33 +49,33 @@ export function BalanceDialog({
   onSave,
   onDelete,
   onClose,
-}: {
-  assertion: BalanceAssertion | null;
+}: EntryProps<BalanceAssertion> & {
   accountName: string;
   issue: DoctorIssue | undefined;
-  /** Whether the ledger has been checked (the doctor's issues are in). */
   checked: boolean;
-  date: string;
   symbol: string;
-  accounts: readonly Account[];
-  recent: readonly string[];
-  kinds?: Kinds;
   onSave: (body: BalanceInput) => Promise<void>;
-  onDelete: () => Promise<void>;
-  onClose: () => void;
 }) {
   const [initial] = useState<Draft>(() => ({
     account: accountName,
-    assertion_date: assertion?.assertion_date ?? date,
-    amount: assertion?.amount.amount ?? "",
-    symbol: assertion?.amount.symbol ?? symbol,
+    assertion_date: entry?.assertion_date ?? date,
+    amount: entry?.amount.amount ?? "",
+    symbol: entry?.amount.symbol ?? symbol,
   }));
   const fields: Field<Draft>[] = [
     {
       key: "account",
       placement: "title",
       render: (draft, set) => (
-        <Account draft={draft} set={set} accounts={accounts} recent={recent} />
+        <AccountField
+          value={draft.account}
+          date={draft.assertion_date}
+          accounts={accounts}
+          recent={recent}
+          onChange={(account) => {
+            set({ account });
+          }}
+        />
       ),
     },
     { key: "assertion_date", label: "Date", type: "date", placement: "corner" },
@@ -109,10 +106,10 @@ export function BalanceDialog({
               />
             </div>
           </div>
-          {assertion &&
+          {entry &&
             checked &&
             JSON.stringify(draft) === JSON.stringify(initial) && (
-              <Check assertion={assertion} issue={issue} />
+              <Check assertion={entry} issue={issue} />
             )}
         </>
       ),
@@ -120,8 +117,8 @@ export function BalanceDialog({
   ];
   return (
     <EditDialog
-      title={assertion ? "Edit balance" : "New balance"}
-      saveLabel={assertion ? "Save" : "Create"}
+      entity="balance"
+      isNew={!entry}
       fields={fields}
       initial={initial}
       onSave={async (draft) => {
@@ -129,40 +126,9 @@ export function BalanceDialog({
         if (body instanceof Error) throw body;
         await onSave(body);
       }}
-      {...(assertion && {
-        onDelete: { label: "Delete balance", run: onDelete },
-      })}
-      {...(kinds && { kinds })}
+      onDelete={onDelete}
+      kinds={kinds}
       onClose={onClose}
-    />
-  );
-}
-
-function Account({
-  draft,
-  set,
-  accounts,
-  recent,
-}: {
-  draft: Draft;
-  set: (patch: Partial<Draft>) => void;
-  accounts: readonly Account[];
-  recent: readonly string[];
-}) {
-  const options = useMemo(
-    () => accountOptionsFor(accounts, draft.assertion_date, recent),
-    [accounts, draft.assertion_date, recent],
-  );
-  return (
-    <AccountPicker
-      suggestOnFocus={false}
-      aria-label="Account"
-      placeholder="Account"
-      options={options}
-      value={draft.account}
-      onValueChange={(account) => {
-        set({ account });
-      }}
     />
   );
 }
@@ -175,16 +141,10 @@ function Check({
   assertion: BalanceAssertion;
   issue: DoctorIssue | undefined;
 }) {
-  const details = issue?.details;
   if (!issue) return <span className={styles.note}>Matches the ledger</span>;
   return (
     <p className={styles.problem}>
-      {details?.actual_amount
-        ? `The ledger has ${money({
-            amount: details.actual_amount,
-            symbol: details.symbol ?? assertion.amount.symbol,
-          })} here, off by ${formatAmount(details.diff ?? "")}`
-        : issue.message}
+      {balanceOff(issue.details, assertion.amount.symbol) ?? issue.message}
     </p>
   );
 }

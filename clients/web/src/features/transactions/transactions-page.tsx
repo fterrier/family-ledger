@@ -38,7 +38,7 @@ import {
   type Move,
   moveCursor,
 } from "./cursor";
-import { formatAmount, money } from "./format";
+import { formatAmount, balanceOff, money } from "./format";
 import { AttachmentDialog, STORAGE_STATUS } from "./attachment-dialog";
 import { BalanceDialog } from "./balance-dialog";
 import { TransactionDialog } from "./transaction-dialog";
@@ -177,7 +177,7 @@ function FilterBar({
   );
   return (
     <div role="search" aria-label="Filters" className={styles.toolbar}>
-      <div className={styles.pills}>
+      <div className="segmented">
         {YEARS.map((year) => {
           const active =
             filters.from_date === `${year}-01-01` &&
@@ -227,7 +227,7 @@ function FilterBar({
       })}
       <div className={styles.field}>
         Show
-        <div role="group" aria-label="Show" className={styles.pills}>
+        <div role="group" aria-label="Show" className="segmented">
           {KINDS.map(([kind, label]) => {
             const shown = shownKinds(filters.show);
             return (
@@ -605,59 +605,57 @@ function Cell({
   );
 }
 
-/** A balance assertion: read-only here, as anything that changes amounts. */
-function BalanceLine({
-  rowKey,
-  assertion,
-  accountName,
-  issue,
+/** A balance or attachment line: its date, tag and account (`children`
+ * add to them), its own amount and annotation cells, and Edit. */
+function EntryLine({
+  tag,
+  date,
+  account,
+  amount,
+  annotation,
+  editLabel,
+  failed,
   top,
-  active,
-  onFocus,
   onOpen,
+  children,
 }: {
-  rowKey: string;
-  assertion: BalanceAssertion;
-  accountName: string;
-  issue: DoctorIssue | undefined;
+  tag: string;
+  date: string;
+  account: ReactNode;
+  amount: ReactNode;
+  annotation: ReactNode;
+  editLabel: string;
+  failed: boolean;
   top: number;
-  active: Field | null;
-  onFocus: (field: Field) => void;
   onOpen: () => void;
+  children?: ReactNode;
 }) {
-  const details = issue?.details;
-  const props = { rowKey, active, onFocus };
   return (
     <div
       role="row"
-      className={`${styles.row ?? ""} ${styles.balance ?? ""} ${issue ? (styles.failed ?? "") : ""}`}
+      className={`${styles.row ?? ""} ${styles.balance ?? ""} ${failed ? (styles.failed ?? "") : ""}`}
       style={{ transform: `translateY(${String(top)}px)` }}
     >
       <span role="gridcell" />
       <span role="gridcell" className={styles.date}>
-        {assertion.assertion_date}
+        {date}
       </span>
       <span role="gridcell" className={styles.description}>
-        <span className={styles.balanceTag}>Balance</span>
-        <Cell field="account" {...props}>
-          <AccountName name={accountName} />
-        </Cell>
+        <span className={styles.balanceTag}>{tag}</span>
+        {account}
+        {children}
       </span>
       <span role="gridcell" className={styles.amount}>
-        <Cell field="amount" {...props}>
-          <span>{formatAmount(assertion.amount.amount)}</span>{" "}
-          <span className={styles.symbol}>{assertion.amount.symbol}</span>
-        </Cell>
+        {amount}
       </span>
       <span role="gridcell" className={styles.annotation}>
-        {details?.actual_amount &&
-          `actual ${money({ amount: details.actual_amount, symbol: details.symbol ?? assertion.amount.symbol })} · off by ${formatAmount(details.diff ?? "")}`}
+        {annotation}
       </span>
       <span role="gridcell" className={styles.actions}>
         <button
           type="button"
           className={`ghost ${styles.reveal ?? ""}`}
-          aria-label={`Edit balance of ${accountName}`}
+          aria-label={editLabel}
           title="Edit (e)"
           onClick={onOpen}
         >
@@ -668,52 +666,79 @@ function BalanceLine({
   );
 }
 
-/** An attachment: its file and account, and a link to the stored document. */
-function AttachmentLine({
-  rowKey,
-  attachment,
-  accountName,
-  issue,
-  top,
-  active,
-  onFocus,
-  onOpen,
-}: {
+type EntryLineProps = {
   rowKey: string;
-  attachment: Attachment;
   accountName: string;
   issue: DoctorIssue | undefined;
   top: number;
   active: Field | null;
   onFocus: (field: Field) => void;
   onOpen: () => void;
-}) {
-  const status = STORAGE_STATUS[attachment.status];
-  const file = attachment.original_filename;
+};
+
+/** A balance assertion: changed only in its dialog, as anything that
+ * changes amounts. */
+function BalanceLine({
+  assertion,
+  accountName,
+  issue,
+  ...line
+}: EntryLineProps & { assertion: BalanceAssertion }) {
+  const cell = {
+    rowKey: line.rowKey,
+    active: line.active,
+    onFocus: line.onFocus,
+  };
   return (
-    <div
-      role="row"
-      className={`${styles.row ?? ""} ${styles.balance ?? ""} ${issue ? (styles.failed ?? "") : ""}`}
-      style={{ transform: `translateY(${String(top)}px)` }}
-    >
-      <span role="gridcell" />
-      <span role="gridcell" className={styles.date}>
-        {attachment.attachment_date}
-      </span>
-      <span role="gridcell" className={styles.description}>
-        <span className={styles.balanceTag}>Document</span>
-        <Cell field="account" rowKey={rowKey} active={active} onFocus={onFocus}>
+    <EntryLine
+      tag="Balance"
+      date={assertion.assertion_date}
+      account={
+        <Cell field="account" {...cell}>
           <AccountName name={accountName} />
         </Cell>
-        <span className={styles.file} title={file}>
-          {file}
-        </span>
-      </span>
-      <span role="gridcell" className={styles.amount}>
-        {status && <span className={styles.storage}>{status}</span>}
-      </span>
-      <span role="gridcell" className={styles.annotation}>
-        {attachment.document_url && (
+      }
+      amount={
+        <Cell field="amount" {...cell}>
+          <span>{formatAmount(assertion.amount.amount)}</span>{" "}
+          <span className={styles.symbol}>{assertion.amount.symbol}</span>
+        </Cell>
+      }
+      annotation={balanceOff(issue?.details, assertion.amount.symbol)}
+      editLabel={`Edit balance of ${accountName}`}
+      failed={Boolean(issue)}
+      top={line.top}
+      onOpen={line.onOpen}
+    />
+  );
+}
+
+/** An attachment: its file and account, and a link to the stored document. */
+function AttachmentLine({
+  attachment,
+  accountName,
+  issue,
+  ...line
+}: EntryLineProps & { attachment: Attachment }) {
+  const status = STORAGE_STATUS[attachment.status];
+  const file = attachment.original_filename;
+  const cell = {
+    rowKey: line.rowKey,
+    active: line.active,
+    onFocus: line.onFocus,
+  };
+  return (
+    <EntryLine
+      tag="Attachment"
+      date={attachment.attachment_date}
+      account={
+        <Cell field="account" {...cell}>
+          <AccountName name={accountName} />
+        </Cell>
+      }
+      amount={status && <span className={styles.storage}>{status}</span>}
+      annotation={
+        attachment.document_url && (
           <a
             href={attachment.document_url}
             target="_blank"
@@ -722,20 +747,17 @@ function AttachmentLine({
           >
             Open ↗
           </a>
-        )}
+        )
+      }
+      editLabel={`Edit attachment ${file}`}
+      failed={Boolean(issue)}
+      top={line.top}
+      onOpen={line.onOpen}
+    >
+      <span className={styles.file} title={file}>
+        {file}
       </span>
-      <span role="gridcell" className={styles.actions}>
-        <button
-          type="button"
-          className={`ghost ${styles.reveal ?? ""}`}
-          aria-label={`Edit attachment ${file}`}
-          title="Edit (e)"
-          onClick={onOpen}
-        >
-          Edit
-        </button>
-      </span>
-    </div>
+    </EntryLine>
   );
 }
 
@@ -1028,6 +1050,14 @@ export function TransactionsPage() {
     [accounts],
   );
   const order = useMemo(() => transactions.map((t) => t.name), [transactions]);
+  // A balance's or attachment's account; a new one's is the account
+  // filtered on, if any.
+  const entryAccount =
+    opened && opened.kind !== "transaction"
+      ? opened.entry
+        ? (accountNames.get(opened.entry.account) ?? "")
+        : (filters.account_name ?? "")
+      : "";
   // A filter change clears the selection: hidden transactions never stay
   // selected for a bulk action.
   const filterKey = JSON.stringify(filters);
@@ -1455,7 +1485,7 @@ export function TransactionsPage() {
         )}
         {opened?.kind === "transaction" && (
           <TransactionDialog
-            transaction={opened.entry}
+            entry={opened.entry}
             date={opened.date}
             symbol={symbol}
             kinds={kindsOfEntry}
@@ -1499,12 +1529,8 @@ export function TransactionsPage() {
         )}
         {opened?.kind === "balance" && (
           <BalanceDialog
-            assertion={opened.entry}
-            accountName={
-              opened.entry
-                ? (accountNames.get(opened.entry.account) ?? "")
-                : (filters.account_name ?? "")
-            }
+            entry={opened.entry}
+            accountName={entryAccount}
             issue={
               opened.entry ? issues?.get(opened.entry.name)?.[0] : undefined
             }
@@ -1527,12 +1553,8 @@ export function TransactionsPage() {
         )}
         {opened?.kind === "attachment" && (
           <AttachmentDialog
-            attachment={opened.entry}
-            accountName={
-              opened.entry
-                ? (accountNames.get(opened.entry.account) ?? "")
-                : (filters.account_name ?? "")
-            }
+            entry={opened.entry}
+            accountName={entryAccount}
             date={opened.date}
             accounts={accounts}
             recent={recent}

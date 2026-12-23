@@ -102,7 +102,7 @@ describe("Doctor issues and balance assertions", () => {
 
     await expect
       .element(table(screen).getByRole("row", { name: /Balance/ }))
-      .toMatchTextContent(/actual 1,200\.00 CHF.*off by -34\.50/);
+      .toMatchTextContent(/Actual 1,200\.00 CHF, off by -34\.50/);
   });
 
   test("balance assertions follow the account and date filters", async () => {

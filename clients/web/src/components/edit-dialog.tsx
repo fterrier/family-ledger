@@ -16,6 +16,13 @@ import styles from "./edit-dialog.module.css";
  */
 type Placement = "title" | "corner" | "body";
 
+/** The kinds of entry a new one can be, the `current` one among them. */
+export type EntryKinds = readonly {
+  label: string;
+  current: boolean;
+  open: () => void;
+}[];
+
 /** A field of an entity's form: a plain input by type, or its own editor. */
 export type Field<V> =
   | {
@@ -40,8 +47,8 @@ export type Field<V> =
  * A new entry can offer the other `kinds` it could be instead.
  */
 export function EditDialog<V>({
-  title,
-  saveLabel = "Save",
+  entity,
+  isNew,
   fields,
   initial,
   onSave,
@@ -49,17 +56,21 @@ export function EditDialog<V>({
   kinds,
   onClose,
 }: {
-  title: string;
-  saveLabel?: string;
+  /** What the entry is, as the title says it: "transaction". */
+  entity: string;
+  /** A new entry is created; one that exists is saved, or deleted. */
+  isNew: boolean;
   fields: Field<V>[];
   initial: V;
   /** Saves the values; a thrown error is shown and the dialog stays open. */
   onSave: (values: V) => Promise<void>;
-  onDelete?: { label: string; run: () => Promise<void> };
-  /** The kinds of entry to switch between, this one `current`. */
-  kinds?: readonly { label: string; current: boolean; open: () => void }[];
+  onDelete: () => Promise<void>;
+  /** For a new entry: the kinds it can be instead. */
+  kinds?: EntryKinds | undefined;
   onClose: () => void;
 }) {
+  const title = `${isNew ? "New" : "Edit"} ${entity}`;
+  const saveLabel = isNew ? "Create" : "Save";
   const ref = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
@@ -161,16 +172,16 @@ export function EditDialog<V>({
         }}
       >
         <div className={styles.top}>
-          {kinds ? (
+          {isNew && kinds ? (
             <div className={styles.heading}>
-              <h2 id={`${id}-title`} className={styles.hidden}>
+              <h2 id={`${id}-title`} className="visually-hidden">
                 {title}
               </h2>
               <span aria-hidden="true">New</span>
               <div
                 role="group"
                 aria-label="Kind of entry"
-                className={styles.kinds}
+                className="segmented"
               >
                 {kinds.map((kind) => (
                   <button
@@ -218,7 +229,7 @@ export function EditDialog<V>({
                 Keep editing
               </button>
             </>
-          ) : asking === "delete" && onDelete ? (
+          ) : asking === "delete" ? (
             <>
               <span className={styles.question}>This cannot be undone.</span>
               <button
@@ -226,10 +237,10 @@ export function EditDialog<V>({
                 className={styles.danger}
                 disabled={busy}
                 onClick={() => {
-                  void run(onDelete.run);
+                  void run(onDelete);
                 }}
               >
-                {onDelete.label}
+                Delete {entity}
               </button>
               <button
                 type="button"
@@ -242,7 +253,7 @@ export function EditDialog<V>({
             </>
           ) : (
             <>
-              {onDelete && (
+              {!isNew && (
                 <button
                   type="button"
                   className={`ghost ${styles.delete ?? ""}`}

@@ -33,7 +33,7 @@ describe("Attachments in the journal", () => {
     const row = attachmentRow(screen, "march.pdf");
     await expect
       .element(row)
-      .toMatchTextContent(/2026-03-01.*Assets:Bank.*march\.pdf/);
+      .toMatchTextContent(/2026-03-01.*Attachment.*Assets:Bank.*march\.pdf/);
     await expect
       .element(row.getByRole("link", { name: "Open march.pdf" }))
       .toHaveAttribute("href", "https://paperless.example/documents/1/");

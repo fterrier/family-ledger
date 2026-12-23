@@ -51,38 +51,6 @@
   font-size: 15px;
   font-weight: 650;
 }
-.kinds {
-  display: flex;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.kinds button {
-  height: 24px;
-  padding: 0 10px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 550;
-}
-.kinds button:hover {
-  background: transparent;
-  color: var(--text);
-}
-.kinds button[aria-pressed="true"],
-.kinds button[aria-pressed="true"]:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .title {
   display: flex;
   flex-direction: column;

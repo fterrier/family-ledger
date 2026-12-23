@@ -234,7 +234,10 @@ transaction. Inline:
 ### Edit dialog
 
 One dialog for every kind of entry (`components/edit-dialog.tsx`, like the Sheets
-client's edit sidebar): each entity declares only its fields (a typed input, or
+client's edit sidebar): each entity names itself (the title, Create/Save and
+Delete labels follow) and declares only its fields; the entry dialogs share
+their props, account field and account check (`entry-fields.tsx`), and the
+journal's balance and attachment lines one layout (`EntryLine`). Each entity declares its fields (a typed input, or
 its own editor) and where they go, so every entry reads alike: **title** fields
 head the entry (the first in semibold, the next quieter), a **corner** chip (the
 date) sits by the dialog's title, and the **body** takes the rest. Inputs show
@@ -260,7 +263,8 @@ after a confirmation.
   in the corner, the amount and its currency (the balance at the start of the
   day); saved with `POST /balanceAssertions` or a `PATCH` with
   `update_mask=account,assertion_date,amount`; a stored one shows the doctor's
-  finding (what the ledger has there, off by how much) or "Matches the ledger"
+  finding, worded as on its journal line ("Actual 1,200.00 CHF, off by -34.50"),
+  or "Matches the ledger"
 - **attachment** (its line's **Edit**, or `e`): the account as the title, the
   date in the corner, and a box to drop or choose the file; a new one is
   created (`POST /attachments`, in `pending_upload`) and its file sent with

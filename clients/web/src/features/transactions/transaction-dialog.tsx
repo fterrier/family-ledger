@@ -4,6 +4,7 @@ import { EditDialog, type Field } from "../../components/edit-dialog";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { AccountPicker } from "./account-picker";
 import { AMOUNT, AmountInput } from "./amount-input";
+import { type EntryProps, findAccount } from "./entry-fields";
 import { type TransactionInput, transactionId } from "./api";
 import { type Account, accountOptionsFor } from "./edit";
 import { formatAmount } from "./format";
@@ -92,9 +93,10 @@ function fromDraft(
     const n = String(i + 1);
     const name = p.account.trim();
     const amount = p.amount.trim();
-    const account = accounts.find((a) => a.account_name === name);
-    if (name && !account)
-      return new Error(`Posting ${n}: no account "${name}".`);
+    const account = name ? findAccount(accounts, name) : null;
+    if (account instanceof Error) {
+      return new Error(`Posting ${n}: ${account.message}`);
+    }
     if (amount && !AMOUNT.test(amount)) {
       return new Error(`Posting ${n}: the amount is a number, like -12.50.`);
     }
@@ -467,11 +469,11 @@ function Postings({
   );
 }
 
-/** The dialog for one transaction: editing `transaction`, or a new one on
- * `date` (new posting lines in `symbol`). Payees and their accounts are
- * suggested from the `known` transactions, newest first. */
+/** The dialog for one transaction (new posting lines in `symbol`). Payees
+ * and their accounts are suggested from the `known` transactions, newest
+ * first. */
 export function TransactionDialog({
-  transaction,
+  entry: transaction,
   date,
   symbol,
   known,
@@ -481,18 +483,11 @@ export function TransactionDialog({
   onSave,
   onDelete,
   onClose,
-}: {
-  transaction: Transaction | null;
-  date: string;
+}: EntryProps<Transaction> & {
   symbol: string;
   known: readonly Transaction[];
-  accounts: readonly Account[];
-  recent: readonly string[];
-  kinds?: Parameters<typeof EditDialog>[0]["kinds"];
   /** Writes the transaction; the mask is for an update. */
   onSave: (body: TransactionInput, mask: string) => Promise<void>;
-  onDelete: () => Promise<void>;
-  onClose: () => void;
 }) {
   const [initial] = useState<Draft>(() =>
     transaction
@@ -541,8 +536,8 @@ export function TransactionDialog({
   ];
   return (
     <EditDialog
-      title={transaction ? "Edit transaction" : "New transaction"}
-      saveLabel={transaction ? "Save" : "Create"}
+      entity="transaction"
+      isNew={!transaction}
       fields={fields}
       initial={initial}
       onSave={async (draft) => {
@@ -550,10 +545,8 @@ export function TransactionDialog({
         if (body instanceof Error) throw body;
         await onSave(body, MASK);
       }}
-      {...(transaction && {
-        onDelete: { label: "Delete transaction", run: onDelete },
-      })}
-      {...(kinds && { kinds })}
+      onDelete={onDelete}
+      kinds={kinds}
       onClose={onClose}
     />
   );

@@ -1,8 +1,7 @@
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { EditDialog, type Field } from "../../components/edit-dialog";
-import { AccountPicker } from "./account-picker";
 import type { AttachmentInput } from "./api";
-import { type Account, accountOptionsFor } from "./edit";
+import { AccountField, type EntryProps, findAccount } from "./entry-fields";
 import type { Attachment } from "./rows";
 import styles from "./attachment-dialog.module.css";
 
@@ -14,8 +13,6 @@ type Draft = {
   filename: string;
 };
 
-type Kinds = Parameters<typeof EditDialog>[0]["kinds"];
-
 /** What an attachment says until its document is stored. */
 export const STORAGE_STATUS: Record<string, string> = {
   pending_upload: "Not uploaded",
@@ -24,10 +21,10 @@ export const STORAGE_STATUS: Record<string, string> = {
   timed_out: "Storage timed out",
 };
 
-/** The dialog for one attachment: editing `attachment` (and replacing its
- * file), or a new one on `date`, created and then uploaded. */
+/** The dialog for one attachment: a new one is created, then its file
+ * uploaded; a stored one can get a new file. */
 export function AttachmentDialog({
-  attachment,
+  entry,
   accountName,
   date,
   accounts,
@@ -37,37 +34,38 @@ export function AttachmentDialog({
   onUpload,
   onDelete,
   onClose,
-}: {
-  attachment: Attachment | null;
+}: EntryProps<Attachment> & {
   accountName: string;
-  date: string;
-  accounts: readonly Account[];
-  recent: readonly string[];
-  kinds?: Kinds;
   /** Creates the attachment (`stored` null) or updates it. */
   onSave: (
     stored: Attachment | null,
     body: AttachmentInput,
   ) => Promise<Attachment>;
   onUpload: (stored: Attachment, file: File) => Promise<unknown>;
-  onDelete: () => Promise<void>;
-  onClose: () => void;
 }) {
   const [initial] = useState<Draft>(() => ({
     account: accountName,
-    attachment_date: attachment?.attachment_date ?? date,
+    attachment_date: entry?.attachment_date ?? date,
     file: null,
-    filename: attachment?.original_filename ?? "",
+    filename: entry?.original_filename ?? "",
   }));
   // The attachment as last saved: an upload that fails after the create is
   // retried on it, not on a second one.
-  const saved = useRef(attachment);
+  const saved = useRef(entry);
   const fields: Field<Draft>[] = [
     {
       key: "account",
       placement: "title",
       render: (draft, set) => (
-        <Account draft={draft} set={set} accounts={accounts} recent={recent} />
+        <AccountField
+          value={draft.account}
+          date={draft.attachment_date}
+          accounts={accounts}
+          recent={recent}
+          onChange={(account) => {
+            set({ account });
+          }}
+        />
       ),
     },
     {
@@ -80,20 +78,19 @@ export function AttachmentDialog({
       key: "file",
       placement: "body",
       render: (draft, set) => (
-        <FileField attachment={attachment} draft={draft} set={set} />
+        <FileField attachment={entry} draft={draft} set={set} />
       ),
     },
   ];
   return (
     <EditDialog
-      title={attachment ? "Edit attachment" : "New attachment"}
-      saveLabel={attachment ? "Save" : "Create"}
+      entity="attachment"
+      isNew={!entry}
       fields={fields}
       initial={initial}
       onSave={async (draft) => {
-        const name = draft.account.trim();
-        const account = accounts.find((a) => a.account_name === name);
-        if (!account) throw new Error(`No account "${name}".`);
+        const account = findAccount(accounts, draft.account);
+        if (account instanceof Error) throw account;
         if (!draft.filename) throw new Error("Choose a file to attach.");
         const body: AttachmentInput = {
           account: account.name,
@@ -113,40 +110,9 @@ export function AttachmentDialog({
         }
         if (draft.file) await onUpload(current, draft.file);
       }}
-      {...(attachment && {
-        onDelete: { label: "Delete attachment", run: onDelete },
-      })}
-      {...(kinds && { kinds })}
+      onDelete={onDelete}
+      kinds={kinds}
       onClose={onClose}
-    />
-  );
-}
-
-function Account({
-  draft,
-  set,
-  accounts,
-  recent,
-}: {
-  draft: Draft;
-  set: (patch: Partial<Draft>) => void;
-  accounts: readonly Account[];
-  recent: readonly string[];
-}) {
-  const options = useMemo(
-    () => accountOptionsFor(accounts, draft.attachment_date, recent),
-    [accounts, draft.attachment_date, recent],
-  );
-  return (
-    <AccountPicker
-      suggestOnFocus={false}
-      aria-label="Account"
-      placeholder="Account"
-      options={options}
-      value={draft.account}
-      onValueChange={(account) => {
-        set({ account });
-      }}
     />
   );
 }
@@ -186,7 +152,7 @@ function FileField({
         <input
           type="file"
           aria-label="File"
-          className={styles.input}
+          className="visually-hidden"
           onChange={(e) => {
             take(e.target.files?.[0]);
           }}

@@ -28,11 +28,11 @@ async function fill(screen: Screen) {
 }
 
 describe("New transaction", () => {
-  test("the New transaction button opens an empty dialog dated today", async () => {
+  test("the New button opens an empty dialog dated today", async () => {
     accounts();
     const screen = await renderApp();
 
-    await screen.getByRole("button", { name: "New transaction" }).click();
+    await screen.getByRole("button", { name: "New", exact: true }).click();
 
     const today = new Date().toLocaleDateString("sv");
     await expect
@@ -57,7 +57,7 @@ describe("New transaction", () => {
   test("previews the server's result: a posting without an amount takes the rest", async () => {
     accounts();
     const screen = await renderApp();
-    await screen.getByRole("button", { name: "New transaction" }).click();
+    await screen.getByRole("button", { name: "New", exact: true }).click();
 
     await fill(screen);
 
@@ -74,7 +74,7 @@ describe("New transaction", () => {
   test("creates the transaction; it shows in the journal and can be undone", async () => {
     accounts();
     const screen = await renderApp();
-    await screen.getByRole("button", { name: "New transaction" }).click();
+    await screen.getByRole("button", { name: "New", exact: true }).click();
     await fill(screen);
     await dialog(screen).getByLabelText("Date").fill("2026-03-04");
 
@@ -98,7 +98,7 @@ describe("New transaction", () => {
   test("empty posting lines are left out", async () => {
     accounts();
     const screen = await renderApp();
-    await screen.getByRole("button", { name: "New transaction" }).click();
+    await screen.getByRole("button", { name: "New", exact: true }).click();
     await fill(screen);
 
     await dialog(screen).getByRole("button", { name: "Create" }).click();
@@ -113,7 +113,7 @@ describe("New transaction", () => {
     ]);
     const screen = await renderApp();
     await expect.element(grid(screen).getByText("Migros")).toBeVisible();
-    await screen.getByRole("button", { name: "New transaction" }).click();
+    await screen.getByRole("button", { name: "New", exact: true }).click();
 
     await dialog(screen).getByLabelText("Payee").fill("mig");
     await dialog(screen).getByRole("option", { name: "Migros" }).click();
@@ -135,7 +135,7 @@ describe("New transaction", () => {
   test("narration is a quiet field; cost or price are added per line", async () => {
     accounts();
     const screen = await renderApp();
-    await screen.getByRole("button", { name: "New transaction" }).click();
+    await screen.getByRole("button", { name: "New", exact: true }).click();
 
     await dialog(screen).getByLabelText("Narration").fill("Bread");
     await fill(screen);

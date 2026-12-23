@@ -249,10 +249,28 @@ after a confirmation.
   add and remove postings); saved in one `PATCH` with
   `update_mask=transaction_date,payee,narration,postings`, undoable like an
   inline edit
-- **new transaction** (the **New transaction** button; `n`, dated like the
-  line under the cursor; or the **+ New** line that appears when hovering the
-  boundary above a transaction, dated like it): the same fields, created with
-  `POST /transactions`; undo deletes it
+- **new entry** (the **New** button; `n`, dated like the line under the
+  cursor; or the **+ New** line that appears when hovering the boundary above a
+  transaction, dated like it): a new transaction, created with
+  `POST /transactions` (undo deletes it). A switch by the dialog's title
+  (Transaction · Balance · Attachment) makes it another kind on the same date,
+  asking first if anything was typed; no single-letter key per kind, since
+  letters also start typing in a cell
+- **balance** (its line's **Edit**, or `e`): the account as the title, the date
+  in the corner, the amount and its currency (the balance at the start of the
+  day); saved with `POST /balanceAssertions` or a `PATCH` with
+  `update_mask=account,assertion_date,amount`; a stored one shows the doctor's
+  finding (what the ledger has there, off by how much) or "Matches the ledger"
+- **attachment** (its line's **Edit**, or `e`): the account as the title, the
+  date in the corner, and a box to drop or choose the file; a new one is
+  created (`POST /attachments`, in `pending_upload`) and its file sent with
+  `POST /attachments/{id}:upload` (multipart; nginx accepts up to 50 MB). An
+  upload that fails after the create is retried on the same attachment, never
+  creating a second; on a stored one a new file replaces it, and **Open ↗**
+  links the stored document
+- balances and attachments have no `validate_only` on the server: they are
+  checked when saved, and the browser only checks that the account exists and
+  the amount looks like a number
 - transaction: the payee is the title (suggesting payees used before), the
   narration under it, the date in the corner; the postings are laid out like
   journal lines, amounts formatted except while edited; an empty line is
@@ -311,8 +329,8 @@ after a confirmation.
   character starts an edit with it; in an edit `Enter` saves and moves down,
   `Tab`/`Shift+Tab` save and move sideways, `Esc` cancels; `u` jumps to the next
   unassigned posting, `i` to the next transaction or balance with issues (both wrap around the
-  loaded rows), `s` splits the posting under the cursor, `e` opens the edit dialog, `n` a new
-  transaction
+  loaded rows), `s` splits the posting under the cursor, `e` opens the edit dialog of the
+  entry under the cursor, `n` a new entry
 - **show** transactions, balance assertions, attachments or any combination, in
   the URL as `show=`; hidden transactions are not loaded, and at least one kind
   stays shown

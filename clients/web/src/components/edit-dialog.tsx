@@ -37,6 +37,7 @@ export type Field<V> =
  * its fields and where they go. It keeps the values, saves with ⌘/Ctrl+Enter
  * or the save button (a plain Enter never saves), shows what the server
  * refused, asks before discarding changes, and deletes after a confirmation.
+ * A new entry can offer the other `kinds` it could be instead.
  */
 export function EditDialog<V>({
   title,
@@ -45,6 +46,7 @@ export function EditDialog<V>({
   initial,
   onSave,
   onDelete,
+  kinds,
   onClose,
 }: {
   title: string;
@@ -54,6 +56,8 @@ export function EditDialog<V>({
   /** Saves the values; a thrown error is shown and the dialog stays open. */
   onSave: (values: V) => Promise<void>;
   onDelete?: { label: string; run: () => Promise<void> };
+  /** The kinds of entry to switch between, this one `current`. */
+  kinds?: readonly { label: string; current: boolean; open: () => void }[];
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -62,7 +66,10 @@ export function EditDialog<V>({
   const [values, setValues] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState<"discard" | "delete" | null>(null);
+  // Discarding goes on to close the dialog or to open another kind.
+  const [asking, setAsking] = useState<
+    { discard: () => void } | "delete" | null
+  >(null);
   const changed = JSON.stringify(values) !== JSON.stringify(initial);
 
   useEffect(() => {
@@ -102,9 +109,13 @@ export function EditDialog<V>({
   const set = (patch: Partial<V>) => {
     setValues((v) => ({ ...v, ...patch }));
   };
+  /** Leaves the entry, asking first if it was changed. */
+  const leave = (then: () => void) => {
+    if (changed) setAsking({ discard: then });
+    else then();
+  };
   const close = () => {
-    if (changed) setAsking("discard");
-    else onClose();
+    leave(onClose);
   };
 
   const render = (field: Field<V>) => {
@@ -150,7 +161,34 @@ export function EditDialog<V>({
         }}
       >
         <div className={styles.top}>
-          <h2 id={`${id}-title`}>{title}</h2>
+          {kinds ? (
+            <div className={styles.heading}>
+              <h2 id={`${id}-title`} className={styles.hidden}>
+                {title}
+              </h2>
+              <span aria-hidden="true">New</span>
+              <div
+                role="group"
+                aria-label="Kind of entry"
+                className={styles.kinds}
+              >
+                {kinds.map((kind) => (
+                  <button
+                    key={kind.label}
+                    type="button"
+                    aria-pressed={kind.current}
+                    onClick={() => {
+                      if (!kind.current) leave(kind.open);
+                    }}
+                  >
+                    {kind.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <h2 id={`${id}-title`}>{title}</h2>
+          )}
           <div className={styles.corner}>{at("corner")}</div>
         </div>
         <div className={styles.title}>{at("title")}</div>
@@ -161,10 +199,14 @@ export function EditDialog<V>({
           </p>
         )}
         <footer className={styles.footer}>
-          {asking === "discard" ? (
+          {asking && asking !== "delete" ? (
             <>
               <span className={styles.question}>Discard your changes?</span>
-              <button type="button" className={styles.danger} onClick={onClose}>
+              <button
+                type="button"
+                className={styles.danger}
+                onClick={asking.discard}
+              >
                 Discard
               </button>
               <button

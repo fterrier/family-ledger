@@ -443,3 +443,107 @@ export function useSaveTransaction(onError: (message: string) => void) {
     },
   });
 }
+
+export type BalanceInput = components["schemas"]["BalanceAssertionCreate"];
+export type AttachmentInput = components["schemas"]["AttachmentCreate"];
+
+/**
+ * Writes balance assertions and attachments: create, update (every field the
+ * dialogs edit, with the etag they were read at), upload an attachment's file
+ * and delete. Each reloads its list and the doctor's issues.
+ */
+export function useEntryWrites() {
+  const queryClient = useQueryClient();
+  const reload = (key: "balance-assertions" | "attachments") => {
+    void queryClient.invalidateQueries({ queryKey: [key] });
+    void queryClient.invalidateQueries({ queryKey: ["doctor"] });
+  };
+  const id = (name: string) => name.slice(name.indexOf("/") + 1);
+  const ok = <T>({ data, error }: { data?: T; error?: unknown }): T => {
+    if (!data) throw new ApiError(error);
+    return data;
+  };
+  const gone = ({
+    error,
+    response,
+  }: {
+    error?: unknown;
+    response: Response;
+  }) => {
+    if (!response.ok) throw new ApiError(error);
+  };
+  return {
+    async saveBalance(stored: BalanceAssertion | null, body: BalanceInput) {
+      const saved = ok(
+        stored
+          ? await api.PATCH("/balanceAssertions/{balance_assertion}", {
+              params: {
+                path: { balance_assertion: id(stored.name) },
+                query: { update_mask: "account,assertion_date,amount" },
+              },
+              body: { ...body, etag: stored.etag },
+            })
+          : await api.POST("/balanceAssertions", { body }),
+      );
+      reload("balance-assertions");
+      return saved;
+    },
+    async deleteBalance(stored: BalanceAssertion) {
+      gone(
+        await api.DELETE("/balanceAssertions/{balance_assertion}", {
+          params: {
+            path: { balance_assertion: id(stored.name) },
+            query: { etag: stored.etag },
+          },
+        }),
+      );
+      reload("balance-assertions");
+    },
+    async saveAttachment(stored: Attachment | null, body: AttachmentInput) {
+      const saved = ok(
+        stored
+          ? await api.PATCH("/attachments/{attachment}", {
+              params: {
+                path: { attachment: id(stored.name) },
+                query: {
+                  update_mask:
+                    "account,attachment_date,original_filename,media_type",
+                },
+              },
+              body: { ...body, etag: stored.etag },
+            })
+          : await api.POST("/attachments", { body }),
+      );
+      reload("attachments");
+      return saved;
+    },
+    /** Sends the file to storage; the attachment is stored a while later. */
+    async upload(stored: Attachment, file: File) {
+      const saved = ok(
+        await api.POST("/attachments/{attachment}:upload", {
+          params: { path: { attachment: id(stored.name) } },
+          // The schema types a file part as a string.
+          body: { file: file as unknown as string },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      );
+      reload("attachments");
+      return saved;
+    },
+    async deleteAttachment(stored: Attachment) {
+      gone(
+        await api.DELETE("/attachments/{attachment}", {
+          params: {
+            path: { attachment: id(stored.name) },
+            query: { etag: stored.etag },
+          },
+        }),
+      );
+      reload("attachments");
+    },
+  };
+}

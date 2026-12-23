@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ApiError } from "./api";
+import { ApiError, errorMessage } from "./api";
 
 describe("ApiError", () => {
   test("reads an AIP-193 error", () => {
@@ -32,4 +32,18 @@ describe("ApiError", () => {
       expect(error.reason).toBeUndefined();
     },
   );
+});
+
+describe("errorMessage", () => {
+  test("says what the API or a light check refused, not a lost network", () => {
+    expect(errorMessage(new ApiError({ error: { message: "Bad" } }))).toBe(
+      "Bad",
+    );
+    expect(errorMessage(new Error("Choose a file to attach."))).toBe(
+      "Choose a file to attach.",
+    );
+    expect(errorMessage(new TypeError("Failed to fetch"))).toBe(
+      "Cannot reach the API",
+    );
+  });
 });

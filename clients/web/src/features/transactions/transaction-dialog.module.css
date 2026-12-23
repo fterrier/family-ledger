@@ -157,3 +157,12 @@
   padding: 0 10px;
   color: var(--accent);
 }
+/* A line's own label, where a posting has its account. */
+.label {
+  padding-left: 11px;
+  color: var(--muted);
+}
+/* A single line, as in a balance: no rule above the footer's. */
+.alone {
+  border-bottom: 0;
+}

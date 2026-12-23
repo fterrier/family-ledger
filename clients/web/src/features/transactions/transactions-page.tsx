@@ -22,6 +22,7 @@ import {
   useBalanceAssertions,
   useDeleteTransaction,
   useDoctorIssues,
+  useEntryWrites,
   useMergeTransactions,
   useSaveTransaction,
   useWriteTransaction,
@@ -38,6 +39,8 @@ import {
   moveCursor,
 } from "./cursor";
 import { formatAmount, money } from "./format";
+import { AttachmentDialog, STORAGE_STATUS } from "./attachment-dialog";
+import { BalanceDialog } from "./balance-dialog";
 import { TransactionDialog } from "./transaction-dialog";
 import { type Account, accountOptionsFor, applyEdit, type Edit } from "./edit";
 import { matchesFilters } from "./filter";
@@ -74,6 +77,20 @@ import styles from "./transactions.module.css";
 
 /** Rows that belong to a transaction (everything but balance assertions). */
 type TxRow = Exclude<Row, { kind: "balance" | "attachment" }>;
+/** The entry dialog: the entry as it was when opened (null for a new one)
+ * and the date a new one starts on. */
+type Opened =
+  | { kind: "transaction"; entry: Transaction | null; date: string }
+  | { kind: "balance"; entry: BalanceAssertion | null; date: string }
+  | { kind: "attachment"; entry: Attachment | null; date: string };
+
+/** What a new entry can be, as the dialog offers to switch. */
+const ENTRY_KINDS = [
+  ["transaction", "Transaction"],
+  ["balance", "Balance"],
+  ["attachment", "Attachment"],
+] as const;
+
 const isTxRow = (row: Row | null | undefined): row is TxRow =>
   row != null && "transaction" in row;
 
@@ -597,6 +614,7 @@ function BalanceLine({
   top,
   active,
   onFocus,
+  onOpen,
 }: {
   rowKey: string;
   assertion: BalanceAssertion;
@@ -605,6 +623,7 @@ function BalanceLine({
   top: number;
   active: Field | null;
   onFocus: (field: Field) => void;
+  onOpen: () => void;
 }) {
   const details = issue?.details;
   const props = { rowKey, active, onFocus };
@@ -634,18 +653,20 @@ function BalanceLine({
         {details?.actual_amount &&
           `actual ${money({ amount: details.actual_amount, symbol: details.symbol ?? assertion.amount.symbol })} · off by ${formatAmount(details.diff ?? "")}`}
       </span>
-      <span role="gridcell" />
+      <span role="gridcell" className={styles.actions}>
+        <button
+          type="button"
+          className={`ghost ${styles.reveal ?? ""}`}
+          aria-label={`Edit balance of ${accountName}`}
+          title="Edit (e)"
+          onClick={onOpen}
+        >
+          Edit
+        </button>
+      </span>
     </div>
   );
 }
-
-/** What an attachment's line says until its document is stored. */
-const STORAGE_STATUS: Record<string, string> = {
-  pending_upload: "Not uploaded",
-  pending_storage: "Storing…",
-  failed: "Storage failed",
-  timed_out: "Storage timed out",
-};
 
 /** An attachment: its file and account, and a link to the stored document. */
 function AttachmentLine({
@@ -656,6 +677,7 @@ function AttachmentLine({
   top,
   active,
   onFocus,
+  onOpen,
 }: {
   rowKey: string;
   attachment: Attachment;
@@ -664,6 +686,7 @@ function AttachmentLine({
   top: number;
   active: Field | null;
   onFocus: (field: Field) => void;
+  onOpen: () => void;
 }) {
   const status = STORAGE_STATUS[attachment.status];
   const file = attachment.original_filename;
@@ -701,7 +724,17 @@ function AttachmentLine({
           </a>
         )}
       </span>
-      <span role="gridcell" />
+      <span role="gridcell" className={styles.actions}>
+        <button
+          type="button"
+          className={`ghost ${styles.reveal ?? ""}`}
+          aria-label={`Edit attachment ${file}`}
+          title="Edit (e)"
+          onClick={onOpen}
+        >
+          Edit
+        </button>
+      </span>
     </div>
   );
 }
@@ -933,19 +966,24 @@ export function TransactionsPage() {
   const save = useSaveTransaction(setError);
   // The dialog shows its own errors.
   const write = useWriteTransaction();
-  /** The transaction dialog: the transaction as it was when opened (null
-   * for a new one) and the date a new one starts on. */
-  const [opened, setOpened] = useState<{
-    transaction: Transaction | null;
-    date: string;
-  } | null>(null);
-  const edit = (transaction: Transaction) => {
-    setOpened({ transaction, date: transaction.transaction_date });
+  const entries = useEntryWrites();
+  const [opened, setOpened] = useState<Opened | null>(null);
+  /** Edits the entry of a line. */
+  const open = (row: Row) => {
+    setOpened(
+      row.kind === "balance"
+        ? { kind: "balance", entry: row.assertion, date: "" }
+        : row.kind === "attachment"
+          ? { kind: "attachment", entry: row.attachment, date: "" }
+          : { kind: "transaction", entry: row.transaction, date: "" },
+    );
   };
-  /** A new transaction, dated like the line under the cursor (or today). */
+  /** A new entry, a transaction to start with, dated like the line under
+   * the cursor (or today). */
   const create = () => {
     setOpened({
-      transaction: null,
+      kind: "transaction",
+      entry: null,
       date:
         cursorRow?.kind === "balance"
           ? cursorRow.assertion.assertion_date
@@ -954,6 +992,21 @@ export function TransactionsPage() {
             : (cursorRow?.transaction.transaction_date ??
               new Date().toLocaleDateString("sv")),
     });
+  };
+  // A new entry can become another kind, on the same date.
+  const kindsOfEntry =
+    opened && !opened.entry
+      ? ENTRY_KINDS.map(([kind, label]) => ({
+          label,
+          current: opened.kind === kind,
+          open: () => {
+            setOpened({ kind, entry: null, date: opened.date });
+          },
+        }))
+      : undefined;
+  const closeEntry = () => {
+    setOpened(null);
+    refocusGrid();
   };
   const splitMutation = useSplitPosting(setError);
   const merge = useMergeTransactions(setError);
@@ -969,6 +1022,7 @@ export function TransactionsPage() {
       ? loaded.filter((t) => matchesFilters(t, filters))
       : loaded;
   }, [query.data, issuesView, filters, showTransactions]);
+  const symbol = transactions[0]?.postings[0]?.units.symbol ?? "CHF";
   const accountNames = useMemo(
     () => new Map(accounts.map((a) => [a.name, a.account_name])),
     [accounts],
@@ -1205,7 +1259,7 @@ export function TransactionsPage() {
         ) ?? cursor,
       );
     } else if (e.key === "e") {
-      if (isTxRow(cursorRow)) edit(cursorRow.transaction);
+      if (cursorRow) open(cursorRow);
     } else if (e.key === "n") {
       create();
     } else if (e.key === "s") {
@@ -1359,10 +1413,10 @@ export function TransactionsPage() {
           <button
             type="button"
             className={`primary ${styles.newButton ?? ""}`}
-            title="New transaction (n)"
+            title="New transaction, balance or attachment (n)"
             onClick={create}
           >
-            New transaction
+            New
           </button>
           <button
             type="button"
@@ -1399,17 +1453,18 @@ export function TransactionsPage() {
             </div>
           )
         )}
-        {opened && (
+        {opened?.kind === "transaction" && (
           <TransactionDialog
-            transaction={opened.transaction}
+            transaction={opened.entry}
             date={opened.date}
-            symbol={transactions[0]?.postings[0]?.units.symbol ?? "CHF"}
+            symbol={symbol}
+            kinds={kindsOfEntry}
             known={transactions}
             accounts={accounts}
             recent={recent}
             onSave={async (body, mask) => {
               setError(null);
-              const before = opened.transaction;
+              const before = opened.entry;
               const saved = await write.mutateAsync({
                 body,
                 ...(before && {
@@ -1437,14 +1492,62 @@ export function TransactionsPage() {
             }}
             onDelete={async () => {
               setError(null);
-              if (opened.transaction) {
-                await remove.mutateAsync(opened.transaction);
-              }
+              if (opened.entry) await remove.mutateAsync(opened.entry);
             }}
-            onClose={() => {
-              setOpened(null);
-              refocusGrid();
+            onClose={closeEntry}
+          />
+        )}
+        {opened?.kind === "balance" && (
+          <BalanceDialog
+            assertion={opened.entry}
+            accountName={
+              opened.entry
+                ? (accountNames.get(opened.entry.account) ?? "")
+                : (filters.account_name ?? "")
+            }
+            issue={
+              opened.entry ? issues?.get(opened.entry.name)?.[0] : undefined
+            }
+            checked={issues !== undefined}
+            date={opened.date}
+            symbol={symbol}
+            accounts={accounts}
+            recent={recent}
+            kinds={kindsOfEntry}
+            onSave={async (body) => {
+              setError(null);
+              const saved = await entries.saveBalance(opened.entry, body);
+              setCursor({ key: saved.name, column: 0 });
             }}
+            onDelete={async () => {
+              if (opened.entry) await entries.deleteBalance(opened.entry);
+            }}
+            onClose={closeEntry}
+          />
+        )}
+        {opened?.kind === "attachment" && (
+          <AttachmentDialog
+            attachment={opened.entry}
+            accountName={
+              opened.entry
+                ? (accountNames.get(opened.entry.account) ?? "")
+                : (filters.account_name ?? "")
+            }
+            date={opened.date}
+            accounts={accounts}
+            recent={recent}
+            kinds={kindsOfEntry}
+            onSave={async (stored, body) => {
+              setError(null);
+              const saved = await entries.saveAttachment(stored, body);
+              setCursor({ key: saved.name, column: 0 });
+              return saved;
+            }}
+            onUpload={(stored, file) => entries.upload(stored, file)}
+            onDelete={async () => {
+              if (opened.entry) await entries.deleteAttachment(opened.entry);
+            }}
+            onClose={closeEntry}
           />
         )}
         {showShortcuts && (
@@ -1614,6 +1717,9 @@ export function TransactionsPage() {
                       }
                       issue={issues?.get(row.attachment.name)?.[0]}
                       top={item.start}
+                      onOpen={() => {
+                        open(row);
+                      }}
                     />
                   );
                 }
@@ -1640,6 +1746,9 @@ export function TransactionsPage() {
                       }
                       issue={issues?.get(row.assertion.name)?.[0]}
                       top={item.start}
+                      onOpen={() => {
+                        open(row);
+                      }}
                     />
                   );
                 }
@@ -1680,11 +1789,12 @@ export function TransactionsPage() {
                         }
                       }}
                       onOpen={() => {
-                        edit(row.transaction);
+                        open(row);
                       }}
                       onInsert={() => {
                         setOpened({
-                          transaction: null,
+                          kind: "transaction",
+                          entry: null,
                           date: row.transaction.transaction_date,
                         });
                       }}

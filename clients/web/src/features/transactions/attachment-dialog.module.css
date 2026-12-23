@@ -1,0 +1,62 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* The file box: a whole drop target, the label of the hidden file input. */
+.drop {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  /* With the dashed border, text on the dialog's 11px edge. */
+  padding: 0 10px;
+  border: 1px dashed var(--faint);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.drop:hover,
+.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.drop:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.name {
+  font-weight: 600;
+}
+.status {
+  color: var(--warn);
+  font-size: 13px;
+}
+.hint {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+.empty {
+  margin: 0;
+}
+.hint u {
+  color: var(--accent);
+  text-decoration: none;
+}
+/* As on the attachment's journal line. */
+.open {
+  padding: 0 11px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.open:hover {
+  text-decoration: underline;
+}

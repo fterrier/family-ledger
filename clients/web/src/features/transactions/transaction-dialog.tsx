@@ -1,15 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import {
-  type InputHTMLAttributes,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EditDialog, type Field } from "../../components/edit-dialog";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { AccountPicker } from "./account-picker";
+import { AMOUNT, AmountInput } from "./amount-input";
 import { type TransactionInput, transactionId } from "./api";
 import { type Account, accountOptionsFor } from "./edit";
 import { formatAmount } from "./format";
@@ -37,7 +31,6 @@ type Draft = {
 /** Every field the dialog edits, as the update mask. */
 const MASK = "transaction_date,payee,narration,postings";
 const MONEY = /^(-?(?:\d+\.?\d*|\.\d+))\s+(\S+)$/;
-const AMOUNT = /^-?(\d+\.?\d*|\.\d+)$/;
 
 const moneyText = (m: { amount: string; symbol: string } | null | undefined) =>
   m ? `${m.amount} ${m.symbol}` : "";
@@ -224,41 +217,6 @@ function Payee({
       value={draft.payee}
       onValueChange={(payee) => {
         set({ payee });
-      }}
-    />
-  );
-}
-
-/** An amount, shown formatted (from its text, exactly) except while edited. */
-function AmountInput({
-  value,
-  onValue,
-  ...props
-}: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
-  value: string;
-  onValue: (value: string) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const ref = useRef<HTMLInputElement>(null);
-  // Starting to edit swaps in the exact text: select it all, as a
-  // spreadsheet does, so typing replaces it.
-  useLayoutEffect(() => {
-    if (editing) ref.current?.select();
-  }, [editing]);
-  return (
-    <input
-      {...props}
-      ref={ref}
-      inputMode="decimal"
-      value={editing || !AMOUNT.test(value) ? value : formatAmount(value)}
-      onFocus={() => {
-        setEditing(true);
-      }}
-      onBlur={() => {
-        setEditing(false);
-      }}
-      onChange={(e) => {
-        onValue(e.target.value);
       }}
     />
   );
@@ -519,6 +477,7 @@ export function TransactionDialog({
   known,
   accounts,
   recent,
+  kinds,
   onSave,
   onDelete,
   onClose,
@@ -529,6 +488,7 @@ export function TransactionDialog({
   known: readonly Transaction[];
   accounts: readonly Account[];
   recent: readonly string[];
+  kinds?: Parameters<typeof EditDialog>[0]["kinds"];
   /** Writes the transaction; the mask is for an update. */
   onSave: (body: TransactionInput, mask: string) => Promise<void>;
   onDelete: () => Promise<void>;
@@ -593,6 +553,7 @@ export function TransactionDialog({
       {...(transaction && {
         onDelete: { label: "Delete transaction", run: onDelete },
       })}
+      {...(kinds && { kinds })}
       onClose={onClose}
     />
   );

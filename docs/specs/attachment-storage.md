@@ -52,14 +52,12 @@ Accepts `application/json`:
 
 ```json
 {
-  "attachment": {
-    "account": "accounts/...",
-    "attachment_date": "YYYY-MM-DD",
-    "original_filename": "statement.pdf",
-    "media_type": "application/pdf",
-    "document_url": null,
-    "entity_metadata": {}
-  }
+  "account": "accounts/...",
+  "attachment_date": "YYYY-MM-DD",
+  "original_filename": "statement.pdf",
+  "media_type": "application/pdf",
+  "document_url": null,
+  "entity_metadata": {}
 }
 ```
 

@@ -15,6 +15,8 @@ export const ledger = {
   balanceAssertions: [] as BalanceAssertion[],
   attachments: [] as Attachment[],
   issues: [] as DoctorIssue[],
+  /** The files uploaded, by attachment name. */
+  uploads: [] as { name: string; file: string }[],
 };
 
 export function resetLedger(): void {
@@ -23,6 +25,7 @@ export function resetLedger(): void {
   ledger.balanceAssertions = [];
   ledger.attachments = [];
   ledger.issues = [];
+  ledger.uploads = [];
 }
 
 /** Adds an account (open from 2000-01-01 unless given) and returns it. */

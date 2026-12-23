@@ -140,7 +140,7 @@ test("a new transaction is previewed and created on the server", async ({
   }, TOKEN);
   await page.goto("/");
 
-  await page.getByRole("button", { name: "New transaction" }).click();
+  await page.getByRole("button", { name: "New", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New transaction" });
   await dialog.getByLabel("Date").fill("2097-01-01");
   await dialog.getByLabel("Payee").fill(`Bakery ${run}`);
@@ -175,6 +175,68 @@ test("a new transaction is previewed and created on the server", async ({
       .filter((t) => t.payee === `Bakery ${run}`)
       .map((t) => t.postings.map((p) => p.units.amount)),
   ).toEqual([["-3.20", "3.20"]]);
+});
+
+test("a balance is created, edited and deleted on the server", async ({
+  page,
+  request,
+}) => {
+  await seedTransaction(request, `Seed ${run}`, "2096-01-01");
+  const account = `Assets:E2E${run}:Bank2096`;
+  const balances = async () => {
+    const response = await request.get("/api/balanceAssertions", {
+      headers: auth,
+      params: { page_size: 1000 },
+    });
+    const { balance_assertions } = (await response.json()) as {
+      balance_assertions: {
+        assertion_date: string;
+        amount: { amount: string; symbol: string };
+      }[];
+    };
+    return balance_assertions
+      .filter((b) => b.assertion_date === "2096-01-02")
+      .map((b) => b.amount);
+  };
+  await page.addInitScript((token) => {
+    localStorage.setItem("family-ledger.api-token", token);
+  }, TOKEN);
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Kind of entry" })
+    .getByRole("button", { name: "Balance" })
+    .click();
+  const created = page.getByRole("dialog", { name: "New balance" });
+  await created.getByLabel("Account").fill(account);
+  await created.getByLabel("Date").fill("2096-01-02");
+  await created.getByLabel("Amount").fill("-12.50");
+  await created.getByRole("button", { name: "Create" }).click();
+  await expect(created).toBeHidden();
+  expect(await balances()).toEqual([
+    { amount: expect.stringMatching(/^-12\.50?$/), symbol: "CHF" },
+  ]);
+
+  await page.getByLabel("Account", { exact: true }).fill(account);
+  await page
+    .getByRole("button", { name: `Edit balance of ${account}` })
+    .click();
+  const edited = page.getByRole("dialog", { name: "Edit balance" });
+  await edited.getByLabel("Amount").fill("-10");
+  await edited.getByRole("button", { name: "Save" }).click();
+  await expect(edited).toBeHidden();
+  expect(await balances()).toEqual([
+    { amount: expect.stringMatching(/^-10(\.0+)?$/), symbol: "CHF" },
+  ]);
+
+  await page
+    .getByRole("button", { name: `Edit balance of ${account}` })
+    .click();
+  await edited.getByRole("button", { name: "Delete" }).click();
+  await edited.getByRole("button", { name: "Delete balance" }).click();
+  await expect(edited).toBeHidden();
+  expect(await balances()).toEqual([]);
 });
 
 test("a year button shows that year's transactions only", async ({

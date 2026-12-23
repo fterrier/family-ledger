@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import type { components } from "../../lib/api-schema";
 import { transactionFilter } from "./filter";
+import { VERSION } from "../version";
 import { ledger } from "./ledger";
 
 export const TEST_TOKEN = "test-token";
@@ -64,7 +65,7 @@ const invalidArgument = (reason: string, message: string) =>
 const notFound = () =>
   apiError(404, "NOT_FOUND", "TRANSACTION_NOT_FOUND", "Not found");
 
-const etagMismatch = (sent: string, stored: Transaction) =>
+const etagMismatch = (sent: string, stored: { etag: string }) =>
   apiError(
     409,
     "ABORTED",
@@ -326,6 +327,26 @@ export const handlers = [
     },
   ),
 
+  ...entries("balanceAssertions", "bal"),
+  ...entries("attachments", "att"),
+
+  // Like the server: any status goes back to being stored.
+  http.post(/\/api\/attachments\/([^/]+):upload$/, async ({ request }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const name = /attachments\/[^/:]+/.exec(new URL(request.url).pathname)?.[0];
+    const stored = ledger.attachments.find((a) => a.name === name);
+    if (!name || !stored) return notFound();
+    const file = (await request.formData()).get("file");
+    if (!(file instanceof File)) {
+      return apiError(400, "INVALID_ARGUMENT", "NO_FILE", "No file");
+    }
+    ledger.uploads.push({ name, file: file.name });
+    stored.status = "pending_storage";
+    return HttpResponse.json<Schemas["AttachmentResource"]>(stored, {
+      status: 202,
+    });
+  }),
+
   http.get("/api/attachments", ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();
     const { items, next_page_token } = page(
@@ -358,3 +379,55 @@ export const handlers = [
     });
   }),
 ];
+
+/** Create, update (with the mask) and delete, as the server does for an
+ * entity in `collection` other than transactions. */
+function entries(collection: "balanceAssertions" | "attachments", id: string) {
+  type Entry = { name: string; etag: string };
+  const list = () => ledger[collection] as Entry[];
+  const find = (params: Record<string, unknown>) =>
+    list().findIndex((e) => e.name === `${collection}/${String(params.id)}`);
+  const bump = (etag: string) =>
+    `"${String(Number(etag.replaceAll('"', "")) + 1)}"`;
+  return [
+    http.post(`/api/${collection}`, async ({ request }) => {
+      if (!isAuthorized(request)) return unauthenticated();
+      const body = (await request.json()) as Record<string, unknown>;
+      const created = {
+        ...VERSION,
+        ...body,
+        name: `${collection}/${id}_new_${String(list().length + 1)}`,
+        ...(collection === "attachments" && { status: "pending_upload" }),
+      };
+      list().push(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.patch(`/api/${collection}/:id`, async ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthenticated();
+      const index = find(params);
+      const stored = list()[index];
+      if (!stored) return notFound();
+      const body = (await request.json()) as Record<string, unknown>;
+      const etag = body.etag as string | undefined;
+      if (etag && etag !== stored.etag) return etagMismatch(etag, stored);
+      const mask =
+        new URL(request.url).searchParams.get("update_mask") ??
+        Object.keys(body).join(",");
+      const next = { ...stored, etag: bump(stored.etag) };
+      for (const field of mask.split(",")) {
+        if (field !== "etag") Object.assign(next, { [field]: body[field] });
+      }
+      list()[index] = next;
+      return HttpResponse.json(next);
+    }),
+    http.delete(`/api/${collection}/:id`, ({ request, params }) => {
+      if (!isAuthorized(request)) return unauthenticated();
+      const stored = list()[find(params)];
+      if (!stored) return notFound();
+      const etag = new URL(request.url).searchParams.get("etag");
+      if (etag && etag !== stored.etag) return etagMismatch(etag, stored);
+      ledger[collection] = list().filter((e) => e !== stored) as never;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ];
+}

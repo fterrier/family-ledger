@@ -11,8 +11,14 @@ const GROUPS: [title: string, shortcuts: [keys: string[], action: string][]][] =
         [["Type"], "Replace the cell's value with what you type"],
         [["u"], "Jump to the next unassigned posting"],
         [["i"], "Jump to the next transaction or balance with issues"],
-        [["e"], "Edit the transaction: dates, amounts, postings"],
-        [["n"], "New transaction, dated like the line under the cursor"],
+        [
+          ["e"],
+          "Edit the entry: a transaction's dates, amounts and postings, a balance or an attachment",
+        ],
+        [
+          ["n"],
+          "New transaction, balance or attachment, dated like the line under the cursor",
+        ],
         [["s"], "Split off part of the posting (a new unassigned one)"],
         [["Space"], "Select or deselect the transaction"],
         [["Shift ↑", "Shift ↓"], "Extend the selection"],

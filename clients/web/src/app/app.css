@@ -63,11 +63,13 @@ a {
 }
 
 input,
+select,
 button {
   font: inherit;
   color: inherit;
 }
-input {
+input,
+select {
   height: 32px;
   padding: 0 10px;
   background: var(--surface);
@@ -78,7 +80,8 @@ input {
     border-color 0.12s,
     box-shadow 0.12s;
 }
-input:focus {
+input:focus,
+select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }

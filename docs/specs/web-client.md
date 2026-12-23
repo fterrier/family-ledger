@@ -304,6 +304,10 @@ after a confirmation.
 ### 1. Settings
 
 - API token entry, Test connection, clear token
+- default currency of new entries (as in the mobile app), one of the ledger's
+  commodities, stored in this browser: a new transaction's lines, a new
+  balance and the empty line of an edited transaction start in it; not set,
+  new entries take the newest transaction's currency
 - local preferences (shortlisted accounts and symbols, default source account and
   default symbol for Add Transaction), kept in `localStorage`, mirroring Sheets'
   Sheet Settings

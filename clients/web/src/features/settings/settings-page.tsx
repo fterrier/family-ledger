@@ -1,6 +1,8 @@
-import { useActionState, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useActionState, useId, useState } from "react";
 import { useNavigate } from "react-router";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
+import { getDefaultCurrency, setDefaultCurrency } from "../../lib/preferences";
 import { clearToken, getToken, setToken } from "../../lib/token";
 import styles from "./settings.module.css";
 
@@ -17,6 +19,57 @@ async function checkToken(token: string): Promise<string | null> {
   } catch {
     return "Cannot reach the API.";
   }
+}
+
+/** The ledger's commodities, by symbol. */
+function useCommoditySymbols() {
+  return useQuery({
+    queryKey: ["commodities"],
+    queryFn: async () => {
+      const symbols: string[] = [];
+      let page_token: string | undefined;
+      do {
+        const { data, error } = await api.GET("/commodities", {
+          params: {
+            query: { page_size: 100, ...(page_token && { page_token }) },
+          },
+        });
+        if (!data) throw new ApiError(error);
+        symbols.push(...data.commodities.map((c) => c.symbol));
+        page_token = data.next_page_token;
+      } while (page_token);
+      return symbols.sort();
+    },
+  });
+}
+
+/** What new entries start with, chosen here for this browser. */
+function NewEntries() {
+  const symbols = useCommoditySymbols().data ?? [];
+  const [currency, setCurrency] = useState(() => getDefaultCurrency() ?? "");
+  const id = useId();
+  return (
+    <div className={styles.card}>
+      <h2>New entries</h2>
+      <p className={styles.hint}>Stored in this browser only.</p>
+      <div className={styles.label}>
+        <label htmlFor={id}>Default currency</label>
+        <select
+          id={id}
+          value={currency}
+          onChange={(e) => {
+            setCurrency(e.target.value);
+            setDefaultCurrency(e.target.value || null);
+          }}
+        >
+          <option value="">Not set: the newest transaction's</option>
+          {symbols.map((symbol) => (
+            <option key={symbol}>{symbol}</option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
 }
 
 export function SettingsPage() {
@@ -72,6 +125,7 @@ export function SettingsPage() {
           </form>
         )}
       </div>
+      {connected && <NewEntries />}
     </section>
   );
 }

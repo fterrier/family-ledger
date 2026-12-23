@@ -1,6 +1,8 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
+import { getDefaultCurrency } from "../../lib/preferences";
 import { getToken } from "../../lib/token";
+import { addCommodity } from "../../testing/mocks/ledger";
 import { renderApp, TEST_TOKEN, worker } from "../../testing/test-utils";
 
 describe("Settings", () => {
@@ -56,5 +58,20 @@ describe("Settings", () => {
 
     await expect.element(screen.getByLabelText("API token")).toBeVisible();
     expect(getToken()).toBeNull();
+  });
+
+  test("the default currency of new entries is one of the ledger's commodities, kept in this browser", async () => {
+    addCommodity("CHF");
+    addCommodity("EUR");
+    const screen = await renderApp({ url: "/settings" });
+
+    const select = screen.getByLabelText("Default currency");
+    await expect.element(select).toHaveValue("");
+    await expect
+      .element(screen.getByRole("option", { name: "EUR" }))
+      .toBeInTheDocument();
+    await select.selectOptions("EUR");
+
+    expect(getDefaultCurrency()).toBe("EUR");
   });
 });

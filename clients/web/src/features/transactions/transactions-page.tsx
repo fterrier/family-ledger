@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useSearchParams } from "react-router";
 import { errorMessage } from "../../lib/api";
+import { getDefaultCurrency } from "../../lib/preferences";
 import {
   FILTER_KEYS,
   type Filters,
@@ -1044,7 +1045,10 @@ export function TransactionsPage() {
       ? loaded.filter((t) => matchesFilters(t, filters))
       : loaded;
   }, [query.data, issuesView, filters, showTransactions]);
-  const symbol = transactions[0]?.postings[0]?.units.symbol ?? "CHF";
+  // New entries' currency: the one chosen in the settings, else the
+  // newest transaction's.
+  const symbol =
+    getDefaultCurrency() ?? transactions[0]?.postings[0]?.units.symbol ?? "CHF";
   const accountNames = useMemo(
     () => new Map(accounts.map((a) => [a.name, a.account_name])),
     [accounts],

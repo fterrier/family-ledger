@@ -347,6 +347,18 @@ export const handlers = [
     });
   }),
 
+  http.get("/api/commodities", ({ request }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const { items, next_page_token } = page(
+      ledger.commodities,
+      new URL(request.url).searchParams,
+    );
+    return HttpResponse.json<Schemas["ListCommoditiesResponse"]>({
+      commodities: items,
+      next_page_token,
+    });
+  }),
+
   http.get("/api/attachments", ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();
     const { items, next_page_token } = page(

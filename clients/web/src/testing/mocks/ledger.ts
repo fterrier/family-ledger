@@ -6,11 +6,13 @@ type Transaction = components["schemas"]["TransactionResource"];
 type BalanceAssertion = components["schemas"]["BalanceAssertionResource"];
 type DoctorIssue = components["schemas"]["DoctorIssue"];
 type Attachment = components["schemas"]["AttachmentResource"];
+type Commodity = components["schemas"]["CommodityResource"];
 
 /** In-memory stand-in for the ledger behind the API, reset before each test.
  * Doctor issues are not computed: tests set the issues the doctor reports. */
 export const ledger = {
   accounts: [] as Account[],
+  commodities: [] as Commodity[],
   transactions: [] as Transaction[],
   balanceAssertions: [] as BalanceAssertion[],
   attachments: [] as Attachment[],
@@ -21,11 +23,22 @@ export const ledger = {
 
 export function resetLedger(): void {
   ledger.accounts = [];
+  ledger.commodities = [];
   ledger.transactions = [];
   ledger.balanceAssertions = [];
   ledger.attachments = [];
   ledger.issues = [];
   ledger.uploads = [];
+}
+
+export function addCommodity(symbol: string): Commodity {
+  const commodity: Commodity = {
+    ...VERSION,
+    name: `commodities/${symbol}`,
+    symbol,
+  };
+  ledger.commodities.push(commodity);
+  return commodity;
 }
 
 /** Adds an account (open from 2000-01-01 unless given) and returns it. */

@@ -1,6 +1,7 @@
 import { http } from "msw";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
+import { setDefaultCurrency } from "../../lib/preferences";
 import { apiError } from "../../testing/mocks/handlers";
 import {
   addAccount,
@@ -84,6 +85,42 @@ describe("New entries", () => {
         }),
       )
       .not.toBeInTheDocument();
+  });
+});
+
+describe("Default currency", () => {
+  test("new entries are in the default currency of the settings", async () => {
+    addTransaction("2026-03-01", "Migros", [["Assets:Bank", "-10"]]);
+    setDefaultCurrency("EUR");
+    const screen = await renderApp();
+
+    await screen.getByRole("button", { name: "New", exact: true }).click();
+    await expect
+      .element(
+        dialog(screen, "New transaction").getByLabelText("Posting 1 currency"),
+      )
+      .toHaveValue("EUR");
+    await kind(screen, "New transaction", "Balance").click();
+    await expect
+      .element(dialog(screen, "New balance").getByLabelText("Currency"))
+      .toHaveValue("EUR");
+  });
+
+  test("an edited transaction's new line is in the default currency, not the last line's", async () => {
+    addTransaction("2026-03-01", "Broker", [
+      ["Assets:Bank", "-1000"],
+      ["Assets:Broker:VTI", "5", "VTI"],
+    ]);
+    setDefaultCurrency("CHF");
+    const screen = await renderApp();
+
+    await screen.getByRole("button", { name: "Edit", exact: true }).click();
+
+    await expect
+      .element(
+        dialog(screen, "Edit transaction").getByLabelText("Posting 3 currency"),
+      )
+      .toHaveValue("CHF");
   });
 });
 

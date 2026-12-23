@@ -58,17 +58,16 @@ const isEmpty = (l: Line) => !l.account && !l.amount && !l.cost && !l.price;
 /** A line with neither account nor amount is not a posting. */
 const isPosting = (l: Line) => Boolean(l.account.trim() || l.amount.trim());
 
-/** The lines, ending with exactly one empty line. */
-function withNewLine(lines: Line[]): Line[] {
+/** The lines, ending with exactly one empty line, in `symbol` (the
+ * default currency). */
+function withNewLine(lines: Line[], symbol: string): Line[] {
   const kept = lines.filter((l, i) => !isEmpty(l) || i === lines.length - 1);
   const last = kept.at(-1);
-  return last && isEmpty(last)
-    ? kept
-    : [...kept, line(last?.symbol ?? lines.at(-1)?.symbol ?? "CHF")];
+  return last && isEmpty(last) ? kept : [...kept, line(symbol)];
 }
 
 /** The postings the dialog edits: the unassigned remainder is the server's. */
-const toDraft = (t: Transaction): Draft => ({
+const toDraft = (t: Transaction, symbol: string): Draft => ({
   transaction_date: t.transaction_date,
   payee: t.payee ?? "",
   narration: t.narration ?? "",
@@ -84,6 +83,7 @@ const toDraft = (t: Transaction): Draft => ({
           narration: p.narration ?? null,
         }),
       ),
+    symbol,
   ),
 });
 
@@ -235,6 +235,7 @@ function Payee({
  * the last line. */
 function Postings({
   transaction,
+  symbol,
   known,
   draft,
   changed,
@@ -243,6 +244,8 @@ function Postings({
   recent,
 }: {
   transaction: Transaction | null;
+  /** The currency of a new line. */
+  symbol: string;
   known: readonly Transaction[];
   draft: Draft;
   changed: boolean;
@@ -261,6 +264,7 @@ function Postings({
     set({
       postings: withNewLine(
         postings.map((p, j) => (j === i ? { ...p, ...patch } : p)),
+        symbol,
       ),
     });
   };
@@ -371,7 +375,10 @@ function Postings({
                   aria-label={`Remove posting ${String(i + 1)}`}
                   onClick={() => {
                     set({
-                      postings: withNewLine(postings.filter((_, j) => j !== i)),
+                      postings: withNewLine(
+                        postings.filter((_, j) => j !== i),
+                        symbol,
+                      ),
                     });
                   }}
                 >
@@ -397,6 +404,7 @@ function Postings({
                   template.map((p) =>
                     line(p.units.symbol, { account: p.account_name ?? "" }),
                   ),
+                  symbol,
                 ),
               });
               focus(0, "amount");
@@ -448,7 +456,8 @@ function Postings({
   );
 }
 
-/** The dialog for one transaction (new posting lines in `symbol`). Payees
+/** The dialog for one transaction (new posting lines in `symbol`, the
+ * default currency). Payees
  * and their accounts are suggested from the `known` transactions, newest
  * first. */
 export function TransactionDialog({
@@ -470,7 +479,7 @@ export function TransactionDialog({
 }) {
   const [initial] = useState<Draft>(() =>
     transaction
-      ? toDraft(transaction)
+      ? toDraft(transaction, symbol)
       : {
           transaction_date: date,
           payee: "",
@@ -503,6 +512,7 @@ export function TransactionDialog({
       render: (draft, set) => (
         <Postings
           transaction={transaction}
+          symbol={symbol}
           known={known}
           draft={draft}
           changed={JSON.stringify(draft) !== JSON.stringify(initial)}

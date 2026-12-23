@@ -92,3 +92,8 @@ export function journalRows(
   if (complete) flushNewerThan(null);
   return rows;
 }
+
+/** Rows that belong to a transaction (not balances or attachments). */
+export type TxRow = Exclude<Row, { kind: "balance" | "attachment" }>;
+export const isTxRow = (row: Row | null | undefined): row is TxRow =>
+  row != null && "transaction" in row;

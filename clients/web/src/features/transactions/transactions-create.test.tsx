@@ -42,6 +42,13 @@ describe("New transaction", () => {
       .element(dialog(screen).getByLabelText("Payee"))
       .toHaveValue("");
     await expect.element(dialog(screen).getByLabelText("Payee")).toHaveFocus();
+    // An empty amount reads like a balance's: "Amount", then the currency.
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 1 amount"))
+      .toHaveAttribute("placeholder", "Amount");
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 1 currency"))
+      .toBeVisible();
     // One line to start; the next appears as soon as it is typed in.
     await expect
       .element(dialog(screen).getByLabelText("Posting 1 account"))
@@ -132,25 +139,28 @@ describe("New transaction", () => {
       .toHaveValue("");
   });
 
-  test("narration is a quiet field; cost or price are added per line", async () => {
+  test("narration, cost and price are quiet fields, always there", async () => {
     accounts();
     const screen = await renderApp();
     await screen.getByRole("button", { name: "New", exact: true }).click();
 
     await dialog(screen).getByLabelText("Narration").fill("Bread");
     await fill(screen);
+    // Like the amount: a placeholder says what goes there.
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 1 cost"))
+      .toHaveAttribute("placeholder", "Cost");
     await expect
       .element(dialog(screen).getByLabelText("Posting 1 price"))
-      .not.toBeInTheDocument();
-    await dialog(screen)
-      .getByRole("button", { name: "Add cost or price to posting 1" })
-      .click();
-    await expect
-      .element(dialog(screen).getByLabelText("Posting 1 price"))
-      .toBeVisible();
+      .toHaveAttribute("placeholder", "Price");
+    await dialog(screen).getByLabelText("Posting 1 price").fill("1.10 EUR");
     await dialog(screen).getByRole("button", { name: "Create" }).click();
 
     await expect.poll(created).toMatchObject({ narration: "Bread" });
+    expect(created()?.postings[0]?.price).toEqual({
+      amount: "1.10",
+      symbol: "EUR",
+    });
   });
 
   test("the + between lines opens it dated like the line below", async () => {

@@ -82,6 +82,12 @@ input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+/* One look for every placeholder: faint, never mistaken for a value. */
+input::placeholder {
+  color: var(--faint);
+  font-weight: 400;
+  opacity: 1;
+}
 button {
   height: 32px;
   padding: 0 12px;

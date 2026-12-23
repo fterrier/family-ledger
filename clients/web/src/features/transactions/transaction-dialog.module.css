@@ -8,7 +8,7 @@
 }
 .line {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) 200px 200px 80px;
+  grid-template-columns: minmax(200px, 1fr) 190px 120px 120px 72px;
   gap: 8px;
   align-items: center;
   min-height: 38px;
@@ -59,10 +59,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.amount input::placeholder {
-  color: var(--faint);
-  font-weight: 400;
-}
 .line .symbol {
   flex: none;
   width: 48px;
@@ -70,12 +66,7 @@
   color: var(--faint);
   font-size: 12px;
 }
-.cost {
-  display: flex;
-  gap: 4px;
-}
-.cost input {
-  font-size: 13px;
+.money {
   font-variant-numeric: tabular-nums;
 }
 /* Line actions show on the line being hovered or edited. */

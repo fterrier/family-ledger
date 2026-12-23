@@ -93,10 +93,10 @@ describe("Balances", () => {
     const screen = await renderApp();
     const balance = await openNew(screen, "Balance");
 
-    // Empty like a posting's amount: no made-up value.
+    // An empty amount reads like a posting's: "Amount", then the currency.
     await expect
       .element(balance.getByLabelText("Amount"))
-      .not.toHaveAttribute("placeholder");
+      .toHaveAttribute("placeholder", "Amount");
     await balance.getByLabelText("Account").fill("Assets:Bank");
     await balance.getByLabelText("Date").fill("2026-03-01");
     await balance.getByLabelText("Amount").fill("1234.50");

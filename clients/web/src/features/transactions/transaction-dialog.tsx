@@ -244,7 +244,6 @@ function Postings({
   recent: readonly string[];
 }) {
   const table = useRef<HTMLDivElement>(null);
-  const [withCost, setWithCost] = useState<ReadonlySet<number>>(new Set());
   const options = useMemo(
     () => accountOptionsFor(accounts, draft.transaction_date, recent),
     [accounts, draft.transaction_date, recent],
@@ -277,9 +276,6 @@ function Postings({
   const remainder = shown?.postings.filter((p) => !p.account) ?? [];
   const newLine = postings.length - 1;
   const anyPosting = postings.some(isPosting);
-  const anyCost = postings.some(
-    (p) => Boolean(p.cost || p.price) || withCost.has(p.id),
-  );
   // With no accounts yet, the accounts the payee's last transaction used.
   const last = known.find((t) => t.payee && t.payee === draft.payee);
   const template = postings.every((l) => !l.account.trim())
@@ -291,13 +287,13 @@ function Postings({
       <div className={`${styles.line ?? ""} ${styles.head ?? ""}`} aria-hidden>
         <span>Account</span>
         <span className={styles.right}>Amount</span>
-        <span>{anyCost && "Cost / price"}</span>
+        <span>Cost</span>
+        <span>Price</span>
         <span />
       </div>
       {postings.map((p, i) => {
         const n = `Posting ${String(i + 1)}`;
         const isNew = i === newLine;
-        const showCost = Boolean(p.cost || p.price) || withCost.has(p.id);
         const rest = served[i];
         return (
           <div key={p.id} className={styles.line}>
@@ -318,11 +314,12 @@ function Postings({
               <AmountInput
                 aria-label={`${n} amount`}
                 placeholder={
+                  // Left empty with an account, it takes the rest.
                   !p.amount && p.account
                     ? rest
                       ? formatAmount(rest)
                       : "rest"
-                    : ""
+                    : "Amount"
                 }
                 title={
                   p.account && !p.amount
@@ -341,49 +338,32 @@ function Postings({
                 aria-label={`${n} currency`}
                 className={styles.symbol}
                 tabIndex={-1}
-                hidden={isNew && isEmpty(p)}
                 value={p.symbol}
                 onChange={(e) => {
                   change(i, { symbol: e.target.value.toUpperCase() });
                 }}
               />
             </div>
-            <div className={styles.cost}>
-              {showCost ? (
-                <>
-                  <input
-                    aria-label={`${n} cost`}
-                    placeholder="{cost}"
-                    value={p.cost}
-                    onChange={(e) => {
-                      change(i, { cost: e.target.value });
-                    }}
-                  />
-                  <input
-                    aria-label={`${n} price`}
-                    placeholder="@ price"
-                    value={p.price}
-                    onChange={(e) => {
-                      change(i, { price: e.target.value });
-                    }}
-                  />
-                </>
-              ) : (
-                !isNew && (
-                  <button
-                    type="button"
-                    className={`ghost ${styles.onHover ?? ""}`}
-                    tabIndex={-1}
-                    aria-label={`Add cost or price to posting ${String(i + 1)}`}
-                    onClick={() => {
-                      setWithCost((s) => new Set(s).add(p.id));
-                    }}
-                  >
-                    Add cost or price
-                  </button>
-                )
-              )}
-            </div>
+            <input
+              aria-label={`${n} cost`}
+              className={styles.money}
+              placeholder="Cost"
+              title="Per unit, with its currency: 200 CHF"
+              value={p.cost}
+              onChange={(e) => {
+                change(i, { cost: e.target.value });
+              }}
+            />
+            <input
+              aria-label={`${n} price`}
+              className={styles.money}
+              placeholder="Price"
+              title="Per unit, with its currency: 1.10 EUR"
+              value={p.price}
+              onChange={(e) => {
+                change(i, { price: e.target.value });
+              }}
+            />
             <span>
               {!isNew && (
                 <button

@@ -292,9 +292,6 @@
   font-weight: 400;
   text-align: end;
 }
-.splitInput::placeholder {
-  color: var(--faint);
-}
 .splitButtons {
   display: flex;
   gap: 4px;

@@ -248,8 +248,8 @@ and stays open, asks before discarding changes (`Esc`, Cancel), and deletes
 after a confirmation.
 
 - **transaction** (the line's **Edit** button, or `e` on it): date, payee,
-  narration and the postings table (account, amount, currency, cost, price;
-  add and remove postings); saved in one `PATCH` with
+  narration and the postings table (account, amount and currency, cost, price,
+  each in its own column on every line; add and remove postings); saved in one `PATCH` with
   `update_mask=transaction_date,payee,narration,postings`, undoable like an
   inline edit
 - **new entry** (the **New** button; `n`, dated like the line under the
@@ -279,7 +279,9 @@ after a confirmation.
   narration under it, the date in the corner; the postings are laid out like
   journal lines, amounts formatted except while edited; an empty line is
   always ready after the last one (no "add" button), `Enter` moves account →
-  amount → next line; cost and price, and Remove, show per line on demand
+  amount → next line; Remove shows on the line hovered. An empty field says
+  what goes in it with a placeholder (Amount, Cost, Price, as a balance's
+  Amount); every placeholder in the app has one faint look
 - a posting line left without an amount takes the rest: the server fills it in
   and the preview's amount shows faintly in it; a line with neither account nor
   amount is left out

@@ -62,7 +62,7 @@ function NewEntries() {
             setDefaultCurrency(e.target.value || null);
           }}
         >
-          <option value="">Not set: the newest transaction's</option>
+          <option value="">Not set</option>
           {symbols.map((symbol) => (
             <option key={symbol}>{symbol}</option>
           ))}

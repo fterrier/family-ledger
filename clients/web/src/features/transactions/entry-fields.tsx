@@ -124,6 +124,7 @@ export function MoneyField({
       />
       <input
         aria-label={label ? `${label} currency` : "Currency"}
+        placeholder="Currency"
         tabIndex={-1}
         value={symbol}
         onChange={(e) => {

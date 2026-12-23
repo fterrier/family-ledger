@@ -89,6 +89,7 @@ describe("Edit dialog for a transaction", () => {
       .getByLabelText("Posting 3 account")
       .fill("Expenses:Household");
     await dialog(screen).getByLabelText("Posting 3 amount").fill("40");
+    await dialog(screen).getByLabelText("Posting 3 currency").fill("CHF");
     await dialog(screen).getByRole("button", { name: "Save" }).click();
 
     await expect.element(dialog(screen)).not.toBeInTheDocument();

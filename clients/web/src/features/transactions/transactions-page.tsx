@@ -189,10 +189,8 @@ export function TransactionsPage() {
       ? loaded.filter((t) => matchesFilters(t, filters))
       : loaded;
   }, [query.data, issuesView, filters, showTransactions]);
-  // New entries' currency: the one chosen in the settings, else the
-  // newest transaction's.
-  const symbol =
-    getDefaultCurrency() ?? transactions[0]?.postings[0]?.units.symbol ?? "CHF";
+  // New entries' currency, if one is chosen in the settings.
+  const symbol = getDefaultCurrency() ?? "";
   const accountNames = useMemo(
     () => new Map(accounts.map((a) => [a.name, a.account_name])),
     [accounts],

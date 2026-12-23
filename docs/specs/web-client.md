@@ -307,7 +307,7 @@ after a confirmation.
 - default currency of new entries (as in the mobile app), one of the ledger's
   commodities, stored in this browser: a new transaction's lines, a new
   balance and the empty line of an edited transaction start in it; not set,
-  new entries take the newest transaction's currency
+  their currency starts empty (nothing is guessed)
 - local preferences (shortlisted accounts and symbols, default source account and
   default symbol for Add Transaction), kept in `localStorage`, mirroring Sheets'
   Sheet Settings

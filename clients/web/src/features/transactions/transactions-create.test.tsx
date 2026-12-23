@@ -42,13 +42,17 @@ describe("New transaction", () => {
       .element(dialog(screen).getByLabelText("Payee"))
       .toHaveValue("");
     await expect.element(dialog(screen).getByLabelText("Payee")).toHaveFocus();
-    // An empty amount reads like a balance's: "Amount", then the currency.
+    // An empty amount reads like a balance's: "Amount", then "Currency",
+    // empty while no default currency is set.
     await expect
       .element(dialog(screen).getByLabelText("Posting 1 amount"))
       .toHaveAttribute("placeholder", "Amount");
     await expect
       .element(dialog(screen).getByLabelText("Posting 1 currency"))
-      .toBeVisible();
+      .toHaveValue("");
+    await expect
+      .element(dialog(screen).getByLabelText("Posting 1 currency"))
+      .toHaveAttribute("placeholder", "Currency");
     // One line to start; the next appears as soon as it is typed in.
     await expect
       .element(dialog(screen).getByLabelText("Posting 1 account"))

@@ -68,6 +68,9 @@ describe("Settings", () => {
     const select = screen.getByLabelText("Default currency");
     await expect.element(select).toHaveValue("");
     await expect
+      .element(screen.getByRole("option", { name: "Not set" }))
+      .toBeInTheDocument();
+    await expect
       .element(screen.getByRole("option", { name: "EUR" }))
       .toBeInTheDocument();
     await select.selectOptions("EUR");

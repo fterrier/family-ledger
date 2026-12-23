@@ -124,9 +124,24 @@ describe("Default currency", () => {
   });
 });
 
+describe("No default currency", () => {
+  test("a new balance's currency starts empty, whatever the ledger holds", async () => {
+    addTransaction("2026-03-01", "Broker", [["Assets:Broker:VTI", "5", "VTI"]]);
+    const screen = await renderApp();
+
+    await screen.getByRole("button", { name: "New", exact: true }).click();
+    await kind(screen, "New transaction", "Balance").click();
+
+    const currency = dialog(screen, "New balance").getByLabelText("Currency");
+    await expect.element(currency).toHaveValue("");
+    await expect.element(currency).toHaveAttribute("placeholder", "Currency");
+  });
+});
+
 describe("Balances", () => {
   test("creates a balance on the account, in the default currency", async () => {
     addAccount("Assets:Bank");
+    setDefaultCurrency("CHF");
     const screen = await renderApp();
     const balance = await openNew(screen, "Balance");
 

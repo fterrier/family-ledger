@@ -1,6 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "../../lib/api";
+import { cx } from "../../lib/cx";
 import { getDefaultCurrency } from "../../lib/preferences";
 import {
   shownKinds,
@@ -9,10 +10,8 @@ import {
   useBalanceAssertions,
   useDeleteTransaction,
   useDoctorIssues,
-  useEntryWrites,
   useMergeTransactions,
   useSaveTransaction,
-  useWriteTransaction,
   useSplitPosting,
   useTransactionsByName,
   useTransactionPages,
@@ -26,9 +25,6 @@ import {
   type Move,
   moveCursor,
 } from "./cursor";
-import { AttachmentDialog } from "./attachment-dialog";
-import { BalanceDialog } from "./balance-dialog";
-import { TransactionDialog } from "./transaction-dialog";
 import {
   type Account,
   accountOptionsFor,
@@ -40,8 +36,6 @@ import {
 } from "./edit";
 import { matchesFilters } from "./filter";
 import {
-  type Attachment,
-  type BalanceAssertion,
   isTxRow,
   describe,
   entryOf,
@@ -71,22 +65,8 @@ import {
   JournalLine,
   SelectAll,
 } from "./journal-lines";
+import { EntryDialog, type Opened } from "./entry-dialog";
 import styles from "./transactions.module.css";
-import { cx } from "../../lib/cx";
-
-/** The entry dialog: the entry as it was when opened (null for a new one)
- * and the date a new one starts on. */
-type Opened =
-  | { kind: "transaction"; entry: Transaction | null; date: string }
-  | { kind: "balance"; entry: BalanceAssertion | null; date: string }
-  | { kind: "attachment"; entry: Attachment | null; date: string };
-
-/** What a new entry can be, as the dialog offers to switch. */
-const ENTRY_KINDS = [
-  ["transaction", "Transaction"],
-  ["balance", "Balance"],
-  ["attachment", "Attachment"],
-] as const;
 
 const NO_ACCOUNTS: Account[] = [];
 const HEADER_HEIGHT = 36;
@@ -135,9 +115,6 @@ export function TransactionsPage() {
   const balances = useBalanceAssertions().data;
   const attachments = useAttachments().data;
   const save = useSaveTransaction(setError);
-  // The dialog shows its own errors.
-  const write = useWriteTransaction();
-  const entries = useEntryWrites();
   const [opened, setOpened] = useState<Opened | null>(null);
   /** Edits the entry of a line. */
   const open = (row: Row) => {
@@ -153,17 +130,6 @@ export function TransactionsPage() {
       cursorRow ? entryOf(cursorRow).date : new Date().toLocaleDateString("sv"),
     );
   };
-  // A new entry can become another kind, on the same date.
-  const kindsOfEntry =
-    opened && !opened.entry
-      ? ENTRY_KINDS.map(([kind, label]) => ({
-          label,
-          current: opened.kind === kind,
-          open: () => {
-            setOpened({ kind, entry: null, date: opened.date });
-          },
-        }))
-      : undefined;
   const closeEntry = () => {
     setOpened(null);
     refocusGrid();
@@ -191,14 +157,6 @@ export function TransactionsPage() {
   /** An account's name, from its resource name. */
   const accountName = (name: string) => accountNames.get(name) ?? name;
   const order = useMemo(() => transactions.map((t) => t.name), [transactions]);
-  // A balance's or attachment's account; a new one's is the account
-  // filtered on, if any.
-  const entryAccount =
-    opened && opened.kind !== "transaction"
-      ? opened.entry
-        ? (accountNames.get(opened.entry.account) ?? "")
-        : (filters.account_name ?? "")
-      : "";
   // A filter change clears the selection: hidden transactions never stay
   // selected for a bulk action.
   const filterKey = JSON.stringify(filters);
@@ -297,12 +255,25 @@ export function TransactionsPage() {
   );
 
   /** Offers to undo a save: writes the fields in `mask` back as they were
-   * `before`, against the version the save made. */
-  const offerUndo = (before: Transaction, saved: Transaction, mask: string) => {
+   * `before`, against the version the save made; a new transaction
+   * (nothing before) is deleted again. */
+  const offerUndo = (
+    before: Transaction | null,
+    saved: Transaction,
+    mask: string,
+  ) => {
     setUndo({
       label: describe(saved),
       revert: () => {
-        save.mutate({ transaction: { ...before, etag: saved.etag }, mask });
+        if (before) {
+          save.mutate({ transaction: { ...before, etag: saved.etag }, mask });
+          return;
+        }
+        remove.mutate(saved, {
+          onError: (e) => {
+            setError(`Could not undo: ${errorMessage(e)}`);
+          },
+        });
       },
     });
   };
@@ -623,90 +594,22 @@ export function TransactionsPage() {
             </div>
           )
         )}
-        {opened?.kind === "transaction" && (
-          <TransactionDialog
-            entry={opened.entry}
-            date={opened.date}
+        {opened && (
+          <EntryDialog
+            opened={opened}
+            onSwitch={setOpened}
+            onClose={closeEntry}
+            onDone={(name) => {
+              setError(null);
+              if (name) setCursor({ key: name, column: 0 });
+            }}
+            offerUndo={offerUndo}
             symbol={symbol}
-            kinds={kindsOfEntry}
             known={transactions}
             accounts={accounts}
             recent={recent}
-            onSave={async (body, mask) => {
-              setError(null);
-              const before = opened.entry;
-              const saved = await write.mutateAsync({
-                body,
-                ...(before && {
-                  update: { name: before.name, etag: before.etag, mask },
-                }),
-              });
-              setCursor({ key: saved.name, column: 0 });
-              if (before) {
-                offerUndo(before, saved, mask);
-                return;
-              }
-              setUndo({
-                label: describe(saved),
-                revert: () => {
-                  remove.mutate(saved, {
-                    onError: (e) => {
-                      setError(`Could not undo: ${errorMessage(e)}`);
-                    },
-                  });
-                },
-              });
-            }}
-            onDelete={async () => {
-              setError(null);
-              if (opened.entry) await remove.mutateAsync(opened.entry);
-            }}
-            onClose={closeEntry}
-          />
-        )}
-        {opened?.kind === "balance" && (
-          <BalanceDialog
-            entry={opened.entry}
-            accountName={entryAccount}
-            issue={
-              opened.entry ? issues?.get(opened.entry.name)?.[0] : undefined
-            }
-            checked={issues !== undefined}
-            date={opened.date}
-            symbol={symbol}
-            accounts={accounts}
-            recent={recent}
-            kinds={kindsOfEntry}
-            onSave={async (body) => {
-              setError(null);
-              const saved = await entries.saveBalance(opened.entry, body);
-              setCursor({ key: saved.name, column: 0 });
-            }}
-            onDelete={async () => {
-              if (opened.entry) await entries.deleteBalance(opened.entry);
-            }}
-            onClose={closeEntry}
-          />
-        )}
-        {opened?.kind === "attachment" && (
-          <AttachmentDialog
-            entry={opened.entry}
-            accountName={entryAccount}
-            date={opened.date}
-            accounts={accounts}
-            recent={recent}
-            kinds={kindsOfEntry}
-            onSave={async (stored, body) => {
-              setError(null);
-              const saved = await entries.saveAttachment(stored, body);
-              setCursor({ key: saved.name, column: 0 });
-              return saved;
-            }}
-            onUpload={(stored, file) => entries.upload(stored, file)}
-            onDelete={async () => {
-              if (opened.entry) await entries.deleteAttachment(opened.entry);
-            }}
-            onClose={closeEntry}
+            issues={issues}
+            filterAccount={filters.account_name ?? ""}
           />
         )}
         {showShortcuts && (

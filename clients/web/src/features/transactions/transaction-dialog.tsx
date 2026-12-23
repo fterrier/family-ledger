@@ -3,8 +3,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EditDialog, type Field } from "../../components/edit-dialog";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { AccountPicker } from "./account-picker";
-import { AMOUNT, AmountInput } from "./amount-input";
-import { type EntryProps, findAccount } from "./entry-fields";
+import {
+  AMOUNT,
+  type EntryProps,
+  findAccount,
+  DialogLine,
+  MoneyField,
+  MoneyText,
+} from "./entry-fields";
+import entry from "./entry-fields.module.css";
 import { type TransactionInput, transactionId } from "./api";
 import { type Account, accountOptionsFor } from "./edit";
 import { formatAmount } from "./format";
@@ -12,7 +19,7 @@ import type { Transaction } from "./rows";
 import styles from "./transaction-dialog.module.css";
 
 type Line = {
-  /** Keeps a line's own state (cost and price shown) as lines come and go. */
+  /** Keys the line, as lines come and go. */
   id: number;
   account: string;
   amount: string;
@@ -284,9 +291,9 @@ function Postings({
 
   return (
     <div ref={table} className={styles.table}>
-      <div className={`${styles.line ?? ""} ${styles.head ?? ""}`} aria-hidden>
+      <div className={`${entry.line ?? ""} ${entry.head ?? ""}`} aria-hidden>
         <span>Account</span>
-        <span className={styles.right}>Amount</span>
+        <span className={entry.right}>Amount</span>
         <span>Cost</span>
         <span>Price</span>
         <span />
@@ -296,7 +303,7 @@ function Postings({
         const isNew = i === newLine;
         const rest = served[i];
         return (
-          <div key={p.id} className={styles.line}>
+          <DialogLine key={p.id}>
             <AccountPicker
               suggestOnFocus={false}
               aria-label={`${n} account`}
@@ -310,43 +317,35 @@ function Postings({
                 if (e.key === "Enter") focus(i, "amount");
               }}
             />
-            <div className={styles.amount}>
-              <AmountInput
-                aria-label={`${n} amount`}
-                placeholder={
-                  // Left empty with an account, it takes the rest.
-                  !p.amount && p.account
-                    ? rest
-                      ? formatAmount(rest)
-                      : "rest"
-                    : "Amount"
-                }
-                title={
-                  p.account && !p.amount
-                    ? "Left empty, it takes whatever balances the transaction"
-                    : undefined
-                }
-                value={p.amount}
-                onValue={(amount) => {
-                  change(i, { amount });
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") focus(i + 1, "account");
-                }}
-              />
-              <input
-                aria-label={`${n} currency`}
-                className={styles.symbol}
-                tabIndex={-1}
-                value={p.symbol}
-                onChange={(e) => {
-                  change(i, { symbol: e.target.value.toUpperCase() });
-                }}
-              />
-            </div>
+            <MoneyField
+              label={n}
+              amount={p.amount}
+              symbol={p.symbol}
+              // Left empty with an account, it takes the rest.
+              placeholder={
+                !p.amount && p.account
+                  ? rest
+                    ? formatAmount(rest)
+                    : "rest"
+                  : "Amount"
+              }
+              title={
+                p.account && !p.amount
+                  ? "Left empty, it takes whatever balances the transaction"
+                  : undefined
+              }
+              onAmount={(amount) => {
+                change(i, { amount });
+              }}
+              onSymbol={(symbol) => {
+                change(i, { symbol });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") focus(i + 1, "account");
+              }}
+            />
             <input
               aria-label={`${n} cost`}
-              className={styles.money}
               placeholder="Cost"
               title="Per unit, with its currency: 200 CHF"
               value={p.cost}
@@ -356,7 +355,6 @@ function Postings({
             />
             <input
               aria-label={`${n} price`}
-              className={styles.money}
               placeholder="Price"
               title="Per unit, with its currency: 1.10 EUR"
               value={p.price}
@@ -381,7 +379,7 @@ function Postings({
                 </button>
               )}
             </span>
-          </div>
+          </DialogLine>
         );
       })}
       {last && template.length > 0 && (
@@ -410,15 +408,16 @@ function Postings({
       )}
       <div role="status" aria-label="Remainder" className={styles.remainder}>
         {!anyPosting ? null : !shown ? (
-          changed && <span className={styles.note}>Checking…</span>
+          changed && <span className={entry.note}>Checking…</span>
         ) : remainder.length ? (
           remainder.map((r) => (
-            <div key={r.units.symbol} className={styles.line}>
-              <span className={styles.unassigned}>Unassigned</span>{" "}
-              <span className={styles.rest}>
-                <span>{formatAmount(r.units.amount)}</span>{" "}
-                <span>{r.units.symbol}</span>
+            <DialogLine key={r.units.symbol}>
+              <span
+                className={`${entry.text ?? ""} ${styles.unassigned ?? ""}`}
+              >
+                Unassigned
               </span>{" "}
+              <MoneyText amount={r.units.amount} symbol={r.units.symbol} />{" "}
               <span>
                 <button
                   type="button"
@@ -434,14 +433,14 @@ function Postings({
                   Assign
                 </button>
               </span>
-            </div>
+            </DialogLine>
           ))
         ) : (
-          <span className={styles.note}>Balanced</span>
+          <span className={entry.note}>Balanced</span>
         )}
       </div>
       {problem && (
-        <p role="alert" className={styles.problem}>
+        <p role="alert" className={entry.problem}>
           {problem}
         </p>
       )}

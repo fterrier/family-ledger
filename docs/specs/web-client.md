@@ -281,7 +281,11 @@ after a confirmation.
   always ready after the last one (no "add" button), `Enter` moves account →
   amount → next line; Remove shows on the line hovered. An empty field says
   what goes in it with a placeholder (Amount, Cost, Price, as a balance's
-  Amount); every placeholder in the app has one faint look
+  Amount); every placeholder in the app has one faint look. An amount and its
+  currency are one field (`MoneyField`), the same in a posting and a balance;
+  the remainder's text is laid out like it (`MoneyText`). Every text on a line,
+  field or not, is placed by the same numbers (one size, a 32px box, a 20px
+  line), so all share one baseline; a test holds every kind of line to it
 - a posting line left without an amount takes the rest: the server fills it in
   and the preview's amount shows faintly in it; a line with neither account nor
   amount is left out

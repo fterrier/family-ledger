@@ -1,0 +1,117 @@
+/*
+ * The lines of an entry dialog (postings, a balance), laid out like the
+ * journal's. One text size on a line, and every text 11px inside its column
+ * (a field's 1px border and 10px padding), headings included.
+ */
+.line {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 190px 120px 120px 72px;
+  gap: 8px;
+  align-items: center;
+  /* 38px inside the 1px rule: 32px fields 3px from each edge, on whole
+   * pixels, so text and fields round alike. */
+  min-height: 39px;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+/*
+ * Every text on a line is placed by the same numbers: a 32px box, a 20px
+ * line 6px down (a field's 1px border, then centered). So all share one
+ * baseline and round to the same pixel, wherever the line lands.
+ */
+.line input {
+  width: 100%;
+  min-width: 0;
+  line-height: 20px;
+}
+.text {
+  display: block;
+  height: 32px;
+  padding: 6px 11px;
+  overflow: hidden;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A single line, as in a balance: no rule above the footer's, but the
+ * same geometry as any line. */
+.alone {
+  border-bottom-color: transparent;
+}
+.head {
+  min-height: 28px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.head span {
+  padding: 0 11px;
+}
+/* Over the numbers: the currency's 48px and the amount's 11px padding. */
+.head .right {
+  padding-right: 59px;
+  text-align: right;
+}
+/* A line's own label, where a posting has its account. */
+.label {
+  color: var(--muted);
+}
+
+/*
+ * An amount and its currency as one field (or, read-only, as text): fields
+ * and text placed as everywhere on the line, the outline an inset shadow so
+ * the parts keep a field's box.
+ */
+.money {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+}
+.money > :first-child {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.money > :last-child {
+  flex: none;
+  width: 48px;
+  color: var(--faint);
+}
+.money input:last-child {
+  padding: 0 4px;
+}
+.money .text:last-child {
+  padding: 6px 5px;
+}
+.money input,
+.money input:hover,
+.money input:focus {
+  border-color: transparent;
+  box-shadow: none;
+}
+.field:hover {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.field:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 3px var(--accent-soft);
+}
+
+/* Under the lines: what the server says of them. */
+.note {
+  display: block;
+  padding: 8px 11px 0;
+  color: var(--ok);
+  font-size: 13px;
+}
+.problem {
+  margin: 10px 11px 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+}

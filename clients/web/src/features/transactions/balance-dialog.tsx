@@ -1,12 +1,18 @@
 import { useState } from "react";
 import { EditDialog, type Field } from "../../components/edit-dialog";
-import { AMOUNT, AmountInput } from "./amount-input";
 import type { BalanceInput, DoctorIssue } from "./api";
 import type { Account } from "./edit";
-import { AccountField, type EntryProps, findAccount } from "./entry-fields";
+import {
+  AccountField,
+  AMOUNT,
+  type EntryProps,
+  findAccount,
+  DialogLine,
+  MoneyField,
+} from "./entry-fields";
+import styles from "./entry-fields.module.css";
 import { balanceOff } from "./format";
 import type { BalanceAssertion } from "./rows";
-import styles from "./transaction-dialog.module.css";
 
 type Draft = {
   account: string;
@@ -84,29 +90,21 @@ export function BalanceDialog({
       placement: "body",
       render: (draft, set) => (
         <>
-          <div className={`${styles.line ?? ""} ${styles.alone ?? ""}`}>
-            <span className={styles.label}>
+          <DialogLine alone>
+            <span className={`${styles.text ?? ""} ${styles.label ?? ""}`}>
               Balance at the start of the day
             </span>
-            <div className={styles.amount}>
-              <AmountInput
-                aria-label="Amount"
-                placeholder="Amount"
-                value={draft.amount}
-                onValue={(amount) => {
-                  set({ amount });
-                }}
-              />
-              <input
-                aria-label="Currency"
-                className={styles.symbol}
-                value={draft.symbol}
-                onChange={(e) => {
-                  set({ symbol: e.target.value.toUpperCase() });
-                }}
-              />
-            </div>
-          </div>
+            <MoneyField
+              amount={draft.amount}
+              symbol={draft.symbol}
+              onAmount={(amount) => {
+                set({ amount });
+              }}
+              onSymbol={(symbol) => {
+                set({ symbol });
+              }}
+            />
+          </DialogLine>
           {entry &&
             checked &&
             JSON.stringify(draft) === JSON.stringify(initial) && (

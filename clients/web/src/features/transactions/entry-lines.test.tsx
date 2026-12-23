@@ -1,0 +1,93 @@
+import { describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+import { addAccount } from "../../testing/mocks/ledger";
+import { renderApp } from "../../testing/test-utils";
+
+/** The texts of a line, inputs (by their value or placeholder) and text
+ * spans, with their font size and line height and their box's top and
+ * height. Text placed by the same numbers rounds to the same pixels: one
+ * size, line and box make one baseline, wherever the line lands (as a
+ * screenshot's pixels confirm). */
+function texts(line: Element) {
+  const found: { text: string; size: string; box: string }[] = [];
+  const walk = (el: Element) => {
+    if (el instanceof HTMLButtonElement) return;
+    if (el instanceof HTMLInputElement) {
+      const r = el.getBoundingClientRect();
+      found.push({
+        text: el.value || el.placeholder,
+        size: `${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight}`,
+        box: `${String(r.top)}+${String(r.height)}`,
+      });
+      return;
+    }
+    const own = [...el.childNodes].some(
+      (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+    );
+    if (own) {
+      // Its box: text, like a field's, is centered in it.
+      const r = el.getBoundingClientRect();
+      found.push({
+        text: el.textContent,
+        size: `${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight}`,
+        box: `${String(r.top)}+${String(r.height)}`,
+      });
+      return;
+    }
+    [...el.children].forEach(walk);
+  };
+  walk(line);
+  return found;
+}
+
+/** The texts of the line off its first one's size or box: none, when the
+ * line is aligned. */
+function misaligned(line: Element | null | undefined) {
+  if (!line) throw new Error("no line");
+  const [first, ...rest] = texts(line);
+  if (!first || rest.length === 0) return ["fewer than two texts"];
+  return rest
+    .filter((t) => t.size !== first.size || t.box !== first.box)
+    .map(
+      (t) =>
+        `${t.text}: ${t.size} in ${t.box}, not ${first.size} in ${first.box}`,
+    );
+}
+
+const lineOf = (input: Element | null) => input?.closest("[data-line]");
+
+describe("Entry dialog lines", () => {
+  test("a posting's texts share one size and baseline", async () => {
+    addAccount("Assets:Bank");
+    const screen = await renderApp();
+    await screen.getByRole("button", { name: "New", exact: true }).click();
+    const dialog = screen.getByRole("dialog", { name: "New transaction" });
+    await dialog.getByLabelText("Posting 1 account").fill("Assets:Bank");
+    await dialog.getByLabelText("Posting 1 amount").fill("-12.50");
+    await userEvent.keyboard("{Tab}");
+
+    expect(
+      misaligned(lineOf(dialog.getByLabelText("Posting 1 amount").element())),
+    ).toEqual([]);
+    // The empty line, all placeholders.
+    expect(
+      misaligned(lineOf(dialog.getByLabelText("Posting 2 amount").element())),
+    ).toEqual([]);
+    // The server's remainder, read-only text laid out like the fields.
+    await expect.element(dialog.getByText("Unassigned")).toBeVisible();
+    expect(
+      misaligned(lineOf(dialog.getByText("Unassigned").element())),
+    ).toEqual([]);
+  });
+
+  test("a balance's line reads like a posting's", async () => {
+    const screen = await renderApp();
+    await screen.getByRole("button", { name: "New", exact: true }).click();
+    await screen.getByRole("button", { name: "Balance" }).click();
+    const dialog = screen.getByRole("dialog", { name: "New balance" });
+
+    expect(
+      misaligned(lineOf(dialog.getByLabelText("Amount").element())),
+    ).toEqual([]);
+  });
+});

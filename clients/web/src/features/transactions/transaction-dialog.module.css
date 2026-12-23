@@ -1,73 +1,6 @@
-/*
- * Postings, laid out like the journal's lines. Every text sits 11px inside
- * its column (an input's 1px border and 10px padding), as in the rest of the
- * dialog; the amount column ends with a 48px currency suffix.
- */
+/* The postings table; its lines are the entry dialogs' (entry-fields). */
 .table {
   display: grid;
-}
-.line {
-  display: grid;
-  grid-template-columns: minmax(200px, 1fr) 190px 120px 120px 72px;
-  gap: 8px;
-  align-items: center;
-  min-height: 38px;
-  border-bottom: 1px solid var(--border);
-}
-.head {
-  min-height: 28px;
-  color: var(--faint);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-.head span {
-  padding: 0 11px;
-}
-/* Over the numbers, not the currency: suffix 48 + borders 2 + padding 10. */
-.head .right {
-  padding-right: 60px;
-  text-align: right;
-}
-.line input {
-  width: 100%;
-  min-width: 0;
-}
-/* The amount and its currency, as one field. */
-.amount {
-  display: flex;
-  align-items: center;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-}
-.amount:hover {
-  border-color: var(--border);
-}
-.amount:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.line .amount input,
-.line .amount input:hover,
-.line .amount input:focus {
-  border-color: transparent;
-  box-shadow: none;
-}
-.amount input:first-child {
-  text-align: right;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.line .symbol {
-  flex: none;
-  width: 48px;
-  padding: 0 4px;
-  color: var(--faint);
-  font-size: 12px;
-}
-.money {
-  font-variant-numeric: tabular-nums;
 }
 /* Line actions show on the line being hovered or edited. */
 .onHover {
@@ -76,56 +9,28 @@
   font-weight: 500;
   opacity: 0;
 }
-.line:hover .onHover,
-.line:focus-within .onHover {
+[data-line]:hover .onHover,
+[data-line]:focus-within .onHover {
   opacity: 1;
 }
 .onHover:hover {
   color: var(--accent);
 }
 /* The server's remainder: the last line, until assigned. */
-.remainder .line {
-  border-bottom: 0;
+.remainder [data-line] {
+  border-bottom-color: transparent;
   color: var(--warn);
 }
+.remainder [data-line] span {
+  color: inherit;
+}
 .unassigned {
-  padding-left: 11px;
   font-style: italic;
   font-weight: 560;
-}
-/* Laid out like the amount field above it. */
-.rest {
-  display: flex;
-  border: 1px solid transparent;
-  font-variant-numeric: tabular-nums;
-}
-.rest :first-child {
-  flex: 1;
-  padding-right: 11px;
-  font-weight: 600;
-  text-align: right;
-}
-.rest :last-child {
-  width: 48px;
-  padding-left: 5px;
-  font-size: 12px;
 }
 .remainder .assign {
   padding: 0 10px;
   color: var(--accent);
-}
-.note {
-  display: block;
-  padding: 8px 11px 0;
-  color: var(--ok);
-  font-size: 13px;
-}
-.problem {
-  margin: 10px 11px 0;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--danger-soft);
-  color: var(--danger);
 }
 /* The accounts the payee used last time, offered under the empty line. */
 .template {
@@ -147,13 +52,4 @@
   flex: none;
   padding: 0 10px;
   color: var(--accent);
-}
-/* A line's own label, where a posting has its account. */
-.label {
-  padding-left: 11px;
-  color: var(--muted);
-}
-/* A single line, as in a balance: no rule above the footer's. */
-.alone {
-  border-bottom: 0;
 }

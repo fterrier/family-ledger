@@ -10,7 +10,12 @@ import {
 import { api, ApiError, errorMessage } from "../../lib/api";
 import type { components } from "../../lib/api-schema";
 import { type Account, toUpdateBody } from "./edit";
-import type { Attachment, BalanceAssertion, Transaction } from "./rows";
+import {
+  type Attachment,
+  type BalanceAssertion,
+  describe,
+  type Transaction,
+} from "./rows";
 
 import { type Filters, toListQuery } from "./filter";
 
@@ -299,7 +304,7 @@ export function useSplitPosting(onError: (message: string) => void) {
     onError: (error, { transaction, amount }) => {
       const verb = amount === undefined ? "unsplit" : "split";
       onError(
-        `Could not ${verb} ${transaction.payee ?? "transaction"}: ${errorMessage(error)}`,
+        `Could not ${verb} ${describe(transaction)}: ${errorMessage(error)}`,
       );
       if (error instanceof ApiError && error.reason === "ETAG_MISMATCH") {
         void queryClient.invalidateQueries({ queryKey: ["transactions"] });
@@ -430,7 +435,7 @@ export function useSaveTransaction(onError: (message: string) => void) {
         queryClient.setQueryData(key, data);
       }
       onError(
-        `Could not save ${transaction.payee ?? "transaction"}: ${errorMessage(error)}`,
+        `Could not save ${describe(transaction)}: ${errorMessage(error)}`,
       );
       // Changed elsewhere: show the current version.
       if (error instanceof ApiError && error.reason === "ETAG_MISMATCH") {

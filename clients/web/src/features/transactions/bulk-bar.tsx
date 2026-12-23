@@ -1,7 +1,8 @@
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { AccountOptionsContext, AccountPicker } from "./account-picker";
-import type { Transaction } from "./rows";
+import { describe, type Transaction } from "./rows";
 import styles from "./transactions.module.css";
+import { cx } from "../../lib/cx";
 
 /** The actions on the selected transactions, shown while any are selected. */
 export function BulkBar({
@@ -19,7 +20,7 @@ export function BulkBar({
       {children}
       <button
         type="button"
-        className={`ghost ${styles.clear ?? ""}`}
+        className={cx("ghost", styles.clear)}
         onClick={onClear}
       >
         Clear
@@ -77,9 +78,6 @@ export function AssignAccount({
     />
   );
 }
-
-export const describe = (t: Transaction) =>
-  `${t.payee ?? "(no payee)"} · ${t.transaction_date}`;
 
 /** A modal question: its buttons close it (Escape too), then `onClose`. */
 function Dialog({

@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
 import { EditDialog, type Field } from "../../components/edit-dialog";
 import type { AttachmentInput } from "./api";
-import { AccountField, type EntryProps, findAccount } from "./entry-fields";
+import { AccountField, type EntryProps } from "./entry-fields";
+import { findAccount } from "./edit";
 import type { Attachment } from "./rows";
 import styles from "./attachment-dialog.module.css";
+import { cx } from "../../lib/cx";
 
 type Draft = {
   account: string;
@@ -135,7 +137,7 @@ function FileField({
   return (
     <div className={styles.row}>
       <label
-        className={`${styles.drop ?? ""} ${over ? (styles.over ?? "") : ""}`}
+        className={cx(styles.drop, over && styles.over)}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
@@ -166,7 +168,7 @@ function FileField({
             </span>
           </>
         ) : (
-          <span className={`${styles.hint ?? ""} ${styles.empty ?? ""}`}>
+          <span className={cx(styles.hint, styles.empty)}>
             Drop a file here, or <u>choose one</u>
           </span>
         )}

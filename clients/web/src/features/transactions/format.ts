@@ -1,3 +1,6 @@
+/** A plain decimal, as typed: the light check before the server's. */
+export const AMOUNT = /^-?(\d+\.?\d*|\.\d+)$/;
+
 const amountFormat = new Intl.NumberFormat(undefined, {
   minimumFractionDigits: 2,
   maximumFractionDigits: 20,

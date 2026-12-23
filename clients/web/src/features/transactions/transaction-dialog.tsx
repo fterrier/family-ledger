@@ -4,19 +4,20 @@ import { EditDialog, type Field } from "../../components/edit-dialog";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { AccountPicker } from "./account-picker";
 import {
-  AMOUNT,
   type EntryProps,
-  findAccount,
   DialogLine,
   MoneyField,
   MoneyText,
 } from "./entry-fields";
+import { findAccount } from "./edit";
+import { AMOUNT } from "./format";
 import entry from "./entry-fields.module.css";
 import { type TransactionInput, transactionId } from "./api";
 import { type Account, accountOptionsFor } from "./edit";
 import { formatAmount } from "./format";
 import type { Transaction } from "./rows";
 import styles from "./transaction-dialog.module.css";
+import { cx } from "../../lib/cx";
 
 type Line = {
   /** Keys the line, as lines come and go. */
@@ -295,7 +296,7 @@ function Postings({
 
   return (
     <div ref={table} className={styles.table}>
-      <div className={`${entry.line ?? ""} ${entry.head ?? ""}`} aria-hidden>
+      <div className={cx(entry.line, entry.head)} aria-hidden>
         <span>Account</span>
         <span className={entry.right}>Amount</span>
         <span>Cost</span>
@@ -370,7 +371,7 @@ function Postings({
               {!isNew && (
                 <button
                   type="button"
-                  className={`ghost ${styles.onHover ?? ""}`}
+                  className={cx("ghost", styles.onHover)}
                   tabIndex={-1}
                   aria-label={`Remove posting ${String(i + 1)}`}
                   onClick={() => {
@@ -396,7 +397,7 @@ function Postings({
           </span>
           <button
             type="button"
-            className={`ghost ${styles.use ?? ""}`}
+            className={cx("ghost", styles.use)}
             aria-label={`Use the accounts of ${String(last.payee)}`}
             onClick={() => {
               set({
@@ -420,16 +421,14 @@ function Postings({
         ) : remainder.length ? (
           remainder.map((r) => (
             <DialogLine key={r.units.symbol}>
-              <span
-                className={`${entry.text ?? ""} ${styles.unassigned ?? ""}`}
-              >
+              <span className={cx(entry.text, styles.unassigned)}>
                 Unassigned
               </span>{" "}
               <MoneyText amount={r.units.amount} symbol={r.units.symbol} />{" "}
               <span>
                 <button
                   type="button"
-                  className={`ghost ${styles.assign ?? ""}`}
+                  className={cx("ghost", styles.assign)}
                   onClick={() => {
                     change(newLine, {
                       amount: r.units.amount,

@@ -46,7 +46,7 @@ describe("Account picker", () => {
     await userEvent.keyboard("{Enter}");
     await expect
       .element(screen.getByRole("alert"))
-      .toHaveTextContent("Unknown account: food groc");
+      .toHaveTextContent('No account "food groc".');
     expect(ledger.transactions[0]?.etag).toBe('"1"');
   });
 

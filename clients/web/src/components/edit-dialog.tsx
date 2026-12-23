@@ -8,6 +8,7 @@ import {
 } from "react";
 import { errorMessage } from "../lib/api";
 import styles from "./edit-dialog.module.css";
+import { cx } from "../lib/cx";
 
 /**
  * Where a field goes: `title` fields head the entry (the first one in
@@ -256,7 +257,7 @@ export function EditDialog<V>({
               {!isNew && (
                 <button
                   type="button"
-                  className={`ghost ${styles.delete ?? ""}`}
+                  className={cx("ghost", styles.delete)}
                   onClick={() => {
                     setAsking("delete");
                   }}

@@ -11,7 +11,8 @@ import type { EntryKinds } from "../../components/edit-dialog";
 import { AccountPicker } from "./account-picker";
 import { type Account, accountOptionsFor } from "./edit";
 import styles from "./entry-fields.module.css";
-import { formatAmount } from "./format";
+import { AMOUNT, formatAmount } from "./format";
+import { cx } from "../../lib/cx";
 
 /** What every entry dialog gets: `entry` to edit, or null for a new one on
  * `date`, and the accounts to pick from. */
@@ -25,19 +26,6 @@ export type EntryProps<E> = {
   onDelete: () => Promise<void>;
   onClose: () => void;
 };
-
-/** The account named, or what is wrong: the light check before the
- * server's. */
-export function findAccount(
-  accounts: readonly Account[],
-  name: string,
-): Account | Error {
-  const trimmed = name.trim();
-  return (
-    accounts.find((a) => a.account_name === trimmed) ??
-    new Error(`No account "${trimmed}".`)
-  );
-}
 
 /** An entry's account, suggesting the accounts open on its `date`. */
 export function AccountField({
@@ -80,10 +68,7 @@ export function DialogLine({
   children: ReactNode;
 }) {
   return (
-    <div
-      data-line
-      className={`${styles.line ?? ""} ${alone ? (styles.alone ?? "") : ""}`}
-    >
+    <div data-line className={cx(styles.line, alone && styles.alone)}>
       {children}
     </div>
   );
@@ -113,7 +98,7 @@ export function MoneyField({
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
 }) {
   return (
-    <div className={`${styles.money ?? ""} ${styles.field ?? ""}`}>
+    <div className={cx(styles.money, styles.field)}>
       <AmountInput
         aria-label={label ? `${label} amount` : "Amount"}
         placeholder={placeholder}
@@ -150,9 +135,6 @@ export function MoneyText({
     </span>
   );
 }
-
-/** A plain decimal, as typed: the light check before the server's. */
-export const AMOUNT = /^-?(\d+\.?\d*|\.\d+)$/;
 
 /** An amount, shown formatted (from its text, exactly) except while edited. */
 function AmountInput({

@@ -83,7 +83,9 @@ describe("Editing", () => {
 
     await expect
       .element(screen.getByRole("alert"))
-      .toHaveTextContent("Could not save Coop: Database is down");
+      .toMatchTextContent(
+        /^Could not save Coop · \d{4}-\d{2}-\d{2}: Database is down$/,
+      );
     await expect.element(rowOf(screen, /Unassigned/)).toBeVisible();
   });
 
@@ -131,7 +133,9 @@ describe("Editing", () => {
 
     await expect
       .element(screen.getByRole("alert"))
-      .toMatchTextContent(/Could not save Coop: Transaction was modified/);
+      .toMatchTextContent(
+        /Could not save Coop · \d{4}-\d{2}-\d{2}: Transaction was modified/,
+      );
     expect(ledger.transactions[0]?.postings[1]?.account_name).toBeNull();
     // The page reloads the current version.
     await expect
@@ -147,7 +151,7 @@ describe("Editing", () => {
 
     await expect
       .element(screen.getByRole("alert"))
-      .toHaveTextContent("Unknown account: Expenses:Nope");
+      .toHaveTextContent('No account "Expenses:Nope".');
     expect(ledger.transactions[0]?.etag).toBe('"1"');
   });
 
@@ -223,7 +227,7 @@ describe("Saving safely", () => {
 
     await expect
       .element(screen.getByRole("status"))
-      .toHaveTextContent("Saved Coop City.Undo");
+      .toMatchTextContent(/^Saved Coop City · \d{4}-\d{2}-\d{2}\.Undo$/);
     await screen.getByRole("button", { name: "Undo" }).click();
 
     await expect.poll(() => ledger.transactions[0]?.payee).toBe("Coop");

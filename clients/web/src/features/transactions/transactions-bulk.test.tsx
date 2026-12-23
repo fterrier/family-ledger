@@ -71,7 +71,9 @@ describe("Assign account", () => {
       .toEqual(["Assets:Bank", "Expenses:Food"]);
     await expect
       .element(alert(screen))
-      .toMatchTextContent(/Skipped Split: more than one unassigned posting/);
+      .toMatchTextContent(
+        /Skipped Split · \d{4}-\d{2}-\d{2}: more than one unassigned posting/,
+      );
     expect(accountsOf("Split")).toEqual(["Assets:Bank", null, null]);
     // What was skipped stays selected, to finish by hand.
     await expect.element(checkbox(screen, "Split")).toBeChecked();

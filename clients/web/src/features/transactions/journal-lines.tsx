@@ -8,10 +8,8 @@ import {
 } from "react";
 import { type DoctorIssue } from "./api";
 import { type Field, type Move } from "./cursor";
-import { AMOUNT } from "./entry-fields";
 import { formatAmount, balanceOff, money } from "./format";
 import { STORAGE_STATUS } from "./attachment-dialog";
-import { type Account, type Edit } from "./edit";
 import {
   type Attachment,
   type BalanceAssertion,
@@ -24,6 +22,7 @@ import {
   AccountPicker,
 } from "./account-picker";
 import styles from "./transactions.module.css";
+import { cx } from "../../lib/cx";
 
 /** The cell being edited; `seed` replaces its value when editing started by
  * typing on it. */
@@ -37,6 +36,74 @@ export const EXIT_MOVES: Partial<Record<Exit, Move>> = {
 };
 export const cellId = (key: string, field: Field) => `cell:${key}:${field}`;
 
+/** A journal line, placed by the virtual list. */
+function GridRow({
+  top,
+  className,
+  selected,
+  children,
+}: {
+  top: number;
+  className: string;
+  selected?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="row"
+      aria-selected={selected}
+      className={className}
+      style={{ transform: `translateY(${String(top)}px)` }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** An amount and its currency, as journal lines show them. */
+function Money({ amount, symbol }: { amount: string; symbol: string }) {
+  return (
+    <>
+      <span>{formatAmount(amount)}</span>{" "}
+      <span className={styles.symbol}>{symbol}</span>
+    </>
+  );
+}
+
+/** What a cell needs from its line: where the keyboard cursor stands, and
+ * what clicking a cell does. */
+type CellLine = {
+  rowKey: string;
+  active: Field | null;
+  onFocus: (field: Field) => void;
+};
+
+/** A cell the keyboard cursor can stand on. */
+function Cell({
+  field,
+  line,
+  className,
+  children,
+}: {
+  field: Field;
+  line: CellLine;
+  className?: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      id={cellId(line.rowKey, field)}
+      aria-current={line.active === field || undefined}
+      className={cx(className, line.active === field && styles.active)}
+      onClick={() => {
+        line.onFocus(field);
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
 /** An account path with the leaf emphasized: "Expenses:Food:" + "Groceries". */
 function AccountName({ name }: { name: string | null }) {
   if (!name) return null;
@@ -47,45 +114,6 @@ function AccountName({ name }: { name: string | null }) {
       {name.slice(cut)}
     </span>
   );
-}
-
-/** Turns a committed value into an edit, or an error message. Only light
- * sanity checks here; the server validates everything else. */
-export function toEdit(
-  row: TxRow,
-  field: Field,
-  value: string,
-  accounts: Account[],
-): Edit | string | null {
-  const { transaction } = row;
-  if (row.kind === "transaction") {
-    if (field !== "payee" && field !== "narration") return null;
-    return value === (transaction[field] ?? "") ? null : { kind: field, value };
-  }
-  if (row.kind !== "posting") return null;
-  const postingIndex = row.index;
-  if (field === "narration") {
-    return value === (row.posting.narration ?? "")
-      ? null
-      : { kind: "posting-narration", postingIndex, value };
-  }
-  if (field !== "account" || value === (row.posting.account_name ?? "")) {
-    return null;
-  }
-  const account = accounts.find((a) => a.account_name === value);
-  return account
-    ? { kind: "account", postingIndex, account }
-    : `Unknown account: ${value}`;
-}
-
-/** The amount to split off a posting, signed like it (only its size is
- * typed), or an error when it isn't a number. The server checks the rest. */
-export function toSplitAmount(posting: Posting, value: string): string | Error {
-  const size = value.trim().replace(/^-/, "");
-  if (!AMOUNT.test(size)) {
-    return new Error(`Enter an amount to split off, like 30, not "${value}".`);
-  }
-  return posting.units.amount.startsWith("-") ? `-${size}` : size;
 }
 
 function CellInput({
@@ -177,18 +205,13 @@ function Editable({
     );
   }
   return (
-    <span
-      id={cellId(rowKey, field)}
-      aria-current={active === field || undefined}
-      className={[styles.editable, className, active === field && styles.active]
-        .filter(Boolean)
-        .join(" ")}
-      onClick={() => {
-        onEdit(field);
-      }}
+    <Cell
+      field={field}
+      line={{ rowKey, active, onFocus: onEdit }}
+      className={cx(styles.editable, className)}
     >
       {children}
-    </span>
+    </Cell>
   );
 }
 
@@ -224,10 +247,7 @@ function SplitLine({
         if (e.key === "Escape") onCancel();
       }}
     >
-      <span
-        role="gridcell"
-        className={`${styles.account ?? ""} ${styles.splitLabel ?? ""}`}
-      >
+      <span role="gridcell" className={cx(styles.account, styles.splitLabel)}>
         ↳ Split off part of {money(posting.units)}
       </span>
       <span role="gridcell" className={styles.amount}>
@@ -274,13 +294,11 @@ function Narration({
       id={cellId(edit.rowKey, "narration")}
       aria-current={edit.active === "narration" || undefined}
       tabIndex={-1}
-      className={[
+      className={cx(
         "ghost",
         styles.reveal,
         edit.active === "narration" && styles.active,
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      )}
       onClick={() => {
         edit.onEdit("narration");
       }}
@@ -331,40 +349,12 @@ function Issues({ issues }: { issues: DoctorIssue[] }) {
   );
 }
 
-/** A read-only cell the keyboard cursor can stand on. */
-function Cell({
-  rowKey,
-  field,
-  active,
-  onFocus,
-  children,
-}: {
-  rowKey: string;
-  field: Field;
-  active: Field | null;
-  onFocus: (field: Field) => void;
-  children: ReactNode;
-}) {
-  return (
-    <span
-      id={cellId(rowKey, field)}
-      aria-current={active === field || undefined}
-      className={active === field ? styles.active : undefined}
-      onClick={() => {
-        onFocus(field);
-      }}
-    >
-      {children}
-    </span>
-  );
-}
-
 /** A balance or attachment line: its date, tag and account (`children`
  * add to them), its own amount and annotation cells, and Edit. */
 function EntryLine({
   tag,
   date,
-  account,
+  accountName,
   amount,
   annotation,
   editLabel,
@@ -372,31 +362,30 @@ function EntryLine({
   top,
   onOpen,
   children,
-}: {
+  ...line
+}: EntryLineProps & {
   tag: string;
   date: string;
-  account: ReactNode;
   amount: ReactNode;
   annotation: ReactNode;
   editLabel: string;
   failed: boolean;
-  top: number;
-  onOpen: () => void;
   children?: ReactNode;
 }) {
   return (
-    <div
-      role="row"
-      className={`${styles.row ?? ""} ${styles.balance ?? ""} ${failed ? (styles.failed ?? "") : ""}`}
-      style={{ transform: `translateY(${String(top)}px)` }}
+    <GridRow
+      top={top}
+      className={cx(styles.row, styles.entry, failed && styles.failed)}
     >
       <span role="gridcell" />
       <span role="gridcell" className={styles.date}>
         {date}
       </span>
       <span role="gridcell" className={styles.description}>
-        <span className={styles.balanceTag}>{tag}</span>
-        {account}
+        <span className={styles.entryTag}>{tag}</span>
+        <Cell field="account" line={line}>
+          <AccountName name={accountName} />
+        </Cell>
         {children}
       </span>
       <span role="gridcell" className={styles.amount}>
@@ -408,7 +397,7 @@ function EntryLine({
       <span role="gridcell" className={styles.actions}>
         <button
           type="button"
-          className={`ghost ${styles.reveal ?? ""}`}
+          className={cx("ghost", styles.reveal)}
           aria-label={editLabel}
           title="Edit (e)"
           onClick={onOpen}
@@ -416,17 +405,13 @@ function EntryLine({
           Edit
         </button>
       </span>
-    </div>
+    </GridRow>
   );
 }
 
-type EntryLineProps = {
-  rowKey: string;
+type EntryLineProps = CellLine & {
   accountName: string;
-  issue: DoctorIssue | undefined;
   top: number;
-  active: Field | null;
-  onFocus: (field: Field) => void;
   onOpen: () => void;
 };
 
@@ -434,35 +419,25 @@ type EntryLineProps = {
  * changes amounts. */
 export function BalanceLine({
   assertion,
-  accountName,
   issue,
   ...line
-}: EntryLineProps & { assertion: BalanceAssertion }) {
-  const cell = {
-    rowKey: line.rowKey,
-    active: line.active,
-    onFocus: line.onFocus,
-  };
+}: EntryLineProps & {
+  assertion: BalanceAssertion;
+  issue: DoctorIssue | undefined;
+}) {
   return (
     <EntryLine
       tag="Balance"
       date={assertion.assertion_date}
-      account={
-        <Cell field="account" {...cell}>
-          <AccountName name={accountName} />
-        </Cell>
-      }
       amount={
-        <Cell field="amount" {...cell}>
-          <span>{formatAmount(assertion.amount.amount)}</span>{" "}
-          <span className={styles.symbol}>{assertion.amount.symbol}</span>
+        <Cell field="amount" line={line}>
+          <Money {...assertion.amount} />
         </Cell>
       }
       annotation={balanceOff(issue?.details, assertion.amount.symbol)}
-      editLabel={`Edit balance of ${accountName}`}
+      editLabel={`Edit balance of ${line.accountName}`}
       failed={Boolean(issue)}
-      top={line.top}
-      onOpen={line.onOpen}
+      {...line}
     />
   );
 }
@@ -470,26 +445,15 @@ export function BalanceLine({
 /** An attachment: its file and account, and a link to the stored document. */
 export function AttachmentLine({
   attachment,
-  accountName,
-  issue,
+  failed,
   ...line
-}: EntryLineProps & { attachment: Attachment }) {
+}: EntryLineProps & { attachment: Attachment; failed: boolean }) {
   const status = STORAGE_STATUS[attachment.status];
   const file = attachment.original_filename;
-  const cell = {
-    rowKey: line.rowKey,
-    active: line.active,
-    onFocus: line.onFocus,
-  };
   return (
     <EntryLine
       tag="Attachment"
       date={attachment.attachment_date}
-      account={
-        <Cell field="account" {...cell}>
-          <AccountName name={accountName} />
-        </Cell>
-      }
       amount={status && <span className={styles.storage}>{status}</span>}
       annotation={
         attachment.document_url && (
@@ -504,9 +468,8 @@ export function AttachmentLine({
         )
       }
       editLabel={`Edit attachment ${file}`}
-      failed={Boolean(issue)}
-      top={line.top}
-      onOpen={line.onOpen}
+      failed={failed}
+      {...line}
     >
       <span className={styles.file} title={file}>
         {file}
@@ -555,25 +518,17 @@ export function JournalLine({
 }) {
   const { transaction } = row;
   const edit = { rowKey: row.key, editing, active, onEdit, onDone };
-  const className = [
+  const className = cx(
     styles.row,
     row.kind === "transaction" ? styles.header : styles.line,
     row.band && styles.band,
     row.kind === "transaction" && issues && styles.withIssues,
     selected && styles.selected,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const style = { transform: `translateY(${String(top)}px)` };
+  );
 
   if (row.kind === "transaction") {
     return (
-      <div
-        role="row"
-        aria-selected={selected}
-        className={className}
-        style={style}
-      >
+      <GridRow top={top} className={className} selected={selected}>
         <span role="gridcell" className={styles.check}>
           {/* Hovering the boundary above the line offers a new one there. */}
           <button
@@ -619,20 +574,20 @@ export function JournalLine({
         <span role="gridcell" className={styles.actions}>
           <button
             type="button"
-            className={`ghost ${styles.reveal ?? ""}`}
+            className={cx("ghost", styles.reveal)}
             title="Edit dates, amounts and postings (e)"
             onClick={onOpen}
           >
             Edit
           </button>
         </span>
-      </div>
+      </GridRow>
     );
   }
 
   if (row.kind === "split") {
     return (
-      <div role="row" className={className} style={style}>
+      <GridRow top={top} className={className}>
         <span role="gridcell" />
         <span role="gridcell" />
         <SplitLine
@@ -640,19 +595,16 @@ export function JournalLine({
           onSplit={onSplitOff}
           onCancel={onCancelSplit}
         />
-      </div>
+      </GridRow>
     );
   }
 
   const { posting } = row;
   return (
-    <div role="row" className={className} style={style}>
+    <GridRow top={top} className={className}>
       <span role="gridcell" />
       <span role="gridcell" />
-      <span
-        role="gridcell"
-        className={`${styles.account ?? ""} ${styles.description ?? ""}`}
-      >
+      <span role="gridcell" className={cx(styles.account, styles.description)}>
         <Editable
           field="account"
           initial={posting.account_name ?? ""}
@@ -667,8 +619,7 @@ export function JournalLine({
         {posting.account && <Narration value={posting.narration} {...edit} />}
       </span>
       <span role="gridcell" className={styles.amount}>
-        <span>{formatAmount(posting.units.amount)}</span>{" "}
-        <span className={styles.symbol}>{posting.units.symbol}</span>
+        <Money {...posting.units} />
       </span>
       <span role="gridcell" className={styles.annotation}>
         <Annotation posting={posting} />
@@ -677,7 +628,7 @@ export function JournalLine({
         {transaction.postings.length > 2 && (
           <button
             type="button"
-            className={`ghost ${styles.reveal ?? ""}`}
+            className={cx("ghost", styles.reveal)}
             title="Merge this posting back into a matching one"
             onClick={onUnsplit}
           >
@@ -686,13 +637,13 @@ export function JournalLine({
         )}
         <button
           type="button"
-          className={`ghost ${styles.reveal ?? ""}`}
+          className={cx("ghost", styles.reveal)}
           title="Split off part of this posting into a new one (s)"
           onClick={onSplit}
         >
           Split
         </button>
       </span>
-    </div>
+    </GridRow>
   );
 }

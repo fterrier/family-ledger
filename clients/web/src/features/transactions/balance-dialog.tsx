@@ -4,15 +4,16 @@ import type { BalanceInput, DoctorIssue } from "./api";
 import type { Account } from "./edit";
 import {
   AccountField,
-  AMOUNT,
   type EntryProps,
-  findAccount,
   DialogLine,
   MoneyField,
 } from "./entry-fields";
+import { findAccount } from "./edit";
+import { AMOUNT } from "./format";
 import styles from "./entry-fields.module.css";
 import { balanceOff } from "./format";
 import type { BalanceAssertion } from "./rows";
+import { cx } from "../../lib/cx";
 
 type Draft = {
   account: string;
@@ -91,7 +92,7 @@ export function BalanceDialog({
       render: (draft, set) => (
         <>
           <DialogLine alone>
-            <span className={`${styles.text ?? ""} ${styles.label ?? ""}`}>
+            <span className={cx(styles.text, styles.label)}>
               Balance at the start of the day
             </span>
             <MoneyField

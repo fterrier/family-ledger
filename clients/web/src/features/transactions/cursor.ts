@@ -22,6 +22,10 @@ export const fieldAt = (row: Row | undefined, column: Column): Field | null => {
   return (row && FIELDS[row.kind]?.[column]) ?? null;
 };
 
+/** The column a field of this row is in. */
+export const columnOf = (row: Row, field: Field): Column =>
+  fieldAt(row, 0) === field ? 0 : 1;
+
 const navigable = (row: Row | undefined) => fieldAt(row, 0) !== null;
 
 /** Moves the keyboard cursor; split lines are skipped, and the cursor stops

@@ -1,6 +1,8 @@
 import type { components } from "../../lib/api-schema";
 import type { AccountOptions } from "./account-picker";
-import type { Transaction } from "./rows";
+import { AMOUNT } from "./format";
+import type { Field } from "./cursor";
+import type { Posting, TxRow, Transaction } from "./rows";
 
 type Schemas = components["schemas"];
 export type Account = Schemas["AccountResource"];
@@ -66,4 +68,56 @@ export function accountOptionsFor(
     (!date || isActiveOn(a, date) ? open : closed).push(a.account_name);
   }
   return { open, closed, recent };
+}
+
+/** The account named, or what is wrong: the light check before the
+ * server's. */
+export function findAccount(
+  accounts: readonly Account[],
+  name: string,
+): Account | Error {
+  const trimmed = name.trim();
+  return (
+    accounts.find((a) => a.account_name === trimmed) ??
+    new Error(`No account "${trimmed}".`)
+  );
+}
+
+/** Turns a committed value into an edit, or an error message. Only light
+ * sanity checks here; the server validates everything else. */
+export function toEdit(
+  row: TxRow,
+  field: Field,
+  value: string,
+  accounts: readonly Account[],
+): Edit | Error | null {
+  const { transaction } = row;
+  if (row.kind === "transaction") {
+    if (field !== "payee" && field !== "narration") return null;
+    return value === (transaction[field] ?? "") ? null : { kind: field, value };
+  }
+  if (row.kind !== "posting") return null;
+  const postingIndex = row.index;
+  if (field === "narration") {
+    return value === (row.posting.narration ?? "")
+      ? null
+      : { kind: "posting-narration", postingIndex, value };
+  }
+  if (field !== "account" || value === (row.posting.account_name ?? "")) {
+    return null;
+  }
+  const account = findAccount(accounts, value);
+  return account instanceof Error
+    ? account
+    : { kind: "account", postingIndex, account };
+}
+
+/** The amount to split off a posting, signed like it (only its size is
+ * typed), or an error when it isn't a number. The server checks the rest. */
+export function toSplitAmount(posting: Posting, value: string): string | Error {
+  const size = value.trim().replace(/^-/, "");
+  if (!AMOUNT.test(size)) {
+    return new Error(`Enter an amount to split off, like 30, not "${value}".`);
+  }
+  return posting.units.amount.startsWith("-") ? `-${size}` : size;
 }

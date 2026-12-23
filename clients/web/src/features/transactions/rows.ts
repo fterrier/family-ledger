@@ -18,11 +18,33 @@ export type Row =
   | { kind: "balance"; key: string; assertion: BalanceAssertion }
   | { kind: "attachment"; key: string; attachment: Attachment };
 
-type Dated = Extract<Row, { kind: "balance" | "attachment" }>;
-const dateOf = (row: Dated) =>
+/** The entry a line shows, with its date. */
+export type Entry =
+  | { kind: "transaction"; entry: Transaction; date: string }
+  | { kind: "balance"; entry: BalanceAssertion; date: string }
+  | { kind: "attachment"; entry: Attachment; date: string };
+
+export const entryOf = (row: Row): Entry =>
   row.kind === "balance"
-    ? row.assertion.assertion_date
-    : row.attachment.attachment_date;
+    ? {
+        kind: "balance",
+        entry: row.assertion,
+        date: row.assertion.assertion_date,
+      }
+    : row.kind === "attachment"
+      ? {
+          kind: "attachment",
+          entry: row.attachment,
+          date: row.attachment.attachment_date,
+        }
+      : {
+          kind: "transaction",
+          entry: row.transaction,
+          date: row.transaction.transaction_date,
+        };
+
+type Dated = Extract<Row, { kind: "balance" | "attachment" }>;
+const dateOf = (row: Dated) => entryOf(row).date;
 
 /**
  * Journal lines, newest first. Balance assertions and attachments follow the
@@ -97,3 +119,7 @@ export function journalRows(
 export type TxRow = Exclude<Row, { kind: "balance" | "attachment" }>;
 export const isTxRow = (row: Row | null | undefined): row is TxRow =>
   row != null && "transaction" in row;
+
+/** A transaction as messages name it: "Coop · 2026-03-01". */
+export const describe = (t: Transaction) =>
+  `${t.payee ?? "(no payee)"} · ${t.transaction_date}`;

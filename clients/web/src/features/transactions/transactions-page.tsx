@@ -20,6 +20,7 @@ import {
 import {
   type Cursor,
   type Field,
+  columnOf,
   fieldAt,
   findNext,
   type Move,
@@ -28,25 +29,29 @@ import {
 import { AttachmentDialog } from "./attachment-dialog";
 import { BalanceDialog } from "./balance-dialog";
 import { TransactionDialog } from "./transaction-dialog";
-import { type Account, accountOptionsFor, applyEdit, type Edit } from "./edit";
+import {
+  type Account,
+  accountOptionsFor,
+  applyEdit,
+  type Edit,
+  findAccount,
+  toEdit,
+  toSplitAmount,
+} from "./edit";
 import { matchesFilters } from "./filter";
 import {
   type Attachment,
   type BalanceAssertion,
   isTxRow,
+  describe,
+  entryOf,
   journalRows,
   type Row,
   type Transaction,
   type TxRow,
 } from "./rows";
 import { AccountOptionsContext } from "./account-picker";
-import {
-  AssignAccount,
-  BulkBar,
-  DeleteDialog,
-  describe,
-  MergeDialog,
-} from "./bulk-bar";
+import { AssignAccount, BulkBar, DeleteDialog, MergeDialog } from "./bulk-bar";
 import {
   EMPTY,
   extendTo,
@@ -65,10 +70,9 @@ import {
   type Exit,
   JournalLine,
   SelectAll,
-  toEdit,
-  toSplitAmount,
 } from "./journal-lines";
 import styles from "./transactions.module.css";
+import { cx } from "../../lib/cx";
 
 /** The entry dialog: the entry as it was when opened (null for a new one)
  * and the date a new one starts on. */
@@ -137,28 +141,17 @@ export function TransactionsPage() {
   const [opened, setOpened] = useState<Opened | null>(null);
   /** Edits the entry of a line. */
   const open = (row: Row) => {
-    setOpened(
-      row.kind === "balance"
-        ? { kind: "balance", entry: row.assertion, date: "" }
-        : row.kind === "attachment"
-          ? { kind: "attachment", entry: row.attachment, date: "" }
-          : { kind: "transaction", entry: row.transaction, date: "" },
-    );
+    setOpened(entryOf(row));
   };
-  /** A new entry, a transaction to start with, dated like the line under
-   * the cursor (or today). */
-  const create = () => {
-    setOpened({
-      kind: "transaction",
-      entry: null,
-      date:
-        cursorRow?.kind === "balance"
-          ? cursorRow.assertion.assertion_date
-          : cursorRow?.kind === "attachment"
-            ? cursorRow.attachment.attachment_date
-            : (cursorRow?.transaction.transaction_date ??
-              new Date().toLocaleDateString("sv")),
-    });
+  /** A new entry on `date`, a transaction to start with. */
+  const create = (date: string) => {
+    setOpened({ kind: "transaction", entry: null, date });
+  };
+  /** A new entry dated like the line under the cursor, or today. */
+  const createHere = () => {
+    create(
+      cursorRow ? entryOf(cursorRow).date : new Date().toLocaleDateString("sv"),
+    );
   };
   // A new entry can become another kind, on the same date.
   const kindsOfEntry =
@@ -195,6 +188,8 @@ export function TransactionsPage() {
     () => new Map(accounts.map((a) => [a.name, a.account_name])),
     [accounts],
   );
+  /** An account's name, from its resource name. */
+  const accountName = (name: string) => accountNames.get(name) ?? name;
   const order = useMemo(() => transactions.map((t) => t.name), [transactions]);
   // A balance's or attachment's account; a new one's is the account
   // filtered on, if any.
@@ -301,21 +296,23 @@ export function TransactionsPage() {
     [accounts, pickingDate, recent],
   );
 
+  /** Offers to undo a save: writes the fields in `mask` back as they were
+   * `before`, against the version the save made. */
+  const offerUndo = (before: Transaction, saved: Transaction, mask: string) => {
+    setUndo({
+      label: describe(saved),
+      revert: () => {
+        save.mutate({ transaction: { ...before, etag: saved.etag }, mask });
+      },
+    });
+  };
+
   const apply = (row: TxRow, edit: Edit) => {
     setError(null);
-    const before = row.transaction;
-    const next = applyEdit(before, edit);
+    const next = applyEdit(row.transaction, edit);
     save.mutate(next, {
       onSuccess: (saved) => {
-        setUndo({
-          label: saved.payee ?? "transaction",
-          revert: () => {
-            save.mutate({
-              transaction: { ...before, etag: saved.etag },
-              mask: next.mask,
-            });
-          },
-        });
+        offerUndo(row.transaction, saved, next.mask);
       },
     });
   };
@@ -325,6 +322,13 @@ export function TransactionsPage() {
     setUndo(null);
     setError(null);
     undo.revert();
+  };
+
+  /** Opens the line asking how much to split off a posting. */
+  const askSplit = (row: Row) => {
+    if (row.kind === "posting") {
+      setSplitting({ name: row.transaction.name, index: row.index });
+    }
   };
 
   /** Moves the keyboard cursor and scrolls its row into view. */
@@ -355,7 +359,7 @@ export function TransactionsPage() {
     refocusGrid();
     if (value === null) return;
     const edit = toEdit(row, field, value, accounts);
-    if (typeof edit === "string") setError(edit);
+    if (edit instanceof Error) setError(edit.message);
     else if (edit) apply(row, edit);
   };
 
@@ -426,25 +430,19 @@ export function TransactionsPage() {
         findNext(
           rows,
           cursor,
+          // The first line of each flagged entry.
           (r) =>
-            (r.kind === "transaction" &&
-              issues?.has(r.transaction.name) === true) ||
-            (r.kind === "balance" && issues?.has(r.assertion.name) === true) ||
-            (r.kind === "attachment" &&
-              issues?.has(r.attachment.name) === true),
+            r.kind !== "posting" &&
+            r.kind !== "split" &&
+            issues?.has(entryOf(r).entry.name) === true,
         ) ?? cursor,
       );
     } else if (e.key === "e") {
       if (cursorRow) open(cursorRow);
     } else if (e.key === "n") {
-      create();
+      createHere();
     } else if (e.key === "s") {
-      if (cursorRow?.kind === "posting") {
-        setSplitting({
-          name: cursorRow.transaction.name,
-          index: cursorRow.index,
-        });
-      }
+      if (cursorRow) askSplit(cursorRow);
     } else if (e.key === " ") {
       if (isTxRow(cursorRow)) {
         select(cursorRow.transaction.name, false);
@@ -468,22 +466,49 @@ export function TransactionsPage() {
 
   const selected = transactions.filter((t) => selection.names.has(t.name));
 
+  /** Runs `action` on each transaction. The failed ones, and those in
+   * `keep`, stay selected; what failed is reported. */
+  const onEach = async (
+    targets: Transaction[],
+    verb: string,
+    action: (t: Transaction) => Promise<unknown>,
+    keep: Transaction[] = [],
+  ) => {
+    const results = await Promise.allSettled(targets.map(action));
+    const failed = targets.filter((_, i) => results[i]?.status === "rejected");
+    setSelection({
+      names: new Set([...keep, ...failed].map((t) => t.name)),
+      anchor: null,
+    });
+    return results.flatMap((result, i) =>
+      result.status === "rejected" && targets[i]
+        ? [
+            `Could not ${verb} ${describe(targets[i])}: ${errorMessage(result.reason)}`,
+          ]
+        : [],
+    );
+  };
+  const report = (messages: string[]) => {
+    if (messages.length > 0) setError(messages.join(" "));
+  };
+
   /** Assigns the account to the one unassigned posting of each selected
    * transaction. Those with several are skipped: which one is meant is for
    * the user to say. Skipped and failed ones stay selected. */
   const assignAccount = async (accountName: string) => {
     setError(null);
-    const account = accounts.find((a) => a.account_name === accountName);
-    if (!account) {
-      setError(`Unknown account: ${accountName}`);
+    const account = findAccount(accounts, accountName);
+    if (account instanceof Error) {
+      setError(account.message);
       return;
     }
     const unassigned = (t: Transaction) =>
       t.postings.filter((p) => !p.account).length;
     const skipped = selected.filter((t) => unassigned(t) > 1);
-    const targets = selected.filter((t) => unassigned(t) === 1);
-    const results = await Promise.allSettled(
-      targets.map((t) =>
+    const failed = await onEach(
+      selected.filter((t) => unassigned(t) === 1),
+      "save",
+      (t) =>
         save.mutateAsync(
           applyEdit(t, {
             kind: "account",
@@ -491,51 +516,22 @@ export function TransactionsPage() {
             account,
           }),
         ),
-      ),
+      skipped,
     );
-    const failed = results.flatMap((result, i) =>
-      result.status === "rejected" && targets[i]
-        ? [[targets[i], errorMessage(result.reason)] as const]
-        : [],
-    );
-    setSelection({
-      names: new Set(
-        [...skipped, ...failed.map(([t]) => t)].map((t) => t.name),
-      ),
-      anchor: null,
-    });
-    const payee = (t: Transaction) => t.payee ?? t.transaction_date;
-    const report = [
-      ...failed.map(([t, message]) => `Could not save ${payee(t)}: ${message}`),
+    report([
+      ...failed,
       ...(skipped.length > 0
         ? [
-            `Skipped ${skipped.map(payee).join(", ")}: more than one unassigned posting.`,
+            `Skipped ${skipped.map(describe).join(", ")}: more than one unassigned posting.`,
           ]
         : []),
-    ];
-    if (report.length > 0) setError(report.join(" "));
+    ]);
   };
 
   /** Deletes the selected transactions; failed ones stay selected. */
   const deleteSelected = async () => {
     setError(null);
-    const targets = selected;
-    const results = await Promise.allSettled(
-      targets.map((t) => remove.mutateAsync(t)),
-    );
-    const failed = results.flatMap((result, i) =>
-      result.status === "rejected" && targets[i]
-        ? [[targets[i], errorMessage(result.reason)] as const]
-        : [],
-    );
-    setSelection({ names: new Set(failed.map(([t]) => t.name)), anchor: null });
-    if (failed.length > 0) {
-      setError(
-        failed
-          .map(([t, message]) => `Could not delete ${describe(t)}: ${message}`)
-          .join(" "),
-      );
-    }
+    report(await onEach(selected, "delete", (t) => remove.mutateAsync(t)));
   };
 
   /** Splits a posting (or, without an amount, unsplits it) on the server.
@@ -558,15 +554,7 @@ export function TransactionsPage() {
             });
           }
           refocusGrid();
-          setUndo({
-            label: saved.payee ?? "transaction",
-            revert: () => {
-              save.mutate({
-                transaction: { ...transaction, etag: saved.etag },
-                mask: "postings",
-              });
-            },
-          });
+          offerUndo(transaction, saved, "postings");
         },
       },
     );
@@ -588,15 +576,15 @@ export function TransactionsPage() {
           )}
           <button
             type="button"
-            className={`primary ${styles.newButton ?? ""}`}
+            className={cx("primary", styles.newButton)}
             title="New transaction, balance or attachment (n)"
-            onClick={create}
+            onClick={createHere}
           >
             New
           </button>
           <button
             type="button"
-            className={`ghost ${styles.shortcutsButton ?? ""}`}
+            className={cx("ghost", styles.shortcutsButton)}
             aria-label="Keyboard shortcuts"
             title="Keyboard shortcuts (?)"
             onClick={() => {
@@ -608,7 +596,10 @@ export function TransactionsPage() {
         </header>
         {editing ? (
           <div
-            className={`${styles.toast ?? ""} ${selection.names.size > 0 ? (styles.raised ?? "") : ""}`}
+            className={cx(
+              styles.toast,
+              selection.names.size > 0 && styles.raised,
+            )}
           >
             Enter to save · Esc to cancel
           </div>
@@ -616,12 +607,15 @@ export function TransactionsPage() {
           undo && (
             <div
               role="status"
-              className={`${styles.toast ?? ""} ${selection.names.size > 0 ? (styles.raised ?? "") : ""}`}
+              className={cx(
+                styles.toast,
+                selection.names.size > 0 && styles.raised,
+              )}
             >
               Saved {undo.label}.
               <button
                 type="button"
-                className={`ghost ${styles.undo ?? ""}`}
+                className={cx("ghost", styles.undo)}
                 onClick={undoLast}
               >
                 Undo
@@ -648,21 +642,18 @@ export function TransactionsPage() {
                 }),
               });
               setCursor({ key: saved.name, column: 0 });
+              if (before) {
+                offerUndo(before, saved, mask);
+                return;
+              }
               setUndo({
-                label: saved.payee ?? "transaction",
+                label: describe(saved),
                 revert: () => {
-                  if (before) {
-                    save.mutate({
-                      transaction: { ...before, etag: saved.etag },
-                      mask,
-                    });
-                  } else {
-                    remove.mutate(saved, {
-                      onError: (e) => {
-                        setError(`Could not undo: ${errorMessage(e)}`);
-                      },
-                    });
-                  }
+                  remove.mutate(saved, {
+                    onError: (e) => {
+                      setError(`Could not undo: ${errorMessage(e)}`);
+                    },
+                  });
                 },
               });
             }}
@@ -823,7 +814,10 @@ export function TransactionsPage() {
                 : undefined
             }
             tabIndex={0}
-            className={`${styles.grid ?? ""} ${selection.names.size > 0 ? (styles.selecting ?? "") : ""}`}
+            className={cx(
+              styles.grid,
+              selection.names.size > 0 && styles.selecting,
+            )}
             onKeyDown={onGridKey}
           >
             <div role="rowgroup" className={styles.head}>
@@ -865,127 +859,91 @@ export function TransactionsPage() {
             >
               {items.map((item) => {
                 const row = rows[item.index];
-                if (row?.kind === "attachment") {
+                if (!row) return null;
+                const entry = entryOf(row);
+                const issue = issues?.get(entry.entry.name);
+                const line = {
+                  key: row.key,
+                  rowKey: row.key,
+                  top: item.start,
+                  active:
+                    cursor?.key === row.key
+                      ? fieldAt(row, cursor.column)
+                      : null,
+                  onFocus: (field: Field) => {
+                    setCursor({ key: row.key, column: columnOf(row, field) });
+                  },
+                  onOpen: () => {
+                    open(row);
+                  },
+                };
+                if (entry.kind === "attachment") {
                   return (
                     <AttachmentLine
-                      key={row.key}
-                      rowKey={row.key}
-                      active={
-                        cursor?.key === row.key
-                          ? fieldAt(row, cursor.column)
-                          : null
-                      }
-                      onFocus={() => {
-                        setCursor({ key: row.key, column: 0 });
-                      }}
-                      attachment={row.attachment}
-                      accountName={
-                        accountNames.get(row.attachment.account) ??
-                        row.attachment.account
-                      }
-                      issue={issues?.get(row.attachment.name)?.[0]}
-                      top={item.start}
-                      onOpen={() => {
-                        open(row);
-                      }}
+                      {...line}
+                      attachment={entry.entry}
+                      accountName={accountName(entry.entry.account)}
+                      failed={Boolean(issue)}
                     />
                   );
                 }
-                if (row?.kind === "balance") {
+                if (entry.kind === "balance") {
                   return (
                     <BalanceLine
-                      key={row.key}
-                      rowKey={row.key}
-                      active={
-                        cursor?.key === row.key
-                          ? fieldAt(row, cursor.column)
-                          : null
-                      }
-                      onFocus={(field) => {
-                        setCursor({
-                          key: row.key,
-                          column: field === "amount" ? 1 : 0,
-                        });
-                      }}
-                      assertion={row.assertion}
-                      accountName={
-                        accountNames.get(row.assertion.account) ??
-                        row.assertion.account
-                      }
-                      issue={issues?.get(row.assertion.name)?.[0]}
-                      top={item.start}
-                      onOpen={() => {
-                        open(row);
-                      }}
+                      {...line}
+                      assertion={entry.entry}
+                      accountName={accountName(entry.entry.account)}
+                      issue={issue?.[0]}
                     />
                   );
                 }
+                if (!isTxRow(row)) return null;
                 return (
-                  row && (
-                    <JournalLine
-                      key={row.key}
-                      row={row}
-                      top={item.start}
-                      issues={issues?.get(row.transaction.name)}
-                      editing={editing?.key === row.key ? editing : null}
-                      active={
-                        cursor?.key === row.key
-                          ? fieldAt(row, cursor.column)
-                          : null
+                  <JournalLine
+                    key={row.key}
+                    row={row}
+                    top={item.start}
+                    issues={issue}
+                    editing={editing?.key === row.key ? editing : null}
+                    active={line.active}
+                    onEdit={(field) => {
+                      line.onFocus(field);
+                      setEditing({ key: row.key, field });
+                    }}
+                    onDone={(field, value, exit) => {
+                      finishEdit(row, field, value, exit);
+                    }}
+                    onSplit={() => {
+                      askSplit(row);
+                    }}
+                    onUnsplit={() => {
+                      if (row.kind === "posting") {
+                        runSplit(row.transaction, row.index);
                       }
-                      onEdit={(field) => {
-                        setCursor({
-                          key: row.key,
-                          column: fieldAt(row, 1) === field ? 1 : 0,
-                        });
-                        setEditing({ key: row.key, field });
-                      }}
-                      onDone={(field, value, exit) => {
-                        finishEdit(row, field, value, exit);
-                      }}
-                      onSplit={() => {
-                        if (row.kind === "posting") {
-                          setSplitting({
-                            name: row.transaction.name,
-                            index: row.index,
-                          });
-                        }
-                      }}
-                      onUnsplit={() => {
-                        if (row.kind === "posting") {
-                          runSplit(row.transaction, row.index);
-                        }
-                      }}
-                      onOpen={() => {
-                        open(row);
-                      }}
-                      onInsert={() => {
-                        setOpened({
-                          kind: "transaction",
-                          entry: null,
-                          date: row.transaction.transaction_date,
-                        });
-                      }}
-                      onSplitOff={(value) => {
-                        if (row.kind !== "split") return;
-                        const amount = toSplitAmount(row.posting, value);
-                        if (amount instanceof Error) {
-                          setError(amount.message);
-                          return;
-                        }
-                        setSplitting(null);
-                        runSplit(row.transaction, row.index, amount);
-                      }}
-                      onCancelSplit={() => {
-                        setSplitting(null);
-                        refocusGrid();
-                      }}
-                      selected={selection.names.has(row.transaction.name)}
-                      onSelect={(range) => {
-                        select(row.transaction.name, range);
-                      }}
-                    />
-                  )
+                    }}
+                    onOpen={line.onOpen}
+                    onInsert={() => {
+                      create(row.transaction.transaction_date);
+                    }}
+                    onSplitOff={(value) => {
+                      if (row.kind !== "split") return;
+                      const amount = toSplitAmount(row.posting, value);
+                      if (amount instanceof Error) {
+                        setError(amount.message);
+                        return;
+                      }
+                      setSplitting(null);
+                      runSplit(row.transaction, row.index, amount);
+                    }}
+                    onCancelSplit={() => {
+                      setSplitting(null);
+                      refocusGrid();
+                    }}
+                    selected={selection.names.has(row.transaction.name)}
+                    onSelect={(range) => {
+                      select(row.transaction.name, range);
+                    }}
+                  />
                 );
               })}
             </div>

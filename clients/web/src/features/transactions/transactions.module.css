@@ -386,18 +386,18 @@
 .issue::before {
   content: "⚠ ";
 }
-.balance {
+.entry {
   box-shadow: inset 0 1px 0 var(--border);
   background: var(--accent-soft);
 }
-.balance.failed {
+.entry.failed {
   background: var(--danger-soft);
 }
 .failed .annotation {
   color: var(--danger);
   font-weight: 500;
 }
-.balanceTag {
+.entryTag {
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--surface);

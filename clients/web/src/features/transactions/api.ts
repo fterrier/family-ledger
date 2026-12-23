@@ -7,7 +7,15 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { api, ApiError, errorMessage } from "../../lib/api";
+import {
+  api,
+  ApiError,
+  done,
+  errorMessage,
+  listAll,
+  ok,
+  resourceId,
+} from "../../lib/api";
 import type { components } from "../../lib/api-schema";
 import { type Account, toUpdateBody } from "./edit";
 import {
@@ -30,17 +38,18 @@ export function useTransactionPages(filters: Filters, enabled = true) {
     enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }): Promise<Page> => {
-      const { data, error } = await api.GET("/transactions", {
-        params: {
-          query: {
-            ...toListQuery(filters),
-            page_size: 100,
-            ...(pageParam && { page_token: pageParam }),
+      const data = ok(
+        await api.GET("/transactions", {
+          params: {
+            query: {
+              ...toListQuery(filters),
+              page_size: 100,
+              ...(pageParam && { page_token: pageParam }),
+            },
           },
-        },
-        signal,
-      });
-      if (!data) throw new ApiError(error);
+          signal,
+        }),
+      );
       return {
         transactions: data.transactions,
         next: data.next_page_token || null, // "" is the last page
@@ -66,14 +75,13 @@ export function useTransactionsByName(names: string[], enabled: boolean) {
             const { data, error, response } = await api.GET(
               "/transactions/{transaction}",
               {
-                params: { path: { transaction: transactionId(name) } },
+                params: { path: { transaction: resourceId(name) } },
                 signal,
               },
             );
             // Deleted since the doctor ran: nothing to show.
             if (response.status === 404) return null;
-            if (!data) throw new ApiError(error);
-            return data;
+            return ok({ data, error });
           }),
         );
         transactions.push(...batch.filter((t) => t !== null));
@@ -91,21 +99,11 @@ export function useAccounts() {
   return useQuery({
     queryKey: ["accounts"],
     staleTime: Infinity,
-    queryFn: async () => {
-      const accounts: Account[] = [];
-      let page_token: string | undefined;
-      do {
-        const { data, error } = await api.GET("/accounts", {
-          params: {
-            query: { page_size: 100, ...(page_token && { page_token }) },
-          },
-        });
-        if (!data) throw new ApiError(error);
-        accounts.push(...data.accounts);
-        page_token = data.next_page_token;
-      } while (page_token);
-      return accounts;
-    },
+    queryFn: () =>
+      listAll(async (query) => {
+        const data = ok(await api.GET("/accounts", { params: { query } }));
+        return { items: data.accounts, next: data.next_page_token };
+      }),
   });
 }
 
@@ -114,21 +112,13 @@ export function useBalanceAssertions() {
   return useQuery({
     queryKey: ["balance-assertions"],
     staleTime: Infinity,
-    queryFn: async () => {
-      const assertions: BalanceAssertion[] = [];
-      let page_token: string | undefined;
-      do {
-        const { data, error } = await api.GET("/balanceAssertions", {
-          params: {
-            query: { page_size: 100, ...(page_token && { page_token }) },
-          },
-        });
-        if (!data) throw new ApiError(error);
-        assertions.push(...data.balance_assertions);
-        page_token = data.next_page_token;
-      } while (page_token);
-      return assertions;
-    },
+    queryFn: () =>
+      listAll(async (query) => {
+        const data = ok(
+          await api.GET("/balanceAssertions", { params: { query } }),
+        );
+        return { items: data.balance_assertions, next: data.next_page_token };
+      }),
   });
 }
 
@@ -137,21 +127,11 @@ export function useAttachments() {
   return useQuery({
     queryKey: ["attachments"],
     staleTime: Infinity,
-    queryFn: async () => {
-      const attachments: Attachment[] = [];
-      let page_token: string | undefined;
-      do {
-        const { data, error } = await api.GET("/attachments", {
-          params: {
-            query: { page_size: 100, ...(page_token && { page_token }) },
-          },
-        });
-        if (!data) throw new ApiError(error);
-        attachments.push(...data.attachments);
-        page_token = data.next_page_token;
-      } while (page_token);
-      return attachments;
-    },
+    queryFn: () =>
+      listAll(async (query) => {
+        const data = ok(await api.GET("/attachments", { params: { query } }));
+        return { items: data.attachments, next: data.next_page_token };
+      }),
   });
 }
 
@@ -164,8 +144,7 @@ export function useDoctorIssues() {
     queryKey: ["doctor"],
     staleTime: Infinity,
     queryFn: async () => {
-      const { data, error } = await api.POST("/ledger:doctor", { body: {} });
-      if (!data) throw new ApiError(error);
+      const data = ok(await api.POST("/ledger:doctor", { body: {} }));
       const byTarget = new Map<string, DoctorIssue[]>();
       for (const issue of data.issues ?? []) {
         if (!issue.target) continue;
@@ -214,9 +193,6 @@ function cachedEtag(queryClient: QueryClient, name: string) {
   return undefined;
 }
 
-export const transactionId = (name: string) =>
-  name.replace(/^transactions\//, "");
-
 /** A transaction as the dialog writes it: postings may leave out an amount
  * (the server fills it in). */
 export type TransactionInput =
@@ -236,21 +212,21 @@ export function useWriteTransaction() {
       update?: { name: string; etag: string; mask: string };
     }) => {
       if (!update) {
-        const { data, error } = await api.POST("/transactions", { body });
-        if (!data) throw new ApiError(error);
+        const data = ok(await api.POST("/transactions", { body }));
         return data;
       }
-      const { data, error } = await api.PATCH("/transactions/{transaction}", {
-        params: {
-          path: { transaction: transactionId(update.name) },
-          query: { update_mask: update.mask },
-        },
-        body: {
-          ...body,
-          etag: cachedEtag(queryClient, update.name) ?? update.etag,
-        },
-      });
-      if (!data) throw new ApiError(error);
+      const data = ok(
+        await api.PATCH("/transactions/{transaction}", {
+          params: {
+            path: { transaction: resourceId(update.name) },
+            query: { update_mask: update.mask },
+          },
+          body: {
+            ...body,
+            etag: cachedEtag(queryClient, update.name) ?? update.etag,
+          },
+        }),
+      );
       return data;
     },
     onSuccess: (saved, { update }) => {
@@ -283,8 +259,8 @@ export function useSplitPosting(onError: (message: string) => void) {
     mutationFn: async ({ transaction, postingIndex, amount }: SplitChange) => {
       const etag =
         cachedEtag(queryClient, transaction.name) ?? transaction.etag;
-      const path = { transaction: transactionId(transaction.name) };
-      const { data, error } =
+      const path = { transaction: resourceId(transaction.name) };
+      const data = ok(
         amount === undefined
           ? await api.POST("/transactions/{transaction}:unsplit", {
               params: { path },
@@ -297,8 +273,8 @@ export function useSplitPosting(onError: (message: string) => void) {
                 posting_index: postingIndex,
                 split_off_amount: amount,
               },
-            });
-      if (!data) throw new ApiError(error);
+            }),
+      );
       return data;
     },
     onError: (error, { transaction, amount }) => {
@@ -323,19 +299,17 @@ export function useDeleteTransaction() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (transaction: Transaction) => {
-      const { error, response } = await api.DELETE(
-        "/transactions/{transaction}",
-        {
+      done(
+        await api.DELETE("/transactions/{transaction}", {
           params: {
-            path: { transaction: transactionId(transaction.name) },
+            path: { transaction: resourceId(transaction.name) },
             query: {
               etag:
                 cachedEtag(queryClient, transaction.name) ?? transaction.etag,
             },
           },
-        },
+        }),
       );
-      if (!response.ok) throw new ApiError(error);
     },
     onMutate: async (transaction) => {
       await queryClient.cancelQueries({ queryKey: ["transactions"] });
@@ -374,15 +348,16 @@ export function useMergeTransactions(onError: (message: string) => void) {
       primary: Transaction;
       secondary: Transaction;
     }) => {
-      const { data, error } = await api.POST("/transactions:merge", {
-        body: {
-          primary_transaction: primary.name,
-          primary_etag: primary.etag,
-          secondary_transaction: secondary.name,
-          secondary_etag: secondary.etag,
-        },
-      });
-      if (!data) throw new ApiError(error);
+      const data = ok(
+        await api.POST("/transactions:merge", {
+          body: {
+            primary_transaction: primary.name,
+            primary_etag: primary.etag,
+            secondary_transaction: secondary.name,
+            secondary_etag: secondary.etag,
+          },
+        }),
+      );
       return data;
     },
     onError: (error) => {
@@ -412,14 +387,15 @@ export function useSaveTransaction(onError: (message: string) => void) {
       // edit was made; send the latest one this page has from the server.
       const etag =
         cachedEtag(queryClient, transaction.name) ?? transaction.etag;
-      const { data, error } = await api.PATCH("/transactions/{transaction}", {
-        params: {
-          path: { transaction: transactionId(transaction.name) },
-          query: { update_mask: mask },
-        },
-        body: { ...toUpdateBody(transaction), etag },
-      });
-      if (!data) throw new ApiError(error);
+      const data = ok(
+        await api.PATCH("/transactions/{transaction}", {
+          params: {
+            path: { transaction: resourceId(transaction.name) },
+            query: { update_mask: mask },
+          },
+          body: { ...toUpdateBody(transaction), etag },
+        }),
+      );
       return data;
     },
     onMutate: async ({ transaction }) => {
@@ -451,39 +427,47 @@ export function useSaveTransaction(onError: (message: string) => void) {
 
 export type BalanceInput = components["schemas"]["BalanceAssertionCreate"];
 export type AttachmentInput = components["schemas"]["AttachmentCreate"];
+export type AccountInput = components["schemas"]["AccountCreate"];
 
 /**
- * Writes balance assertions and attachments: create, update (every field the
- * dialogs edit, with the etag they were read at), upload an attachment's file
- * and delete. Each reloads its list and the doctor's issues.
+ * Writes accounts, balance assertions and attachments: create, update
+ * (every field the dialogs edit, with the etag they were read at), upload
+ * an attachment's file, and delete (accounts are only closed). Each reloads
+ * its list and the doctor's issues.
  */
-export function useEntryWrites() {
+export function useLedgerWrites() {
   const queryClient = useQueryClient();
-  const reload = (key: "balance-assertions" | "attachments") => {
-    void queryClient.invalidateQueries({ queryKey: [key] });
-    void queryClient.invalidateQueries({ queryKey: ["doctor"] });
-  };
-  const id = (name: string) => name.slice(name.indexOf("/") + 1);
-  const ok = <T>({ data, error }: { data?: T; error?: unknown }): T => {
-    if (!data) throw new ApiError(error);
-    return data;
-  };
-  const gone = ({
-    error,
-    response,
-  }: {
-    error?: unknown;
-    response: Response;
-  }) => {
-    if (!response.ok) throw new ApiError(error);
+  const reload = (...keys: string[]) => {
+    for (const key of [...keys, "doctor"]) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
   };
   return {
+    /** Saves an account; transactions show its name, so they reload too. */
+    async saveAccount(stored: Account | null, body: AccountInput) {
+      const saved = ok(
+        stored
+          ? await api.PATCH("/accounts/{account}", {
+              params: {
+                path: { account: resourceId(stored.name) },
+                query: {
+                  update_mask:
+                    "account_name,effective_start_date,effective_end_date",
+                },
+              },
+              body: { ...body, etag: stored.etag },
+            })
+          : await api.POST("/accounts", { body }),
+      );
+      reload("accounts", "transactions");
+      return saved;
+    },
     async saveBalance(stored: BalanceAssertion | null, body: BalanceInput) {
       const saved = ok(
         stored
           ? await api.PATCH("/balanceAssertions/{balance_assertion}", {
               params: {
-                path: { balance_assertion: id(stored.name) },
+                path: { balance_assertion: resourceId(stored.name) },
                 query: { update_mask: "account,assertion_date,amount" },
               },
               body: { ...body, etag: stored.etag },
@@ -494,10 +478,10 @@ export function useEntryWrites() {
       return saved;
     },
     async deleteBalance(stored: BalanceAssertion) {
-      gone(
+      done(
         await api.DELETE("/balanceAssertions/{balance_assertion}", {
           params: {
-            path: { balance_assertion: id(stored.name) },
+            path: { balance_assertion: resourceId(stored.name) },
             query: { etag: stored.etag },
           },
         }),
@@ -509,7 +493,7 @@ export function useEntryWrites() {
         stored
           ? await api.PATCH("/attachments/{attachment}", {
               params: {
-                path: { attachment: id(stored.name) },
+                path: { attachment: resourceId(stored.name) },
                 query: {
                   update_mask:
                     "account,attachment_date,original_filename,media_type",
@@ -526,7 +510,7 @@ export function useEntryWrites() {
     async upload(stored: Attachment, file: File) {
       const saved = ok(
         await api.POST("/attachments/{attachment}:upload", {
-          params: { path: { attachment: id(stored.name) } },
+          params: { path: { attachment: resourceId(stored.name) } },
           // The schema types a file part as a string.
           body: { file: file as unknown as string },
           bodySerializer: () => {
@@ -540,10 +524,10 @@ export function useEntryWrites() {
       return saved;
     },
     async deleteAttachment(stored: Attachment) {
-      gone(
+      done(
         await api.DELETE("/attachments/{attachment}", {
           params: {
-            path: { attachment: id(stored.name) },
+            path: { attachment: resourceId(stored.name) },
             query: { etag: stored.etag },
           },
         }),

@@ -59,13 +59,15 @@ export function EditDialog<V>({
 }: {
   /** What the entry is, as the title says it: "transaction". */
   entity: string;
-  /** A new entry is created; one that exists is saved, or deleted. */
+  /** A new entry is created; one that exists is saved, or deleted (when
+   * it can be). */
   isNew: boolean;
   fields: Field<V>[];
   initial: V;
   /** Saves the values; a thrown error is shown and the dialog stays open. */
   onSave: (values: V) => Promise<void>;
-  onDelete: () => Promise<void>;
+  /** Deletes the entry; none for an entity that is never deleted. */
+  onDelete?: (() => Promise<void>) | undefined;
   /** For a new entry: the kinds it can be instead. */
   kinds?: EntryKinds | undefined;
   onClose: () => void;
@@ -238,7 +240,7 @@ export function EditDialog<V>({
                 className={styles.danger}
                 disabled={busy}
                 onClick={() => {
-                  void run(onDelete);
+                  if (onDelete) void run(onDelete);
                 }}
               >
                 Delete {entity}
@@ -254,7 +256,7 @@ export function EditDialog<V>({
             </>
           ) : (
             <>
-              {!isNew && (
+              {!isNew && onDelete && (
                 <button
                   type="button"
                   className={cx("ghost", styles.delete)}

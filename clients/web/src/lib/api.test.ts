@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ApiError, errorMessage } from "./api";
+import { ApiError, errorMessage, listAll, ok, resourceId } from "./api";
 
 describe("ApiError", () => {
   test("reads an AIP-193 error", () => {
@@ -45,5 +45,46 @@ describe("errorMessage", () => {
     expect(errorMessage(new TypeError("Failed to fetch"))).toBe(
       "Cannot reach the API",
     );
+  });
+});
+
+describe("ok", () => {
+  test("gives the data of a response, or throws its API error", () => {
+    expect(ok({ data: { a: 1 } })).toEqual({ a: 1 });
+    expect(() =>
+      ok({ error: { error: { message: "No such account." } } }),
+    ).toThrow("No such account.");
+  });
+});
+
+describe("resourceId", () => {
+  test("is the name after its collection", () => {
+    expect(resourceId("accounts/acc-1")).toBe("acc-1");
+    expect(resourceId("transactions/txn-2")).toBe("txn-2");
+  });
+});
+
+describe("listAll", () => {
+  test("fetches every page, until one has no next page token", async () => {
+    const pages: Record<string, { items: number[]; next: string }> = {
+      "": { items: [1, 2], next: "b" },
+      b: { items: [3], next: "c" },
+      c: { items: [], next: "" },
+    };
+    const asked: unknown[] = [];
+
+    const items = await listAll((query) => {
+      asked.push(query);
+      return Promise.resolve(
+        pages[query.page_token ?? ""] ?? { items: [], next: "" },
+      );
+    });
+
+    expect(items).toEqual([1, 2, 3]);
+    expect(asked).toEqual([
+      { page_size: 100 },
+      { page_size: 100, page_token: "b" },
+      { page_size: 100, page_token: "c" },
+    ]);
   });
 });

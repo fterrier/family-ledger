@@ -1,4 +1,9 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import {
+  type APIRequestContext,
+  expect,
+  type Page,
+  test,
+} from "@playwright/test";
 
 /** The stack's token; the default matches docker/compose/.env.example. */
 const TOKEN = process.env.E2E_API_TOKEN ?? "change-me-to-a-long-random-token";
@@ -41,6 +46,16 @@ async function seedTransaction(
 // Any browser error fails the test, e.g. a script or style blocked by the CSP.
 let errors: string[] = [];
 
+/** Opens the app at `url` in a browser already connected, with CHF as
+ * its default currency (both set in the settings). */
+async function connect(page: Page, url = "/") {
+  await page.addInitScript((token) => {
+    localStorage.setItem("family-ledger.api-token", token);
+    localStorage.setItem("family-ledger.default-currency", "CHF");
+  }, TOKEN);
+  await page.goto(url);
+}
+
 test.beforeEach(({ page }) => {
   errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -73,10 +88,7 @@ test("an edit in the journal is saved to the ledger", async ({
   request,
 }) => {
   const created = await seedTransaction(request, `Coop ${run}`);
-  await page.addInitScript((token) => {
-    localStorage.setItem("family-ledger.api-token", token);
-  }, TOKEN);
-  await page.goto("/");
+  await connect(page);
 
   await page.getByText(`Coop ${run}`, { exact: true }).click();
   await page.getByLabel("Edit payee").fill(`Migros ${run}`);
@@ -97,10 +109,7 @@ test("the edit dialog previews the server's remainder and saves", async ({
   request,
 }) => {
   const created = await seedTransaction(request, `Dialog ${run}`, "2098-01-01");
-  await page.addInitScript((token) => {
-    localStorage.setItem("family-ledger.api-token", token);
-  }, TOKEN);
-  await page.goto("/");
+  await connect(page);
 
   await page
     .getByRole("row", { name: `Dialog ${run}` })
@@ -135,10 +144,7 @@ test("a new transaction is previewed and created on the server", async ({
 }) => {
   // Its accounts, made by seeding another transaction on the same date.
   await seedTransaction(request, `Seed ${run}`, "2097-01-01");
-  await page.addInitScript((token) => {
-    localStorage.setItem("family-ledger.api-token", token);
-  }, TOKEN);
-  await page.goto("/");
+  await connect(page);
 
   await page.getByRole("button", { name: "New", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New transaction" });
@@ -198,10 +204,7 @@ test("a balance is created, edited and deleted on the server", async ({
       .filter((b) => b.assertion_date === "2096-01-02")
       .map((b) => b.amount);
   };
-  await page.addInitScript((token) => {
-    localStorage.setItem("family-ledger.api-token", token);
-  }, TOKEN);
-  await page.goto("/");
+  await connect(page);
 
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page
@@ -239,6 +242,39 @@ test("a balance is created, edited and deleted on the server", async ({
   expect(await balances()).toEqual([]);
 });
 
+test("an account is created and closed on the server", async ({
+  page,
+  request,
+}) => {
+  const name = `Assets:E2E${run}:Wallet`;
+  await connect(page, "/accounts");
+
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const created = page.getByRole("dialog", { name: "New account" });
+  await created.getByLabel("Account").fill(name);
+  await created.getByLabel("Opens on").fill("2096-01-01");
+  await created.getByRole("button", { name: "Create" }).click();
+  await expect(created).toBeHidden();
+
+  await page.getByRole("button", { name: `Edit account ${name}` }).click();
+  const edited = page.getByRole("dialog", { name: "Edit account" });
+  await edited.getByLabel("Closes on").fill("2096-12-31");
+  await edited.getByRole("button", { name: "Save" }).click();
+  await expect(edited).toBeHidden();
+
+  const response = await request.get("/api/accounts", {
+    headers: auth,
+    params: { page_size: 1000 },
+  });
+  const { accounts } = (await response.json()) as {
+    accounts: { account_name: string }[];
+  };
+  expect(accounts.find((a) => a.account_name === name)).toMatchObject({
+    effective_start_date: "2096-01-01",
+    effective_end_date: "2096-12-31",
+  });
+});
+
 test("a year button shows that year's transactions only", async ({
   page,
   request,
@@ -254,10 +290,7 @@ test("a year button shows that year's transactions only", async ({
     `In ${String(year - 1)} ${run}`,
     `${String(year - 1)}-06-01`,
   );
-  await page.addInitScript((token) => {
-    localStorage.setItem("family-ledger.api-token", token);
-  }, TOKEN);
-  await page.goto(`/?account_name=Assets:E2E${run}`);
+  await connect(page, `/?account_name=Assets:E2E${run}`);
   await expect(page.getByText(`In ${String(year - 1)} ${run}`)).toBeVisible();
 
   await page.getByRole("button", { name: String(year), exact: true }).click();

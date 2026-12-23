@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EditDialog, type Field } from "../../components/edit-dialog";
-import { api, ApiError, errorMessage } from "../../lib/api";
+import { api, errorMessage, ok, resourceId } from "../../lib/api";
 import { AccountPicker } from "./account-picker";
 import {
   type EntryProps,
@@ -12,7 +12,7 @@ import {
 import { findAccount } from "./edit";
 import { AMOUNT } from "./format";
 import entry from "./entry-fields.module.css";
-import { type TransactionInput, transactionId } from "./api";
+import { type TransactionInput } from "./api";
 import { type Account, accountOptionsFor } from "./edit";
 import { formatAmount } from "./format";
 import type { Transaction } from "./rows";
@@ -144,20 +144,20 @@ async function preview(
   transaction: Transaction | null,
   body: TransactionInput,
 ): Promise<Transaction> {
-  const { data, error } = transaction
-    ? await api.PATCH("/transactions/{transaction}", {
-        params: {
-          path: { transaction: transactionId(transaction.name) },
-          query: { update_mask: MASK, validate_only: true },
-        },
-        body: { ...body, etag: null },
-      })
-    : await api.POST("/transactions", {
-        params: { query: { validate_only: true } },
-        body,
-      });
-  if (!data) throw new ApiError(error);
-  return data;
+  return ok(
+    transaction
+      ? await api.PATCH("/transactions/{transaction}", {
+          params: {
+            path: { transaction: resourceId(transaction.name) },
+            query: { update_mask: MASK, validate_only: true },
+          },
+          body: { ...body, etag: null },
+        })
+      : await api.POST("/transactions", {
+          params: { query: { validate_only: true } },
+          body,
+        }),
+  );
 }
 
 /** The draft a moment after the last keystroke, to preview it. */

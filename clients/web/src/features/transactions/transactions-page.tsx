@@ -1,6 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "../../lib/api";
+import { Card, Page } from "../../components/page";
 import { cx } from "../../lib/cx";
 import { getDefaultCurrency } from "../../lib/preferences";
 import {
@@ -533,38 +534,41 @@ export function TransactionsPage() {
 
   return (
     <AccountOptionsContext value={accountOptions}>
-      <section className={styles.page}>
-        <header className={styles.pageHeader}>
-          <h1>Transactions</h1>
-          {showTransactions && query.isSuccess && (
-            <span className={styles.count}>
-              {transactions.length}
-              {hasNextPage ? "+" : ""}{" "}
-              {transactions.length === 1 && !hasNextPage
-                ? "transaction"
-                : "transactions"}
-            </span>
-          )}
-          <button
-            type="button"
-            className={cx("primary", styles.newButton)}
-            title="New transaction, balance or attachment (n)"
-            onClick={createHere}
-          >
-            New
-          </button>
-          <button
-            type="button"
-            className={cx("ghost", styles.shortcutsButton)}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (?)"
-            onClick={() => {
-              setShowShortcuts(true);
-            }}
-          >
-            <kbd>?</kbd> Shortcuts
-          </button>
-        </header>
+      <Page
+        title="Transactions"
+        count={
+          showTransactions &&
+          query.isSuccess &&
+          `${String(transactions.length)}${hasNextPage ? "+" : ""} ${
+            transactions.length === 1 && !hasNextPage
+              ? "transaction"
+              : "transactions"
+          }`
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              className="primary"
+              title="New transaction, balance or attachment (n)"
+              onClick={createHere}
+            >
+              New
+            </button>
+            <button
+              type="button"
+              className={cx("ghost", styles.shortcutsButton)}
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              onClick={() => {
+                setShowShortcuts(true);
+              }}
+            >
+              <kbd>?</kbd> Shortcuts
+            </button>
+          </>
+        }
+      >
         {editing ? (
           <div
             className={cx(
@@ -703,7 +707,7 @@ export function TransactionsPage() {
             )}
           </div>
         )}
-        <div className={styles.card}>
+        <Card>
           <div
             ref={scrollRef}
             role="grid"
@@ -851,8 +855,8 @@ export function TransactionsPage() {
               })}
             </div>
           </div>
-        </div>
-      </section>
+        </Card>
+      </Page>
     </AccountOptionsContext>
   );
 }

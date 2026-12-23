@@ -327,6 +327,7 @@ export const handlers = [
     },
   ),
 
+  ...entries("accounts", "acc"),
   ...entries("balanceAssertions", "bal"),
   ...entries("attachments", "att"),
 
@@ -394,7 +395,10 @@ export const handlers = [
 
 /** Create, update (with the mask) and delete, as the server does for an
  * entity in `collection` other than transactions. */
-function entries(collection: "balanceAssertions" | "attachments", id: string) {
+function entries(
+  collection: "accounts" | "balanceAssertions" | "attachments",
+  id: string,
+) {
   type Entry = { name: string; etag: string };
   const list = () => ledger[collection] as Entry[];
   const find = (params: Record<string, unknown>) =>
@@ -432,14 +436,19 @@ function entries(collection: "balanceAssertions" | "attachments", id: string) {
       list()[index] = next;
       return HttpResponse.json(next);
     }),
-    http.delete(`/api/${collection}/:id`, ({ request, params }) => {
-      if (!isAuthorized(request)) return unauthenticated();
-      const stored = list()[find(params)];
-      if (!stored) return notFound();
-      const etag = new URL(request.url).searchParams.get("etag");
-      if (etag && etag !== stored.etag) return etagMismatch(etag, stored);
-      ledger[collection] = list().filter((e) => e !== stored) as never;
-      return new HttpResponse(null, { status: 204 });
-    }),
+    // Accounts are never deleted, only closed.
+    ...(collection === "accounts"
+      ? []
+      : [
+          http.delete(`/api/${collection}/:id`, ({ request, params }) => {
+            if (!isAuthorized(request)) return unauthenticated();
+            const stored = list()[find(params)];
+            if (!stored) return notFound();
+            const etag = new URL(request.url).searchParams.get("etag");
+            if (etag && etag !== stored.etag) return etagMismatch(etag, stored);
+            ledger[collection] = list().filter((e) => e !== stored) as never;
+            return new HttpResponse(null, { status: 204 });
+          }),
+        ]),
   ];
 }

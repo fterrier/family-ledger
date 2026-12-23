@@ -33,9 +33,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A single line, as in a balance: no rule above the footer's, but the
- * same geometry as any line. */
-.alone {
+/* The last line: no rule above the footer's, but the same geometry as
+ * any line. */
+.last {
   border-bottom-color: transparent;
 }
 .head {

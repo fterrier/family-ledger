@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useActionState, useId, useState } from "react";
 import { useNavigate } from "react-router";
-import { api, ApiError } from "../../lib/api";
+import { api, listAll, ok } from "../../lib/api";
 import { getDefaultCurrency, setDefaultCurrency } from "../../lib/preferences";
 import { clearToken, getToken, setToken } from "../../lib/token";
 import styles from "./settings.module.css";
@@ -26,19 +26,11 @@ function useCommoditySymbols() {
   return useQuery({
     queryKey: ["commodities"],
     queryFn: async () => {
-      const symbols: string[] = [];
-      let page_token: string | undefined;
-      do {
-        const { data, error } = await api.GET("/commodities", {
-          params: {
-            query: { page_size: 100, ...(page_token && { page_token }) },
-          },
-        });
-        if (!data) throw new ApiError(error);
-        symbols.push(...data.commodities.map((c) => c.symbol));
-        page_token = data.next_page_token;
-      } while (page_token);
-      return symbols.sort();
+      const commodities = await listAll(async (query) => {
+        const data = ok(await api.GET("/commodities", { params: { query } }));
+        return { items: data.commodities, next: data.next_page_token };
+      });
+      return commodities.map((c) => c.symbol).sort();
     },
   });
 }

@@ -90,4 +90,20 @@ describe("Entry dialog lines", () => {
       misaligned(lineOf(dialog.getByLabelText("Amount").element())),
     ).toEqual([]);
   });
+
+  test("an account's date lines read like a posting's", async () => {
+    addAccount("Expenses:Food");
+    const screen = await renderApp({ url: "/accounts" });
+    await screen
+      .getByRole("button", { name: "Edit account Expenses:Food" })
+      .click();
+    const dialog = screen.getByRole("dialog", { name: "Edit account" });
+
+    expect(
+      misaligned(lineOf(dialog.getByLabelText("Opens on").element())),
+    ).toEqual([]);
+    expect(
+      misaligned(lineOf(dialog.getByLabelText("Closes on").element())),
+    ).toEqual([]);
+  });
 });

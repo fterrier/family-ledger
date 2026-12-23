@@ -91,7 +91,7 @@ export function BalanceDialog({
       placement: "body",
       render: (draft, set) => (
         <>
-          <DialogLine alone>
+          <DialogLine last>
             <span className={cx(styles.text, styles.label)}>
               Balance at the start of the day
             </span>

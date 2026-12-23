@@ -60,15 +60,15 @@ export function AccountField({
 /** A line of an entry dialog, in the columns of the postings table. Its
  * text (not in a field) goes in a `text` span, placed like a field's. */
 export function DialogLine({
-  alone = false,
+  last = false,
   children,
 }: {
-  /** The only line: no rule under it. */
-  alone?: boolean;
+  /** The last line, above the footer: no rule under it. */
+  last?: boolean | undefined;
   children: ReactNode;
 }) {
   return (
-    <div data-line className={cx(styles.line, alone && styles.alone)}>
+    <div data-line className={cx(styles.line, last && styles.last)}>
       {children}
     </div>
   );

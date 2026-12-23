@@ -1,7 +1,7 @@
 import {
   type DoctorIssue,
   useDeleteTransaction,
-  useEntryWrites,
+  useLedgerWrites,
   useWriteTransaction,
 } from "./api";
 import { AttachmentDialog } from "./attachment-dialog";
@@ -63,7 +63,7 @@ export function EntryDialog({
 }) {
   const write = useWriteTransaction();
   const remove = useDeleteTransaction();
-  const entries = useEntryWrites();
+  const entries = useLedgerWrites();
   const shared = {
     date: opened.date,
     accounts,

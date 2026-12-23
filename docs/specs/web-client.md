@@ -401,9 +401,16 @@ the server, following AIP conventions:
 
 ## Later Phases (not in MVP)
 
-- **Phase 2, other entities**: pages for accounts, balance assertions, commodities,
-  prices and attachments (CRUD), importer settings (`PATCH /importers/{importer}`),
-  and a balances view
+- **Phase 2, other entities**: pages for commodities and prices (CRUD),
+  importer settings (`PATCH /importers/{importer}`), and a balances view.
+  Balances and attachments are edited in the journal.
+- **Accounts page** (done): the accounts as a tree, each under its parent
+  (a parent that is no account, such as `Expenses` over `Expenses:Food`, is a
+  plain row), with the dates each is open between. **New** and a click on an
+  account open the entry dialog: its name, "Opens on" and "Closes on". Accounts
+  are closed, never deleted (the API has no delete). A save reloads the
+  accounts, the transactions (which show account names) and the doctor's
+  issues.
 - **Phase 3, reporting**: net worth and cash-flow dashboards and per-account charts
   via `POST /ledger:query` (reusing the query shapes from the mobile client)
 - **Sheets retirement**: once the web client covers daily use, decide whether to

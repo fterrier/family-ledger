@@ -307,6 +307,9 @@ after a confirmation.
   commodities, stored in this browser: a new transaction's lines, a new
   balance and the empty line of an edited transaction start in it; not set,
   their currency starts empty (nothing is guessed)
+- price decimals (0 to 8, 2 until chosen), stored in this browser: the prices
+  list rounds each price to them for display; the price dialog shows every
+  digit
 - local preferences (shortlisted accounts and symbols, default source account and
   default symbol for Add Transaction), kept in `localStorage`, mirroring Sheets'
   Sheet Settings
@@ -417,7 +420,8 @@ the server, following AIP conventions:
   (`base_symbol`) and dates, with the ledger's date filter (year buttons,
   From, To: `components/filters`). **New** (today, in the default
   currency) and a row's **Edit** open the entry dialog: the commodity as
-  the title, the date in the corner, the price of one unit on a line.
+  the title, the date in the corner, the price of one unit on a line (every
+  digit; the list shows the decimals chosen in the settings).
 - **Phase 3, reporting**: net worth and cash-flow dashboards and per-account charts
   via `POST /ledger:query` (reusing the query shapes from the mobile client)
 - **Sheets retirement**: once the web client covers daily use, decide whether to

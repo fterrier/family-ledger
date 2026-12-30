@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { setDefaultCurrency } from "../../lib/preferences";
+import { setDefaultCurrency, setPriceDecimals } from "../../lib/preferences";
 import { addCommodity, addPrice, ledger } from "../../testing/mocks/ledger";
 import { renderApp } from "../../testing/test-utils";
 
@@ -93,6 +93,22 @@ describe("Prices", () => {
     await expect
       .poll(() => rows(screen))
       .toEqual(["2026-03-02VTI262.00 USDEdit"]);
+  });
+
+  test("the list shows the decimals chosen in the settings; the dialog the whole price", async () => {
+    setPriceDecimals(4);
+    addPrice("2026-03-01", "USD", "0.89123456");
+    const screen = await renderApp({ url: "/prices" });
+
+    await expect.element(screen.getByText("1 price")).toBeVisible();
+    expect(rows(screen)).toEqual(["2026-03-01USD0.8912 CHFEdit"]);
+    await screen
+      .getByRole("button", { name: "Edit the price of USD on 2026-03-01" })
+      .click();
+
+    await expect
+      .element(dialog(screen, "Edit price").getByLabelText("Amount"))
+      .toHaveValue("0.89123456");
   });
 
   test("a new price is in the default currency, dated today", async () => {

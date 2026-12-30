@@ -10,3 +10,13 @@ export const setDefaultCurrency = (symbol: string | null): void => {
   if (symbol) localStorage.setItem(CURRENCY, symbol);
   else localStorage.removeItem(CURRENCY);
 };
+
+const PRICE_DECIMALS = "family-ledger.price-decimals";
+
+/** How many decimals the prices list shows (2 until chosen). */
+export const getPriceDecimals = (): number =>
+  Number(localStorage.getItem(PRICE_DECIMALS) ?? 2);
+
+export const setPriceDecimals = (decimals: number): void => {
+  localStorage.setItem(PRICE_DECIMALS, String(decimals));
+};

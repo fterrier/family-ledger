@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
-import { getDefaultCurrency } from "../../lib/preferences";
+import { getDefaultCurrency, getPriceDecimals } from "../../lib/preferences";
 import { getToken } from "../../lib/token";
 import { addCommodity } from "../../testing/mocks/ledger";
 import { renderApp, TEST_TOKEN, worker } from "../../testing/test-utils";
@@ -76,5 +76,15 @@ describe("Settings", () => {
     await select.selectOptions("EUR");
 
     expect(getDefaultCurrency()).toBe("EUR");
+  });
+
+  test("the decimals of the prices list are chosen here, 2 until then", async () => {
+    const screen = await renderApp({ url: "/settings" });
+
+    const select = screen.getByLabelText("Price decimals");
+    await expect.element(select).toHaveValue("2");
+    await select.selectOptions("6");
+
+    expect(getPriceDecimals()).toBe(6);
   });
 });

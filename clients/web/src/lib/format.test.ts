@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { count, countLoaded, money } from "./format";
+import { count, countLoaded, formatAmount, money } from "./format";
 
 test("formats amounts from their decimal text, losing no digit", () => {
   expect(money({ amount: "12345678901234.12345678", symbol: "CHF" })).toBe(
@@ -19,4 +19,11 @@ test("counts in the singular for one", () => {
 test("a count of what is loaded so far says there is more", () => {
   expect(countLoaded(100, true, "price")).toBe("100+ prices");
   expect(countLoaded(1, false, "price")).toBe("1 price");
+});
+
+test("an amount can be shown to a number of decimals, rounded exactly", () => {
+  expect(formatAmount("0.89123456", 4)).toBe("0.8912");
+  expect(formatAmount("261.5", 4)).toBe("261.5000");
+  expect(formatAmount("1259.125", 2)).toBe("1,259.13");
+  expect(formatAmount("12345678901234.125", 2)).toBe("12,345,678,901,234.13");
 });

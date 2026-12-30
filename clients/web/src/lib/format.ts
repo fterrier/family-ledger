@@ -6,10 +6,24 @@ const amountFormat = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 20,
 });
 
+const fixedFormats = new Map<number, Intl.NumberFormat>();
+
 /** Formats an amount from its decimal text, exactly: amounts never become
- * floating-point numbers in the browser. */
-export const formatAmount = (amount: string) =>
-  amountFormat.format(amount as `${number}`);
+ * floating-point numbers in the browser. With `decimals`, shows that many,
+ * rounding the text's digits (for display only). */
+export function formatAmount(amount: string, decimals?: number) {
+  let format = amountFormat;
+  if (decimals !== undefined) {
+    format =
+      fixedFormats.get(decimals) ??
+      new Intl.NumberFormat(undefined, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      });
+    fixedFormats.set(decimals, format);
+  }
+  return format.format(amount as `${number}`);
+}
 
 export const money = (m: { amount: string; symbol: string }) =>
   `${formatAmount(m.amount)} ${m.symbol}`;

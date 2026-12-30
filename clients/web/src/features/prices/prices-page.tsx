@@ -14,7 +14,7 @@ import { Money } from "../../components/money";
 import money from "../../components/money.module.css";
 import { countLoaded } from "../../lib/format";
 import { useCommodities } from "../../lib/ledger";
-import { getDefaultCurrency } from "../../lib/preferences";
+import { getDefaultCurrency, getPriceDecimals } from "../../lib/preferences";
 import {
   type Price,
   PRICE_FILTER_KEYS,
@@ -43,6 +43,7 @@ export function PricesPage() {
     [pages.data],
   );
   const filtered = Object.keys(filter).length > 0;
+  const [decimals] = useState(getPriceDecimals);
 
   // The next page loads once the end of the list scrolls into view.
   const end = useRef<HTMLDivElement>(null);
@@ -149,7 +150,7 @@ export function PricesPage() {
               </span>
               <span role="gridcell">{price.base_symbol}</span>
               <span role="gridcell" className={money.amount}>
-                <Money {...price.quote} />
+                <Money {...price.quote} decimals={decimals} />
               </span>
               <span role="gridcell" className={list.actions}>
                 <RowButton

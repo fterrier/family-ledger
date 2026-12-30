@@ -3,7 +3,12 @@ import { useNavigate } from "react-router";
 import { Page } from "../../components/page";
 import { api } from "../../lib/api";
 import { useCommodities } from "../../lib/ledger";
-import { getDefaultCurrency, setDefaultCurrency } from "../../lib/preferences";
+import {
+  getDefaultCurrency,
+  getPriceDecimals,
+  setDefaultCurrency,
+  setPriceDecimals,
+} from "../../lib/preferences";
 import { clearToken, getToken, setToken } from "../../lib/token";
 import styles from "./settings.module.css";
 
@@ -22,34 +27,55 @@ async function checkToken(token: string): Promise<string | null> {
   }
 }
 
-/** What new entries start with, chosen here for this browser. */
-function NewEntries() {
+const DECIMALS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+
+/** Preferences of this browser: what new entries start with, and how
+ * prices are shown. */
+function Preferences() {
   const commodities = useCommodities().data;
   const symbols = useMemo(
     () => (commodities ?? []).map((c) => c.symbol).sort(),
     [commodities],
   );
   const [currency, setCurrency] = useState(() => getDefaultCurrency() ?? "");
+  const [decimals, setDecimals] = useState(getPriceDecimals);
   const id = useId();
   return (
     <div className={styles.card}>
-      <h2>New entries</h2>
+      <h2>Preferences</h2>
       <p className={styles.hint}>Stored in this browser only.</p>
-      <div className={styles.label}>
-        <label htmlFor={id}>Default currency</label>
-        <select
-          id={id}
-          value={currency}
-          onChange={(e) => {
-            setCurrency(e.target.value);
-            setDefaultCurrency(e.target.value || null);
-          }}
-        >
-          <option value="">Not set</option>
-          {symbols.map((symbol) => (
-            <option key={symbol}>{symbol}</option>
-          ))}
-        </select>
+      <div className={styles.form}>
+        <div className={styles.label}>
+          <label htmlFor={`${id}-currency`}>Default currency</label>
+          <select
+            id={`${id}-currency`}
+            value={currency}
+            onChange={(e) => {
+              setCurrency(e.target.value);
+              setDefaultCurrency(e.target.value || null);
+            }}
+          >
+            <option value="">Not set</option>
+            {symbols.map((symbol) => (
+              <option key={symbol}>{symbol}</option>
+            ))}
+          </select>
+        </div>
+        <div className={styles.label}>
+          <label htmlFor={`${id}-decimals`}>Price decimals</label>
+          <select
+            id={`${id}-decimals`}
+            value={decimals}
+            onChange={(e) => {
+              setDecimals(Number(e.target.value));
+              setPriceDecimals(Number(e.target.value));
+            }}
+          >
+            {DECIMALS.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </div>
       </div>
     </div>
   );
@@ -107,7 +133,7 @@ export function SettingsPage() {
           </form>
         )}
       </div>
-      {connected && <NewEntries />}
+      {connected && <Preferences />}
     </Page>
   );
 }

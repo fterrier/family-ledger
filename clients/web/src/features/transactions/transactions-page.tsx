@@ -113,7 +113,9 @@ export function TransactionsPage() {
   const splitMutation = useSplitPosting(setError);
   const merge = useMergeTransactions(setError);
   const remove = useDeleteTransaction();
-  const hasNextPage = !issuesView && pages.hasNextPage;
+  // More pages only for the transactions shown, and not in the issues view
+  // (loaded by name): hidden transactions are neither loaded nor awaited.
+  const hasNextPage = showTransactions && !issuesView && pages.hasNextPage;
   const { isFetchingNextPage, fetchNextPage } = pages;
   // Hidden transactions are not loaded at all.
   const loaded = !showTransactions || query.isSuccess;

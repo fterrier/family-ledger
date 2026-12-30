@@ -546,7 +546,7 @@ export function TransactionsPage() {
                 <span role="columnheader" className={styles.amount}>
                   Amount
                 </span>
-                <span role="columnheader">Cost / Price</span>
+                <span role="columnheader">Details</span>
                 <span role="columnheader" />
               </div>
             </div>

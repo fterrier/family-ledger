@@ -6,6 +6,18 @@ const table = (screen: Awaited<ReturnType<typeof renderApp>>) =>
   screen.getByRole("grid", { name: "Transactions" });
 
 describe("Transactions grid", () => {
+  test("the last column is Details: cost and price, a balance's check, an attachment's link", async () => {
+    addTransaction("2026-01-05", "Migros", [
+      ["Assets:Bank", "-84.25"],
+      ["Expenses:Food", "84.25"],
+    ]);
+    const screen = await renderApp();
+
+    await expect
+      .element(table(screen).getByRole("row").first())
+      .toHaveTextContent("DateDescription / AccountAmountDetails");
+  });
+
   test("lists transactions newest first as a journal of postings", async () => {
     addTransaction("2026-01-05", "Migros", [
       ["Assets:Bank", "-84.25"],

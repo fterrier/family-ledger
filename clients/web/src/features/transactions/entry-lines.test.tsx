@@ -65,10 +65,14 @@ function cutPlaceholders(dialog: Element) {
     .filter((input) => {
       const style = getComputedStyle(input);
       canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const room =
-        input.clientWidth -
-        parseFloat(style.paddingLeft) -
-        parseFloat(style.paddingRight);
+      // The box less its borders and padding (an input's clientWidth
+      // already leaves the padding out in Chrome).
+      const room = [
+        style.borderLeftWidth,
+        style.paddingLeft,
+        style.paddingRight,
+        style.borderRightWidth,
+      ].reduce((left, px) => left - parseFloat(px), input.offsetWidth);
       return canvas.measureText(input.placeholder).width > room;
     })
     .map((input) => input.placeholder);

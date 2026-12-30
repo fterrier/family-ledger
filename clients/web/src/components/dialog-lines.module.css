@@ -4,8 +4,10 @@
  * (a field's 1px border and 10px padding), headings included.
  */
 .line {
-  /* Room for a currency, its placeholder included. */
-  --currency: 78px;
+  /* Room for a currency, its placeholder included ("Currency", 8 letters):
+   * eight digits of the root font and the 4px paddings, so it fits in
+   * whatever font the system gives (rch: the same on every line). */
+  --currency: round(up, 8rch + 12px, 1px);
   display: grid;
   grid-template-columns: minmax(200px, 1fr) 210px 120px 120px 72px;
   gap: 8px;

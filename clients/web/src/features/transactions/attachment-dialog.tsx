@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { EditDialog, type Field } from "../../components/edit-dialog";
+import { cx } from "../../lib/cx";
 import type { AttachmentInput } from "./api";
-import { AccountField, type EntryProps } from "./entry-fields";
 import { findAccount } from "./edit";
+import { AccountField, type EntryProps } from "./entry-fields";
 import type { Attachment } from "./rows";
 import styles from "./attachment-dialog.module.css";
-import { cx } from "../../lib/cx";
 
 type Draft = {
   account: string;

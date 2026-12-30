@@ -1,6 +1,6 @@
 import { useContext, useMemo } from "react";
 import { useSearchParams } from "react-router";
-import { FILTER_KEYS, type Filters, KINDS, shownKinds } from "./api";
+import { FILTER_KEYS, type Filters, KINDS, shownKinds } from "./filter";
 import { AccountOptionsContext, AccountPicker } from "./account-picker";
 import styles from "./transactions.module.css";
 

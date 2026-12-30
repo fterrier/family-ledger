@@ -1,10 +1,10 @@
 import { useState } from "react";
+import { DialogLine } from "../../components/dialog-lines";
+import lines from "../../components/dialog-lines.module.css";
 import { EditDialog, type Field } from "../../components/edit-dialog";
 import { cx } from "../../lib/cx";
-import type { AccountInput } from "../transactions/api";
-import type { Account } from "../transactions/edit";
-import { DialogLine } from "../transactions/entry-fields";
-import entry from "../transactions/entry-fields.module.css";
+import type { Account } from "../../lib/ledger";
+import type { AccountInput } from "./api";
 
 type Draft = {
   account_name: string;
@@ -27,7 +27,7 @@ function DateLine({
 }) {
   return (
     <DialogLine last={last}>
-      <span className={cx(entry.text, entry.label)}>{label}</span>
+      <span className={cx(lines.text, lines.label)}>{label}</span>
       <input
         type="date"
         aria-label={label}

@@ -12,22 +12,19 @@ import {
   ApiError,
   done,
   errorMessage,
-  listAll,
   ok,
   resourceId,
 } from "../../lib/api";
 import type { components } from "../../lib/api-schema";
-import { type Account, toUpdateBody } from "./edit";
+import { useCollection, useReload } from "../../lib/ledger";
+import { toUpdateBody } from "./edit";
+import { type Filters, toListQuery } from "./filter";
 import {
   type Attachment,
   type BalanceAssertion,
   describe,
   type Transaction,
 } from "./rows";
-
-import { type Filters, toListQuery } from "./filter";
-
-export { FILTER_KEYS, type Filters, KINDS, shownKinds } from "./filter";
 
 type Page = { transactions: Transaction[]; next: string | null };
 
@@ -94,69 +91,19 @@ export function useTransactionsByName(names: string[], enabled: boolean) {
   });
 }
 
-/** All accounts, fetched once per session (they rarely change). */
-export function useAccounts() {
-  return useQuery({
-    queryKey: ["accounts"],
-    staleTime: Infinity,
-    queryFn: () =>
-      listAll(async (query) => {
-        const data = ok(await api.GET("/accounts", { params: { query } }));
-        return { items: data.accounts, next: data.next_page_token };
-      }),
-  });
-}
-
 /** All balance assertions; the API cannot filter them yet. */
-export function useBalanceAssertions() {
-  return useQuery({
-    queryKey: ["balance-assertions"],
-    staleTime: Infinity,
-    queryFn: () =>
-      listAll(async (query) => {
-        const data = ok(
-          await api.GET("/balanceAssertions", { params: { query } }),
-        );
-        return { items: data.balance_assertions, next: data.next_page_token };
-      }),
+export const useBalanceAssertions = () =>
+  useCollection("balance-assertions", async (query) => {
+    const data = ok(await api.GET("/balanceAssertions", { params: { query } }));
+    return { items: data.balance_assertions, next: data.next_page_token };
   });
-}
 
 /** All attachments; the API cannot filter them yet. */
-export function useAttachments() {
-  return useQuery({
-    queryKey: ["attachments"],
-    staleTime: Infinity,
-    queryFn: () =>
-      listAll(async (query) => {
-        const data = ok(await api.GET("/attachments", { params: { query } }));
-        return { items: data.attachments, next: data.next_page_token };
-      }),
+export const useAttachments = () =>
+  useCollection("attachments", async (query) => {
+    const data = ok(await api.GET("/attachments", { params: { query } }));
+    return { items: data.attachments, next: data.next_page_token };
   });
-}
-
-export type DoctorIssue = components["schemas"]["DoctorIssue"];
-
-/** Doctor issues by target resource name. Runs in the background; refreshed
- * after every save, never blocking an edit. */
-export function useDoctorIssues() {
-  return useQuery({
-    queryKey: ["doctor"],
-    staleTime: Infinity,
-    queryFn: async () => {
-      const data = ok(await api.POST("/ledger:doctor", { body: {} }));
-      const byTarget = new Map<string, DoctorIssue[]>();
-      for (const issue of data.issues ?? []) {
-        if (!issue.target) continue;
-        byTarget.set(issue.target, [
-          ...(byTarget.get(issue.target) ?? []),
-          issue,
-        ]);
-      }
-      return byTarget;
-    },
-  });
-}
 
 function replaceTransaction(
   queryClient: QueryClient,
@@ -427,41 +374,16 @@ export function useSaveTransaction(onError: (message: string) => void) {
 
 export type BalanceInput = components["schemas"]["BalanceAssertionCreate"];
 export type AttachmentInput = components["schemas"]["AttachmentCreate"];
-export type AccountInput = components["schemas"]["AccountCreate"];
 
 /**
- * Writes accounts, balance assertions and attachments: create, update
- * (every field the dialogs edit, with the etag they were read at), upload
- * an attachment's file, and delete (accounts are only closed). Each reloads
- * its list and the doctor's issues.
+ * Writes balance assertions and attachments: create, update (every field
+ * the dialogs edit, with the etag they were read at), upload an
+ * attachment's file, and delete. Each reloads its list and the doctor's
+ * issues.
  */
-export function useLedgerWrites() {
-  const queryClient = useQueryClient();
-  const reload = (...keys: string[]) => {
-    for (const key of [...keys, "doctor"]) {
-      void queryClient.invalidateQueries({ queryKey: [key] });
-    }
-  };
+export function useEntryWrites() {
+  const reload = useReload();
   return {
-    /** Saves an account; transactions show its name, so they reload too. */
-    async saveAccount(stored: Account | null, body: AccountInput) {
-      const saved = ok(
-        stored
-          ? await api.PATCH("/accounts/{account}", {
-              params: {
-                path: { account: resourceId(stored.name) },
-                query: {
-                  update_mask:
-                    "account_name,effective_start_date,effective_end_date",
-                },
-              },
-              body: { ...body, etag: stored.etag },
-            })
-          : await api.POST("/accounts", { body }),
-      );
-      reload("accounts", "transactions");
-      return saved;
-    },
     async saveBalance(stored: BalanceAssertion | null, body: BalanceInput) {
       const saved = ok(
         stored

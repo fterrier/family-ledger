@@ -1,4 +1,4 @@
-/* The postings table; its lines are the entry dialogs' (entry-fields). */
+/* The postings table; its lines are the dialogs' (components/dialog-lines). */
 .table {
   display: grid;
 }

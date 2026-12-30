@@ -1,4 +1,4 @@
-import type { Account } from "../transactions/edit";
+import type { Account } from "../../lib/ledger";
 
 /** A line of the account tree: an account, or a parent that is none
  * ("Expenses" over "Expenses:Food"). */

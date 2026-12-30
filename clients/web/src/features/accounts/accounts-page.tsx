@@ -3,16 +3,16 @@ import { RowButton } from "../../components/list";
 import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
 import { cx } from "../../lib/cx";
-import { useAccounts, useLedgerWrites } from "../transactions/api";
-import type { Account } from "../transactions/edit";
+import { type Account, useAccounts } from "../../lib/ledger";
 import { AccountDialog } from "./account-dialog";
+import { useAccountWrites } from "./api";
 import styles from "./accounts.module.css";
 import { accountTree } from "./tree";
 
 /** The accounts, as a tree; each opens in its dialog. */
 export function AccountsPage() {
   const accounts = useAccounts();
-  const writes = useLedgerWrites();
+  const writes = useAccountWrites();
   /** The account in the dialog: null for a new one. */
   const [opened, setOpened] = useState<{ account: Account | null } | null>(
     null,

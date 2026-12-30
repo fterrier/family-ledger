@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Account } from "../transactions/edit";
+import type { Account } from "../../lib/ledger";
 import { accountTree } from "./tree";
 
 const account = (account_name: string): Account => ({

@@ -1,24 +1,24 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { errorMessage } from "../../lib/api";
+import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
+import { errorMessage } from "../../lib/api";
 import { cx } from "../../lib/cx";
+import { type Account, useAccounts, useDoctorIssues } from "../../lib/ledger";
 import { getDefaultCurrency } from "../../lib/preferences";
+import { AccountOptionsContext } from "./account-picker";
 import {
-  shownKinds,
-  useAccounts,
   useAttachments,
   useBalanceAssertions,
   useDeleteTransaction,
-  useDoctorIssues,
   useMergeTransactions,
   useSaveTransaction,
   useSplitPosting,
   useTransactionsByName,
   useTransactionPages,
 } from "./api";
+import { AssignAccount, BulkBar, DeleteDialog, MergeDialog } from "./bulk-bar";
 import {
-  type Account,
   accountOptionsFor,
   applyEdit,
   type Edit,
@@ -27,7 +27,16 @@ import {
   toEdit,
   toSplitAmount,
 } from "./edit";
-import { matchesFilters } from "./filter";
+import { EntryDialog, type Opened } from "./entry-dialog";
+import { matchesFilters, shownKinds } from "./filter";
+import { FilterBar, useFilters } from "./filter-bar";
+import {
+  AttachmentLine,
+  BalanceLine,
+  type Editing,
+  JournalLine,
+  SelectAll,
+} from "./journal-lines";
 import {
   isTxRow,
   describe,
@@ -37,8 +46,6 @@ import {
   type Transaction,
   type TxRow,
 } from "./rows";
-import { AccountOptionsContext } from "./account-picker";
-import { AssignAccount, BulkBar, DeleteDialog, MergeDialog } from "./bulk-bar";
 import {
   EMPTY,
   extendTo,
@@ -46,17 +53,7 @@ import {
   selectAll,
   toggle,
 } from "./selection";
-import { FilterBar, useFilters } from "./filter-bar";
-import {
-  AttachmentLine,
-  BalanceLine,
-  type Editing,
-  JournalLine,
-  SelectAll,
-} from "./journal-lines";
-import { EntryDialog, type Opened } from "./entry-dialog";
 import styles from "./transactions.module.css";
-import list from "../../components/list.module.css";
 
 const NO_ACCOUNTS: Account[] = [];
 const HEADER_HEIGHT = 36;

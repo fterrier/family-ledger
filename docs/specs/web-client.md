@@ -107,8 +107,8 @@ clients/web/
   src/
     app/          # router, routes, AppProvider (QueryClient, router, toasts)
     features/     # transactions/, issues/, import/, settings/ (each with api/, components/, model/)
-    components/   # shared UI (combobox, dialog, toast, grid primitives)
-    lib/          # api client, query client, url-state helpers
+    components/   # shared UI: page, list, edit dialog and its lines
+    lib/          # api client, the shared resources (ledger.ts), formatting
     testing/      # test-utils (renderApp), MSW handlers, in-memory fake ledger, data generators
   e2e/            # Playwright end-to-end tests
 ```

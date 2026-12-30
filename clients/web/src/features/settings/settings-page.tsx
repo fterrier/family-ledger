@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { useActionState, useId, useState } from "react";
+import { useActionState, useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { api, listAll, ok } from "../../lib/api";
+import { api } from "../../lib/api";
+import { useCommodities } from "../../lib/ledger";
 import { getDefaultCurrency, setDefaultCurrency } from "../../lib/preferences";
 import { clearToken, getToken, setToken } from "../../lib/token";
 import styles from "./settings.module.css";
@@ -21,23 +21,13 @@ async function checkToken(token: string): Promise<string | null> {
   }
 }
 
-/** The ledger's commodities, by symbol. */
-function useCommoditySymbols() {
-  return useQuery({
-    queryKey: ["commodities"],
-    queryFn: async () => {
-      const commodities = await listAll(async (query) => {
-        const data = ok(await api.GET("/commodities", { params: { query } }));
-        return { items: data.commodities, next: data.next_page_token };
-      });
-      return commodities.map((c) => c.symbol).sort();
-    },
-  });
-}
-
 /** What new entries start with, chosen here for this browser. */
 function NewEntries() {
-  const symbols = useCommoditySymbols().data ?? [];
+  const commodities = useCommodities().data;
+  const symbols = useMemo(
+    () => (commodities ?? []).map((c) => c.symbol).sort(),
+    [commodities],
+  );
   const [currency, setCurrency] = useState(() => getDefaultCurrency() ?? "");
   const id = useId();
   return (

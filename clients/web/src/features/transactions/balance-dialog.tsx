@@ -1,19 +1,28 @@
 import { useState } from "react";
+import { DialogLine, MoneyField } from "../../components/dialog-lines";
+import styles from "../../components/dialog-lines.module.css";
 import { EditDialog, type Field } from "../../components/edit-dialog";
-import type { BalanceInput, DoctorIssue } from "./api";
-import type { Account } from "./edit";
-import {
-  AccountField,
-  type EntryProps,
-  DialogLine,
-  MoneyField,
-} from "./entry-fields";
-import { findAccount } from "./edit";
-import { AMOUNT } from "./format";
-import styles from "./entry-fields.module.css";
-import { balanceOff } from "./format";
-import type { BalanceAssertion } from "./rows";
 import { cx } from "../../lib/cx";
+import { AMOUNT, formatAmount, money } from "../../lib/format";
+import type { Account, DoctorIssue } from "../../lib/ledger";
+import type { BalanceInput } from "./api";
+import { findAccount } from "./edit";
+import { AccountField, type EntryProps } from "./entry-fields";
+import type { BalanceAssertion } from "./rows";
+
+/** A failed balance check as the doctor details it: the actual balance
+ * and the difference, both as the server sent them. Short enough for a
+ * journal line. */
+export const balanceOff = (
+  details: Partial<Record<string, string>> | undefined,
+  symbol: string,
+) =>
+  details?.actual_amount
+    ? `Actual ${money({
+        amount: details.actual_amount,
+        symbol: details.symbol ?? symbol,
+      })}, off by ${formatAmount(details.diff ?? "")}`
+    : null;
 
 type Draft = {
   account: string;

@@ -6,25 +6,26 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { type DoctorIssue } from "./api";
-import { type Field } from "./edit";
-import { formatAmount, balanceOff, money } from "./format";
+import { RowButton } from "../../components/list";
+import list from "../../components/list.module.css";
+import { cx } from "../../lib/cx";
+import { formatAmount, money } from "../../lib/format";
+import type { DoctorIssue } from "../../lib/ledger";
+import {
+  type AccountOptions,
+  AccountOptionsContext,
+  AccountPicker,
+} from "./account-picker";
 import { STORAGE_STATUS } from "./attachment-dialog";
+import { balanceOff } from "./balance-dialog";
+import { type Field } from "./edit";
 import {
   type Attachment,
   type BalanceAssertion,
   type Posting,
   type TxRow,
 } from "./rows";
-import {
-  type AccountOptions,
-  AccountOptionsContext,
-  AccountPicker,
-} from "./account-picker";
 import styles from "./transactions.module.css";
-import { cx } from "../../lib/cx";
-import { RowButton } from "../../components/list";
-import list from "../../components/list.module.css";
 
 /** The field being edited, on the line with this key. */
 export type Editing = { key: string; field: Field } | null;

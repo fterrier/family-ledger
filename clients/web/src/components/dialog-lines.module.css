@@ -1,6 +1,6 @@
 /*
- * The lines of an entry dialog (postings, a balance), laid out like the
- * journal's. One text size on a line, and every text 11px inside its column
+ * The lines of a dialog (postings, a balance, an account's dates), laid
+ * out like the journal's. One text size on a line, and every text 11px inside its column
  * (a field's 1px border and 10px padding), headings included.
  */
 .line {

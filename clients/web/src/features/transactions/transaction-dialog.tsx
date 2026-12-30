@@ -1,23 +1,22 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EditDialog, type Field } from "../../components/edit-dialog";
-import { api, errorMessage, ok, resourceId } from "../../lib/api";
-import { AccountPicker } from "./account-picker";
 import {
-  type EntryProps,
   DialogLine,
   MoneyField,
   MoneyText,
-} from "./entry-fields";
-import { findAccount } from "./edit";
-import { AMOUNT } from "./format";
-import entry from "./entry-fields.module.css";
+} from "../../components/dialog-lines";
+import entry from "../../components/dialog-lines.module.css";
+import { EditDialog, type Field } from "../../components/edit-dialog";
+import { api, errorMessage, ok, resourceId } from "../../lib/api";
+import { cx } from "../../lib/cx";
+import { AMOUNT, formatAmount } from "../../lib/format";
+import type { Account } from "../../lib/ledger";
+import { AccountPicker } from "./account-picker";
 import { type TransactionInput } from "./api";
-import { type Account, accountOptionsFor } from "./edit";
-import { formatAmount } from "./format";
+import { accountOptionsFor, findAccount } from "./edit";
+import { type EntryProps } from "./entry-fields";
 import type { Transaction } from "./rows";
 import styles from "./transaction-dialog.module.css";
-import { cx } from "../../lib/cx";
 
 type Line = {
   /** Keys the line, as lines come and go. */

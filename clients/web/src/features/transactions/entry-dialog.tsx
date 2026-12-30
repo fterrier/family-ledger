@@ -1,12 +1,11 @@
+import type { Account, DoctorIssue } from "../../lib/ledger";
 import {
-  type DoctorIssue,
   useDeleteTransaction,
-  useLedgerWrites,
+  useEntryWrites,
   useWriteTransaction,
 } from "./api";
 import { AttachmentDialog } from "./attachment-dialog";
 import { BalanceDialog } from "./balance-dialog";
-import type { Account } from "./edit";
 import type { Attachment, BalanceAssertion, Transaction } from "./rows";
 import { TransactionDialog } from "./transaction-dialog";
 
@@ -63,7 +62,7 @@ export function EntryDialog({
 }) {
   const write = useWriteTransaction();
   const remove = useDeleteTransaction();
-  const entries = useLedgerWrites();
+  const entries = useEntryWrites();
   const shared = {
     date: opened.date,
     accounts,

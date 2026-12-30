@@ -1,10 +1,12 @@
 import type { components } from "../../lib/api-schema";
 import type { AccountOptions } from "./account-picker";
 import { AMOUNT } from "./format";
-import type { Field } from "./cursor";
 import type { Posting, TxRow, Transaction } from "./rows";
 
 type Schemas = components["schemas"];
+/** A field of a journal line, edited in place. */
+export type Field = "payee" | "narration" | "account";
+
 export type Account = Schemas["AccountResource"];
 
 /** The edits made in the journal: none changes an amount (those go

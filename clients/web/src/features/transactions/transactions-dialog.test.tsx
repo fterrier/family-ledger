@@ -281,17 +281,6 @@ describe("Edit dialog for a transaction", () => {
     await expect.element(dialog(screen)).not.toBeInTheDocument();
   });
 
-  test("e opens the transaction under the cursor", async () => {
-    migros();
-    const screen = await renderApp();
-    await expect.element(grid(screen).getByText("Migros")).toBeVisible();
-    grid(screen).element().focus();
-
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}e");
-
-    await expect.element(dialog(screen)).toBeVisible();
-  });
-
   test("a save can be undone", async () => {
     migros();
     const screen = await renderApp();

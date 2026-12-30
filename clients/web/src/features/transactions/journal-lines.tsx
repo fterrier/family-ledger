@@ -7,7 +7,7 @@ import {
   useRef,
 } from "react";
 import { type DoctorIssue } from "./api";
-import { type Field, type Move } from "./cursor";
+import { type Field } from "./edit";
 import { formatAmount, balanceOff, money } from "./format";
 import { STORAGE_STATUS } from "./attachment-dialog";
 import {
@@ -26,17 +26,8 @@ import { cx } from "../../lib/cx";
 import { RowButton } from "../../components/list";
 import list from "../../components/list.module.css";
 
-/** The cell being edited; `seed` replaces its value when editing started by
- * typing on it. */
-export type Editing = { key: string; field: Field; seed?: string } | null;
-/** How an edit ended, which decides where the keyboard cursor goes. */
-export type Exit = "enter" | "tab" | "shift-tab" | "escape" | "blur";
-export const EXIT_MOVES: Partial<Record<Exit, Move>> = {
-  enter: "down",
-  tab: "next",
-  "shift-tab": "prev",
-};
-export const cellId = (key: string, field: Field) => `cell:${key}:${field}`;
+/** The field being edited, on the line with this key. */
+export type Editing = { key: string; field: Field } | null;
 
 /** A journal line, placed by the virtual list. */
 function GridRow({
@@ -72,40 +63,6 @@ function Money({ amount, symbol }: { amount: string; symbol: string }) {
   );
 }
 
-/** What a cell needs from its line: where the keyboard cursor stands, and
- * what clicking a cell does. */
-type CellLine = {
-  rowKey: string;
-  active: Field | null;
-  onFocus: (field: Field) => void;
-};
-
-/** A cell the keyboard cursor can stand on. */
-function Cell({
-  field,
-  line,
-  className,
-  children,
-}: {
-  field: Field;
-  line: CellLine;
-  className?: string | undefined;
-  children: ReactNode;
-}) {
-  return (
-    <span
-      id={cellId(line.rowKey, field)}
-      aria-current={line.active === field || undefined}
-      className={cx(className, line.active === field && styles.active)}
-      onClick={() => {
-        line.onFocus(field);
-      }}
-    >
-      {children}
-    </span>
-  );
-}
-
 /** An account path with the leaf emphasized: "Expenses:Food:" + "Groceries". */
 function AccountName({ name }: { name: string | null }) {
   if (!name) return null;
@@ -128,10 +85,10 @@ function CellInput({
   initial: string;
   /** Pick from these accounts, for an account cell. */
   picker?: AccountOptions | undefined;
-  /** Called once with the value (null when cancelled) and how it ended. */
-  onDone: (value: string | null, exit: Exit) => void;
+  /** Called once with the value, or null when cancelled. */
+  onDone: (value: string | null) => void;
 }) {
-  const exit = useRef<Exit>("blur");
+  const save = useRef(false);
   const props = {
     "aria-label": label,
     defaultValue: initial,
@@ -141,18 +98,16 @@ function CellInput({
       e.currentTarget.setSelectionRange(end, end);
     },
     onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
-      const key = e.key === "Tab" ? (e.shiftKey ? "shift-tab" : "tab") : e.key;
-      if (key === "Enter" || key === "Escape" || key.endsWith("tab")) {
+      if (e.key === "Enter" || e.key === "Tab" || e.key === "Escape") {
         e.preventDefault();
-        exit.current = key.toLowerCase() as Exit;
+        save.current = e.key !== "Escape";
         e.currentTarget.blur();
       }
     },
     onBlur: (e: FocusEvent<HTMLInputElement>) => {
       // Only Enter and Tab save: a stray keypress followed by a click
       // elsewhere must never write to the ledger.
-      const save = exit.current === "enter" || exit.current.endsWith("tab");
-      onDone(save ? e.currentTarget.value.trim() : null, exit.current);
+      onDone(save.current ? e.currentTarget.value.trim() : null);
     },
   };
   if (!picker) return <input {...props} />;
@@ -161,7 +116,7 @@ function CellInput({
       {...props}
       options={picker}
       onPick={(input) => {
-        exit.current = "enter";
+        save.current = true;
         input.blur();
       }}
     />
@@ -169,19 +124,15 @@ function CellInput({
 }
 
 type EditProps = {
-  rowKey: string;
   editing: Editing;
-  active: Field | null;
   onEdit: (field: Field) => void;
-  onDone: (field: Field, value: string | null, exit: Exit) => void;
+  onDone: (field: Field, value: string | null) => void;
 };
 
 /** A clickable value that turns into an input while being edited. */
 function Editable({
   field,
-  rowKey,
   editing,
-  active,
   initial,
   onEdit,
   onDone,
@@ -198,22 +149,23 @@ function Editable({
     return (
       <CellInput
         label={`Edit ${field}`}
-        initial={editing.seed ?? initial}
+        initial={initial}
         picker={field === "account" ? accountOptions : undefined}
-        onDone={(value, exit) => {
-          onDone(field, value, exit);
+        onDone={(value) => {
+          onDone(field, value);
         }}
       />
     );
   }
   return (
-    <Cell
-      field={field}
-      line={{ rowKey, active, onFocus: onEdit }}
+    <span
       className={cx(styles.editable, className)}
+      onClick={() => {
+        onEdit(field);
+      }}
     >
       {children}
-    </Cell>
+    </span>
   );
 }
 
@@ -293,14 +245,7 @@ function Narration({
   return (
     <button
       type="button"
-      id={cellId(edit.rowKey, "narration")}
-      aria-current={edit.active === "narration" || undefined}
-      tabIndex={-1}
-      className={cx(
-        "ghost",
-        list.reveal,
-        edit.active === "narration" && styles.active,
-      )}
+      className={cx("ghost", list.reveal)}
       onClick={() => {
         edit.onEdit("narration");
       }}
@@ -330,7 +275,6 @@ export function SelectAll({
       ref={ref}
       type="checkbox"
       className={styles.checkbox}
-      tabIndex={-1}
       aria-label="Select all"
       checked={total > 0 && selected >= total}
       onChange={() => {
@@ -364,7 +308,6 @@ function EntryLine({
   top,
   onOpen,
   children,
-  ...line
 }: EntryLineProps & {
   tag: string;
   date: string;
@@ -385,9 +328,7 @@ function EntryLine({
       </span>
       <span role="gridcell" className={styles.description}>
         <span className={styles.entryTag}>{tag}</span>
-        <Cell field="account" line={line}>
-          <AccountName name={accountName} />
-        </Cell>
+        <AccountName name={accountName} />
         {children}
       </span>
       <span role="gridcell" className={styles.amount}>
@@ -397,7 +338,7 @@ function EntryLine({
         {annotation}
       </span>
       <span role="gridcell" className={list.actions}>
-        <RowButton label={editLabel} title="Edit (e)" onClick={onOpen}>
+        <RowButton label={editLabel} title="Edit" onClick={onOpen}>
           Edit
         </RowButton>
       </span>
@@ -405,7 +346,7 @@ function EntryLine({
   );
 }
 
-type EntryLineProps = CellLine & {
+type EntryLineProps = {
   accountName: string;
   top: number;
   onOpen: () => void;
@@ -425,11 +366,7 @@ export function BalanceLine({
     <EntryLine
       tag="Balance"
       date={assertion.assertion_date}
-      amount={
-        <Cell field="amount" line={line}>
-          <Money {...assertion.amount} />
-        </Cell>
-      }
+      amount={<Money {...assertion.amount} />}
       annotation={balanceOff(issue?.details, assertion.amount.symbol)}
       editLabel={`Edit balance of ${line.accountName}`}
       failed={Boolean(issue)}
@@ -479,7 +416,6 @@ export function JournalLine({
   top,
   issues,
   editing,
-  active,
   onEdit,
   onDone,
   onSplit,
@@ -498,9 +434,8 @@ export function JournalLine({
   onSelect: (range: boolean) => void;
   issues: DoctorIssue[] | undefined;
   editing: Editing;
-  active: Field | null;
   onEdit: (field: Field) => void;
-  onDone: (field: Field, value: string | null, exit: Exit) => void;
+  onDone: (field: Field, value: string | null) => void;
   /** Opens the line asking how much to split off this posting. */
   onSplit: () => void;
   /** Opens the edit dialog of the line's transaction. */
@@ -513,7 +448,7 @@ export function JournalLine({
   onCancelSplit: () => void;
 }) {
   const { transaction } = row;
-  const edit = { rowKey: row.key, editing, active, onEdit, onDone };
+  const edit = { editing, onEdit, onDone };
   const className = cx(
     styles.row,
     row.kind === "transaction" ? styles.header : styles.line,
@@ -530,7 +465,6 @@ export function JournalLine({
           <button
             type="button"
             className={styles.insert}
-            tabIndex={-1}
             aria-label={`New transaction on ${transaction.transaction_date}`}
             onClick={onInsert}
           >
@@ -539,7 +473,6 @@ export function JournalLine({
           <input
             type="checkbox"
             className={styles.checkbox}
-            tabIndex={-1}
             aria-label={`Select ${transaction.payee ?? transaction.transaction_date}`}
             checked={selected}
             onChange={(e) => {
@@ -568,10 +501,7 @@ export function JournalLine({
         <span role="gridcell" />
         <span role="gridcell" />
         <span role="gridcell" className={list.actions}>
-          <RowButton
-            title="Edit dates, amounts and postings (e)"
-            onClick={onOpen}
-          >
+          <RowButton title="Edit dates, amounts and postings" onClick={onOpen}>
             Edit
           </RowButton>
         </span>
@@ -628,7 +558,7 @@ export function JournalLine({
           </RowButton>
         )}
         <RowButton
-          title="Split off part of this posting into a new one (s)"
+          title="Split off part of this posting into a new one"
           onClick={onSplit}
         >
           Split

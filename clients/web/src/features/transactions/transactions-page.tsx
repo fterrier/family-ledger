@@ -18,19 +18,11 @@ import {
   useTransactionPages,
 } from "./api";
 import {
-  type Cursor,
-  type Field,
-  columnOf,
-  fieldAt,
-  findNext,
-  type Move,
-  moveCursor,
-} from "./cursor";
-import {
   type Account,
   accountOptionsFor,
   applyEdit,
   type Edit,
+  type Field,
   findAccount,
   toEdit,
   toSplitAmount,
@@ -54,15 +46,11 @@ import {
   selectAll,
   toggle,
 } from "./selection";
-import { ShortcutsDialog } from "./shortcuts";
 import { FilterBar, useFilters } from "./filter-bar";
 import {
   AttachmentLine,
   BalanceLine,
-  cellId,
   type Editing,
-  EXIT_MOVES,
-  type Exit,
   JournalLine,
   SelectAll,
 } from "./journal-lines";
@@ -77,8 +65,6 @@ const LINE_HEIGHT = 30;
 export function TransactionsPage() {
   const [filters, setFilters] = useFilters();
   const [editing, setEditing] = useState<Editing>(null);
-  const [cursor, setCursor] = useState<Cursor>(null);
-  const [showShortcuts, setShowShortcuts] = useState(false);
   /** The last save, to undo: `revert` writes back the values from before
    * it, with the etag the save returned, so a change made elsewhere since is
    * reported, not overwritten. */
@@ -125,16 +111,6 @@ export function TransactionsPage() {
   /** A new entry on `date`, a transaction to start with. */
   const create = (date: string) => {
     setOpened({ kind: "transaction", entry: null, date });
-  };
-  /** A new entry dated like the line under the cursor, or today. */
-  const createHere = () => {
-    create(
-      cursorRow ? entryOf(cursorRow).date : new Date().toLocaleDateString("sv"),
-    );
-  };
-  const closeEntry = () => {
-    setOpened(null);
-    refocusGrid();
   };
   const splitMutation = useSplitPosting(setError);
   const merge = useMergeTransactions(setError);
@@ -304,137 +280,12 @@ export function TransactionsPage() {
     }
   };
 
-  /** Moves the keyboard cursor and scrolls its row into view. */
-  const goTo = (next: Cursor) => {
-    setCursor(next);
-    const index = next ? rows.findIndex((r) => r.key === next.key) : -1;
-    if (index >= 0) virtualizer.scrollToIndex(index, { align: "auto" });
-  };
-
-  /** Gives the keyboard back to the grid when an edit left focus nowhere. */
-  const refocusGrid = () => {
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body) {
-        scrollRef.current?.focus({ preventScroll: true });
-      }
-    });
-  };
-
-  const finishEdit = (
-    row: TxRow,
-    field: Field,
-    value: string | null,
-    exit: Exit,
-  ) => {
+  const finishEdit = (row: TxRow, field: Field, value: string | null) => {
     setEditing(null);
-    const move = EXIT_MOVES[exit];
-    if (move) goTo(moveCursor(rows, cursor, move));
-    refocusGrid();
     if (value === null) return;
     const edit = toEdit(row, field, value, accounts);
     if (edit instanceof Error) setError(edit.message);
     else if (edit) apply(row, edit);
-  };
-
-  const cursorRow = cursor && rows.find((r) => r.key === cursor.key);
-  const startEditing = (seed?: string) => {
-    const field = fieldAt(cursorRow ?? undefined, cursor?.column ?? 0);
-    if (cursor && field && isTxRow(cursorRow)) {
-      setEditing({ key: cursor.key, field, ...(seed && { seed }) });
-    }
-  };
-
-  const ARROWS: Record<string, Move> = {
-    ArrowUp: "up",
-    ArrowDown: "down",
-    ArrowLeft: "left",
-    ArrowRight: "right",
-  };
-  const onGridKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget) return;
-    if (
-      (e.ctrlKey || e.metaKey) &&
-      !e.shiftKey &&
-      e.key.toLowerCase() === "z"
-    ) {
-      e.preventDefault();
-      undoLast();
-      return;
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
-      e.preventDefault();
-      setSelection(selectAll(order));
-      return;
-    }
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const arrow = ARROWS[e.key];
-    let handled = true;
-    if (e.shiftKey && (arrow === "up" || arrow === "down")) {
-      // Extends the selection from the transaction under the cursor.
-      const next = moveCursor(rows, cursor, arrow);
-      const from = isTxRow(cursorRow) && cursorRow.transaction.name;
-      const to = rows.find((r) => r.key === next?.key);
-      if (isTxRow(to)) {
-        setSelection((s) => {
-          const anchored = s.anchor || !from ? s : toggle(s, from);
-          return extendTo(anchored, order, to.transaction.name);
-        });
-      }
-      goTo(next);
-    } else if (arrow) {
-      goTo(moveCursor(rows, cursor, arrow));
-    } else if (e.key === "Tab") {
-      const next = moveCursor(rows, cursor, e.shiftKey ? "prev" : "next");
-      // At either end, Tab leaves the grid as usual.
-      if (next?.key === cursor?.key && next?.column === cursor?.column) return;
-      goTo(next);
-    } else if (e.key === "Enter" || e.key === "F2") {
-      startEditing();
-    } else if (e.key === "u") {
-      goTo(
-        findNext(
-          rows,
-          cursor,
-          (r) => r.kind === "posting" && !r.posting.account,
-        ) ?? cursor,
-      );
-    } else if (e.key === "i") {
-      goTo(
-        findNext(
-          rows,
-          cursor,
-          // The first line of each flagged entry.
-          (r) =>
-            r.kind !== "posting" &&
-            r.kind !== "split" &&
-            issues?.has(entryOf(r).entry.name) === true,
-        ) ?? cursor,
-      );
-    } else if (e.key === "e") {
-      if (cursorRow) open(cursorRow);
-    } else if (e.key === "n") {
-      createHere();
-    } else if (e.key === "s") {
-      if (cursorRow) askSplit(cursorRow);
-    } else if (e.key === " ") {
-      if (isTxRow(cursorRow)) {
-        select(cursorRow.transaction.name, false);
-      }
-    } else if (
-      (e.key === "Delete" || e.key === "Backspace") &&
-      selection.names.size > 0
-    ) {
-      setAsking("delete");
-    } else if (e.key === "Escape" && selection.names.size > 0) {
-      setSelection(EMPTY);
-    } else if (e.key === "?") {
-      setShowShortcuts(true);
-    } else if (e.key.length === 1) {
-      startEditing(e.key);
-    } else {
-      handled = false;
-    }
-    if (handled) e.preventDefault();
   };
 
   const selected = transactions.filter((t) => selection.names.has(t.name));
@@ -508,8 +359,7 @@ export function TransactionsPage() {
   };
 
   /** Splits a posting (or, without an amount, unsplits it) on the server.
-   * After a split the cursor goes to the new unassigned posting, ready to
-   * categorize. Undo writes the postings from before back. */
+   * Undo writes the postings from before back. */
   const runSplit = (
     transaction: Transaction,
     postingIndex: number,
@@ -520,13 +370,6 @@ export function TransactionsPage() {
       { transaction, postingIndex, ...(amount !== undefined && { amount }) },
       {
         onSuccess: (saved) => {
-          if (amount !== undefined) {
-            goTo({
-              key: `${saved.name}#${String(postingIndex + 1)}`,
-              column: 0,
-            });
-          }
-          refocusGrid();
           offerUndo(transaction, saved, "postings");
         },
       },
@@ -547,27 +390,16 @@ export function TransactionsPage() {
           }`
         }
         actions={
-          <>
-            <button
-              type="button"
-              className="primary"
-              title="New transaction, balance or attachment (n)"
-              onClick={createHere}
-            >
-              New
-            </button>
-            <button
-              type="button"
-              className={cx("ghost", styles.shortcutsButton)}
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
-              onClick={() => {
-                setShowShortcuts(true);
-              }}
-            >
-              <kbd>?</kbd> Shortcuts
-            </button>
-          </>
+          <button
+            type="button"
+            className="primary"
+            title="New transaction, balance or attachment"
+            onClick={() => {
+              create(new Date().toLocaleDateString("sv"));
+            }}
+          >
+            New
+          </button>
         }
       >
         {editing ? (
@@ -603,10 +435,11 @@ export function TransactionsPage() {
           <EntryDialog
             opened={opened}
             onSwitch={setOpened}
-            onClose={closeEntry}
-            onDone={(name) => {
+            onClose={() => {
+              setOpened(null);
+            }}
+            onDone={() => {
               setError(null);
-              if (name) setCursor({ key: name, column: 0 });
             }}
             offerUndo={offerUndo}
             symbol={symbol}
@@ -615,13 +448,6 @@ export function TransactionsPage() {
             recent={recent}
             issues={issues}
             filterAccount={filters.account_name ?? ""}
-          />
-        )}
-        {showShortcuts && (
-          <ShortcutsDialog
-            onClose={() => {
-              setShowShortcuts(false);
-            }}
           />
         )}
         <FilterBar
@@ -713,20 +539,10 @@ export function TransactionsPage() {
             ref={scrollRef}
             role="grid"
             aria-label="Transactions"
-            aria-activedescendant={
-              cursor && fieldAt(cursorRow ?? undefined, cursor.column)
-                ? cellId(
-                    cursor.key,
-                    fieldAt(cursorRow ?? undefined, cursor.column) ?? "payee",
-                  )
-                : undefined
-            }
-            tabIndex={0}
             className={cx(
-              styles.grid,
+              list.scroll,
               selection.names.size > 0 && styles.selecting,
             )}
-            onKeyDown={onGridKey}
           >
             <div role="rowgroup" className={list.head}>
               <div role="row" className={styles.row}>
@@ -772,15 +588,7 @@ export function TransactionsPage() {
                 const issue = issues?.get(entry.entry.name);
                 const line = {
                   key: row.key,
-                  rowKey: row.key,
                   top: item.start,
-                  active:
-                    cursor?.key === row.key
-                      ? fieldAt(row, cursor.column)
-                      : null,
-                  onFocus: (field: Field) => {
-                    setCursor({ key: row.key, column: columnOf(row, field) });
-                  },
                   onOpen: () => {
                     open(row);
                   },
@@ -813,13 +621,11 @@ export function TransactionsPage() {
                     top={item.start}
                     issues={issue}
                     editing={editing?.key === row.key ? editing : null}
-                    active={line.active}
                     onEdit={(field) => {
-                      line.onFocus(field);
                       setEditing({ key: row.key, field });
                     }}
-                    onDone={(field, value, exit) => {
-                      finishEdit(row, field, value, exit);
+                    onDone={(field, value) => {
+                      finishEdit(row, field, value);
                     }}
                     onSplit={() => {
                       askSplit(row);
@@ -845,7 +651,6 @@ export function TransactionsPage() {
                     }}
                     onCancelSplit={() => {
                       setSplitting(null);
-                      refocusGrid();
                     }}
                     selected={selection.names.has(row.transaction.name)}
                     onSelect={(range) => {

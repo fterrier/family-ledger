@@ -74,6 +74,21 @@ describe("Transactions grid", () => {
       .toMatchTextContent(/100\.00 USD.*@ 1\.1982 CHF/);
   });
 
+  test("the journal is used with the mouse: no keyboard cursor or shortcuts", async () => {
+    addTransaction("2026-03-01", "Coop", [
+      ["Assets:Bank", "-20"],
+      ["Expenses:Food", "20"],
+    ]);
+    const screen = await renderApp();
+    const grid = screen.getByRole("grid", { name: "Transactions" });
+    await expect.element(grid.getByText("Coop")).toBeVisible();
+
+    expect(grid.element().hasAttribute("tabindex")).toBe(false);
+    await expect
+      .element(screen.getByRole("button", { name: "Keyboard shortcuts" }))
+      .not.toBeInTheDocument();
+  });
+
   test("counts the transactions, in the singular for one", async () => {
     addTransaction("2026-01-05", "Migros", [
       ["Assets:Bank", "-84.25"],

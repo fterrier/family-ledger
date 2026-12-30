@@ -189,20 +189,4 @@ describe("New transaction", () => {
       .element(dialog(screen).getByLabelText("Date"))
       .toHaveValue("2025-11-02");
   });
-
-  test("n opens it dated like the line under the cursor", async () => {
-    addTransaction("2025-11-20", "Migros", [
-      ["Assets:Bank", "-5"],
-      ["Expenses:Food", "5"],
-    ]);
-    const screen = await renderApp();
-    await expect.element(grid(screen).getByText("Migros")).toBeVisible();
-    grid(screen).element().focus();
-
-    await userEvent.keyboard("{ArrowDown}n");
-
-    await expect
-      .element(dialog(screen).getByLabelText("Date"))
-      .toHaveValue("2025-11-20");
-  });
 });

@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
 import {
   addAttachment,
   addBalanceAssertion,
@@ -14,8 +13,6 @@ const grid = (screen: Screen) =>
   screen.getByRole("grid", { name: "Transactions" });
 const attachmentRow = (screen: Screen, file: string) =>
   grid(screen).getByRole("row", { name: new RegExp(file) });
-const activeText = () =>
-  document.querySelector('[aria-current="true"]')?.textContent ?? null;
 
 function coopWithStatement() {
   addTransaction("2026-03-02", "Coop", [
@@ -107,7 +104,7 @@ describe("Attachments in the journal", () => {
     expect(grid(screen).getByText("100.00").query()).toBeNull();
   });
 
-  test("appear in the issues view when flagged, and i stops at them", async () => {
+  test("appear in the issues view when flagged", async () => {
     coopWithStatement();
     const pending = addAttachment("2026-02-01", "Assets:Bank", "pending.pdf", {
       status: "pending_upload",
@@ -123,11 +120,6 @@ describe("Attachments in the journal", () => {
     ];
     const screen = await renderApp();
     await expect.element(attachmentRow(screen, "pending.pdf")).toBeVisible();
-    grid(screen).element().focus();
-
-    await userEvent.keyboard("i");
-    expect(activeText()).toBe("Assets:Bank");
-
     await screen.getByRole("button", { name: /issue/ }).click();
     await expect.element(attachmentRow(screen, "pending.pdf")).toBeVisible();
     expect(grid(screen).getByText("march.pdf").query()).toBeNull();

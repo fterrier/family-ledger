@@ -11,8 +11,6 @@ const rowOf = (screen: Screen, name: RegExp) =>
   grid(screen).getByRole("row", { name });
 const postingsOf = () =>
   ledger.transactions[0]?.postings.map((p) => [p.account_name, p.units.amount]);
-const activeText = () =>
-  document.querySelector('[aria-current="true"]')?.textContent ?? null;
 
 function migros() {
   return addTransaction("2026-03-01", "Migros", [
@@ -42,8 +40,6 @@ describe("Split", () => {
     await expect
       .element(rowOf(screen, /Unassigned/))
       .toMatchTextContent(/30\.00 CHF/);
-    // Ready to categorize what was split off.
-    expect(activeText()).toBe("Unassigned");
   });
 
   test("the amount takes the posting's sign", async () => {
@@ -79,13 +75,12 @@ describe("Split", () => {
     ]);
   });
 
-  test("s splits the posting under the cursor; Escape cancels", async () => {
+  test("Escape cancels a split", async () => {
     migros();
     const screen = await renderApp();
-    await expect.element(screen.getByText("Migros")).toBeVisible();
-    grid(screen).element().focus();
-
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}s");
+    await rowOf(screen, /Expenses:Food/)
+      .getByRole("button", { name: "Split" })
+      .click();
     await expect
       .element(screen.getByLabelText("Amount to split off"))
       .toHaveFocus();
@@ -94,7 +89,7 @@ describe("Split", () => {
     await expect
       .element(screen.getByLabelText("Amount to split off"))
       .not.toBeInTheDocument();
-    expect(activeText()).toBe("Expenses:Food");
+    expect(postingsOf()).toHaveLength(2);
   });
 
   test("a split can be undone", async () => {

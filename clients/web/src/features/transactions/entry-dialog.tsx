@@ -43,8 +43,8 @@ export function EntryDialog({
   /** Makes a new entry another kind, on the same date. */
   onSwitch: (opened: Opened) => void;
   onClose: () => void;
-  /** After a save (with the entry's name) or a delete (null). */
-  onDone: (name: string | null) => void;
+  /** After a save or a delete. */
+  onDone: () => void;
   /** Offers to undo a transaction's save: write `before` back, or delete
    * the transaction when it was new. */
   offerUndo: (
@@ -100,12 +100,12 @@ export function EntryDialog({
                 update: { name: before.name, etag: before.etag, mask },
               }),
             });
-            onDone(saved.name);
+            onDone();
             offerUndo(before, saved, mask);
           }}
           onDelete={async () => {
             if (before) await remove.mutateAsync(before);
-            onDone(null);
+            onDone();
           }}
         />
       );
@@ -121,12 +121,12 @@ export function EntryDialog({
           checked={issues !== undefined}
           symbol={symbol}
           onSave={async (body) => {
-            const saved = await entries.saveBalance(before, body);
-            onDone(saved.name);
+            await entries.saveBalance(before, body);
+            onDone();
           }}
           onDelete={async () => {
             if (before) await entries.deleteBalance(before);
-            onDone(null);
+            onDone();
           }}
         />
       );
@@ -140,13 +140,13 @@ export function EntryDialog({
           accountName={accountName(before)}
           onSave={async (stored, body) => {
             const saved = await entries.saveAttachment(stored, body);
-            onDone(saved.name);
+            onDone();
             return saved;
           }}
           onUpload={(stored, file) => entries.upload(stored, file)}
           onDelete={async () => {
             if (before) await entries.deleteAttachment(before);
-            onDone(null);
+            onDone();
           }}
         />
       );

@@ -180,6 +180,20 @@ describe("Editing", () => {
     await expect.poll(() => ledger.transactions[0]?.narration).toBe("Snacks");
   });
 
+  test("Tab saves like Enter", async () => {
+    unassignedCoop();
+    const screen = await renderApp();
+
+    await screen.getByText("Coop", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Coop City");
+    await userEvent.keyboard("{Tab}");
+
+    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Coop City");
+    await expect
+      .element(screen.getByLabelText("Edit payee"))
+      .not.toBeInTheDocument();
+  });
+
   test("Escape cancels an edit", async () => {
     unassignedCoop();
     const screen = await renderApp();
@@ -237,22 +251,6 @@ describe("Saving safely", () => {
     await expect
       .element(screen.getByRole("button", { name: "Undo" }))
       .not.toBeInTheDocument();
-  });
-
-  test("Ctrl+Z in the journal undoes the last save", async () => {
-    unassignedCoop();
-    const screen = await renderApp();
-    await assign(screen, "Expenses:Food");
-    await expect
-      .poll(() => ledger.transactions[0]?.postings[1]?.account_name)
-      .toBe("Expenses:Food");
-
-    screen.getByRole("grid", { name: "Transactions" }).element().focus();
-    await userEvent.keyboard("{Control>}z{/Control}");
-
-    await expect
-      .poll(() => ledger.transactions[0]?.postings[1]?.account_name)
-      .toBeNull();
   });
 
   test("undo does not overwrite a change made elsewhere since", async () => {

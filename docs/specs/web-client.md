@@ -225,7 +225,7 @@ transaction. Inline:
 - the doctor runs in the background and is refreshed after every save
 - only `Enter` or `Tab` saves an edit; `Esc` and clicking elsewhere cancel it, so a
   stray keypress can never write to the ledger
-- the last save can be undone (toast button or `⌘Z`/`Ctrl+Z` in the journal): the
+- the last save can be undone (the toast's **Undo**): the
   previous values are written back with the saved version's etag, so a change made
   elsewhere since is reported (409), not overwritten
 - amounts are decimal strings end to end: never parsed to floating-point numbers,
@@ -247,25 +247,24 @@ or `⌘/Ctrl+Enter` (a plain `Enter` never saves), shows what the server refused
 and stays open, asks before discarding changes (`Esc`, Cancel), and deletes
 after a confirmation.
 
-- **transaction** (the line's **Edit** button, or `e` on it): date, payee,
+- **transaction** (the line's **Edit** button): date, payee,
   narration and the postings table (account, amount and currency, cost, price,
   each in its own column on every line; add and remove postings); saved in one `PATCH` with
   `update_mask=transaction_date,payee,narration,postings`, undoable like an
   inline edit
-- **new entry** (the **New** button; `n`, dated like the line under the
-  cursor; or the **+ New** line that appears when hovering the boundary above a
-  transaction, dated like it): a new transaction, created with
+- **new entry** (the **New** button, dated today; or the **+ New** line that
+  appears when hovering the boundary above a transaction, dated like it): a new
+  transaction, created with
   `POST /transactions` (undo deletes it). A switch by the dialog's title
   (Transaction · Balance · Attachment) makes it another kind on the same date,
-  asking first if anything was typed; no single-letter key per kind, since
-  letters also start typing in a cell
-- **balance** (its line's **Edit**, or `e`): the account as the title, the date
+  asking first if anything was typed
+- **balance** (its line's **Edit**): the account as the title, the date
   in the corner, the amount and its currency (the balance at the start of the
   day); saved with `POST /balanceAssertions` or a `PATCH` with
   `update_mask=account,assertion_date,amount`; a stored one shows the doctor's
   finding, worded as on its journal line ("Actual 1,200.00 CHF, off by -34.50"),
   or "Matches the ledger"
-- **attachment** (its line's **Edit**, or `e`): the account as the title, the
+- **attachment** (its line's **Edit**): the account as the title, the
   date in the corner, and a box to drop or choose the file; a new one is
   created (`POST /attachments`, in `pending_upload`) and its file sent with
   `POST /attachments/{id}:upload` (multipart; nginx accepts up to 50 MB). An
@@ -336,15 +335,11 @@ after a confirmation.
   accounts closed on the transaction date are listed greyed out, not pickable
 - **posting actions**: split and unsplit; delete a transaction (with
   confirmation)
-- **keyboard** (the journal is an ARIA grid with one tab stop): arrows move a cursor
-  over the cells (payee and narration on a header line, account and narration on a
-  posting line, account and amount on a read-only balance line); `Enter`/`F2`
-  edits, and typing a
-  character starts an edit with it; in an edit `Enter` saves and moves down,
-  `Tab`/`Shift+Tab` save and move sideways, `Esc` cancels; `u` jumps to the next
-  unassigned posting, `i` to the next transaction or balance with issues (both wrap around the
-  loaded rows), `s` splits the posting under the cursor, `e` opens the edit dialog of the
-  entry under the cursor, `n` a new entry
+- **lists** (the journal, accounts and the pages to come) work one way, with
+  the mouse: a row is highlighted while hovered and shows its actions (Edit,
+  Split, …) at its end; a click on a payee, narration or account edits it in
+  place. There is no keyboard navigation for now: when it comes, it comes to
+  every list at once
 - **show** transactions, balance assertions, attachments or any combination, in
   the URL as `show=`; hidden transactions are not loaded, and at least one kind
   stays shown
@@ -356,8 +351,8 @@ after a confirmation.
   filters
 - **multi-select bulk actions**: set the account of unassigned postings, merge,
   delete. Transactions are selected with a checkbox on their header line
-  (Shift-click for a range) or from the keyboard (`Space` toggles, `Shift+↑/↓`
-  extends, `⌘/Ctrl+A` selects all loaded, `Esc` clears); a bar floating at the
+  (Shift-click for a range), or all loaded ones with the checkbox in the
+  header; a bar floating at the
   bottom (so the rows never move) shows the count and the actions, and a filter
   change clears the selection. **Assign account** fills the one unassigned
   posting of each selected transaction; one with several is skipped and named,
@@ -365,8 +360,7 @@ after a confirmation.
   and payee to keep and calls `POST /transactions:merge` with both etags.
   Skipped and failed transactions stay selected. Applied as
   per-transaction API calls, optimistically, with a failure summary naming each
-  transaction (no bulk endpoint needed). **Delete** asks first (the `Delete` key
-  too) and sends each transaction's etag, so one changed elsewhere is kept and
+  transaction (no bulk endpoint needed). **Delete** asks first and sends each transaction's etag, so one changed elsewhere is kept and
   reported
 - **doctor issues inline**: on the transaction's header line, and failed balance
   assertions on their own line, both highlighted
@@ -406,8 +400,8 @@ the server, following AIP conventions:
   Balances and attachments are edited in the journal.
 - **Accounts page** (done): the accounts as a tree, each under its parent
   (a parent that is no account, such as `Expenses` over `Expenses:Food`, is a
-  plain row), with the dates each is open between. **New** and a click on an
-  account open the entry dialog: its name, "Opens on" and "Closes on". Accounts
+  plain row), with the dates each is open between. **New** and a row's
+  **Edit** open the entry dialog: its name, "Opens on" and "Closes on". Accounts
   are closed, never deleted (the API has no delete). A save reloads the
   accounts, the transactions (which show account names) and the doctor's
   issues.

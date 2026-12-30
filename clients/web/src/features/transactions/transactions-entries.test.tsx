@@ -1,6 +1,5 @@
 import { http } from "msw";
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
 import { setDefaultCurrency } from "../../lib/preferences";
 import { apiError } from "../../testing/mocks/handlers";
 import {
@@ -212,18 +211,6 @@ describe("Balances", () => {
       amount: "90",
       symbol: "CHF",
     });
-  });
-
-  test("the e key edits the balance under the cursor", async () => {
-    addBalanceAssertion("2026-03-01", "Assets:Bank", "100");
-    const screen = await renderApp();
-
-    const grid = screen.getByRole("grid", { name: "Transactions" });
-    await expect.element(screen.getByText("Assets:Bank")).toBeVisible();
-    grid.element().focus();
-    await userEvent.keyboard("{ArrowDown}e");
-
-    await expect.element(dialog(screen, "Edit balance")).toBeVisible();
   });
 
   test("deletes a balance after confirming", async () => {

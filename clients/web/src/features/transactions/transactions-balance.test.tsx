@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
 import {
   addBalanceAssertion,
   addTransaction,
@@ -13,8 +12,6 @@ const balanceRow = (screen: Screen) =>
   screen
     .getByRole("grid", { name: "Transactions" })
     .getByRole("row", { name: /Balance/ });
-const activeText = () =>
-  document.querySelector('[aria-current="true"]')?.textContent ?? null;
 
 function failedBankBalance() {
   addTransaction("2026-03-02", "Coop", [
@@ -33,26 +30,12 @@ function failedBankBalance() {
 }
 
 describe("Balance assertions in the journal", () => {
-  test("the keyboard reaches them, and i stops at failed ones", async () => {
-    failedBankBalance();
-    const screen = await renderApp();
-    await expect.element(balanceRow(screen)).toBeVisible();
-    screen.getByRole("grid", { name: "Transactions" }).element().focus();
-
-    await userEvent.keyboard("i");
-    expect(activeText()).toBe("Assets:Bank");
-    await userEvent.keyboard("{ArrowRight}");
-    expect(activeText()).toBe("1,234.50 CHF");
-  });
-
   test("are not edited inline: amounts change only in the edit dialog", async () => {
     failedBankBalance();
     const screen = await renderApp();
     await expect.element(balanceRow(screen)).toBeVisible();
-    screen.getByRole("grid", { name: "Transactions" }).element().focus();
-
-    await userEvent.keyboard("i{ArrowRight}{Enter}1");
     await balanceRow(screen).getByText("1,234.50").click();
+    await balanceRow(screen).getByText("Assets:Bank").click();
 
     expect(document.querySelector("input[aria-label^='Edit']")).toBeNull();
   });

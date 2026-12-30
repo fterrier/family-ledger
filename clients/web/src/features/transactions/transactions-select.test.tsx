@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
 import { addTransaction } from "../../testing/mocks/ledger";
 import { renderApp } from "../../testing/test-utils";
 
@@ -29,12 +28,6 @@ const checkbox = (screen: Screen, payee: string) =>
   screen.getByRole("checkbox", { name: `Select ${payee}` });
 const bar = (screen: Screen) =>
   screen.getByRole("toolbar", { name: "Selection" });
-
-async function focusGrid(screen: Screen) {
-  const grid = screen.getByRole("grid", { name: "Transactions" });
-  await expect.element(grid).toBeVisible();
-  grid.element().focus();
-}
 
 describe("Selection", () => {
   test("a transaction's checkbox selects it; Clear empties the selection", async () => {
@@ -77,27 +70,6 @@ describe("Selection", () => {
     }
     await expect.element(checkbox(screen, "Aldi")).not.toBeChecked();
     await expect.element(bar(screen)).toMatchTextContent(/3 selected/);
-  });
-
-  test("Space toggles, Shift+↓ extends, Ctrl+A selects all, Esc clears", async () => {
-    fourShops();
-    const screen = await renderApp();
-    await expect.element(screen.getByText("Denner")).toBeVisible();
-    await focusGrid(screen);
-
-    await userEvent.keyboard("{ArrowDown} ");
-    await expect.element(checkbox(screen, "Denner")).toBeChecked();
-    await userEvent.keyboard(
-      "{Shift>}{ArrowDown}{ArrowDown}{ArrowDown}{/Shift}",
-    );
-    // Three lines down is Coop's header: both transactions are selected.
-    await expect.element(checkbox(screen, "Coop")).toBeChecked();
-    await expect.element(bar(screen)).toMatchTextContent(/2 selected/);
-
-    await userEvent.keyboard("{Control>}a{/Control}");
-    await expect.element(bar(screen)).toMatchTextContent(/4 selected/);
-    await userEvent.keyboard("{Escape}");
-    await expect.element(bar(screen)).not.toBeInTheDocument();
   });
 
   test("the header checkbox selects all, and shows a partial selection", async () => {

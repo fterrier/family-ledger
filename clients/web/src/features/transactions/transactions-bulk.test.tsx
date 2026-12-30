@@ -228,19 +228,6 @@ describe("Delete", () => {
     await expect.element(checkbox(screen, "Coop")).toBeChecked();
   });
 
-  test("the Delete key asks too", async () => {
-    three();
-    const screen = await renderApp();
-    await select(screen, "Aldi");
-    screen.getByRole("grid", { name: "Transactions" }).element().focus();
-
-    await userEvent.keyboard("{Delete}");
-
-    await expect
-      .element(dialog(screen))
-      .toMatchTextContent(/Delete Aldi · 2026-03-03\?/);
-  });
-
   test("keeps and reports a transaction changed elsewhere", async () => {
     three();
     const screen = await renderApp();

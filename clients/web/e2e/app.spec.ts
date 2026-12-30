@@ -78,9 +78,7 @@ test("connecting with the API token opens the journal", async ({ page }) => {
   await page.getByLabel("API token").fill(TOKEN);
   await page.getByRole("button", { name: "Connect" }).click();
 
-  await expect(
-    page.getByRole("heading", { name: "Ledger" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ledger" })).toBeVisible();
 });
 
 test("an edit in the journal is saved to the ledger", async ({

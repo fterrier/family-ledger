@@ -116,8 +116,11 @@ function storePostings(input: Schemas["PostingNormalizePayload"][]): Posting[] {
 export const handlers = [
   http.get("/api/accounts", ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();
+    // The server lists accounts by name.
     const { items, next_page_token } = page(
-      ledger.accounts,
+      ledger.accounts.toSorted((a, b) =>
+        a.account_name.localeCompare(b.account_name),
+      ),
       new URL(request.url).searchParams,
     );
     return HttpResponse.json<Schemas["ListAccountsResponse"]>({

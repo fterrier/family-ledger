@@ -5,11 +5,10 @@ import type { Account } from "../../lib/ledger";
 import { accountOptionsFor } from "./edit";
 
 /** The accounts the journal's pickers offer: open on the date being edited,
- * closed on it, and recently used. */
+ * and closed on it. */
 export const AccountOptionsContext = createContext<PickerOptions>({
   open: [],
   closed: [],
-  recent: [],
 });
 
 /** What every entry dialog gets: `entry` to edit, or null for a new one on
@@ -18,7 +17,6 @@ export type EntryProps<E> = {
   entry: E | null;
   date: string;
   accounts: readonly Account[];
-  recent: readonly string[];
   /** For a new entry: the kinds it can be instead. */
   kinds?: EntryKinds | undefined;
   onDelete: () => Promise<void>;
@@ -30,18 +28,16 @@ export function AccountField({
   value,
   date,
   accounts,
-  recent,
   onChange,
 }: {
   value: string;
   date: string;
   accounts: readonly Account[];
-  recent: readonly string[];
   onChange: (account: string) => void;
 }) {
   const options = useMemo(
-    () => accountOptionsFor(accounts, date, recent),
-    [accounts, date, recent],
+    () => accountOptionsFor(accounts, date),
+    [accounts, date],
   );
   return (
     <Picker

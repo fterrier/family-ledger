@@ -216,18 +216,9 @@ export function TransactionsPage() {
     ? editingRow.transaction.transaction_date
     : undefined;
 
-  // Accounts used in the latest transactions rank higher in the picker.
-  const recent = useMemo(() => {
-    const seen = new Set<string>();
-    for (const t of transactions.slice(0, 200)) {
-      for (const p of t.postings) if (p.account_name) seen.add(p.account_name);
-      if (seen.size >= 30) break;
-    }
-    return [...seen];
-  }, [transactions]);
   const accountOptions = useMemo(
-    () => accountOptionsFor(accounts, pickingDate, recent),
-    [accounts, pickingDate, recent],
+    () => accountOptionsFor(accounts, pickingDate),
+    [accounts, pickingDate],
   );
 
   /** Offers to undo a save: writes the fields in `mask` back as they were
@@ -441,7 +432,6 @@ export function TransactionsPage() {
             symbol={symbol}
             known={transactions}
             accounts={accounts}
-            recent={recent}
             issues={issues}
             filterAccount={filters.account_name ?? ""}
           />

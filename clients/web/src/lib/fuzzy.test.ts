@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { fuzzyMatch, rank } from "./fuzzy";
 
-const names = (query: string, all: string[], recent: string[] = []) =>
-  rank(query, all, recent).map((m) => m.name);
+const names = (query: string, all: string[]) =>
+  rank(query, all).map((m) => m.name);
 
 describe("fuzzyMatch", () => {
   test("each word matches, in order, case-insensitively", () => {
@@ -27,50 +27,29 @@ describe("fuzzyMatch", () => {
 
 describe("rank", () => {
   const all = [
-    "Expenses:Seafood",
-    "Expenses:Food:Groceries",
-    "Expenses:Food",
-    "Expenses:Car",
     "Assets:Liquid:ZKB:Checking",
+    "Expenses:Car",
+    "Expenses:Food",
+    "Expenses:Food:Groceries",
+    "Expenses:Seafood",
   ];
 
-  test("whole-segment matches beat scattered ones; the leaf counts most", () => {
+  test("keeps the matches in the list's order: a filter, not a ranking", () => {
     expect(names("food", all)).toEqual([
       "Expenses:Food",
       "Expenses:Food:Groceries",
       "Expenses:Seafood",
     ]);
-  });
-
-  test("part-prefix matches beat scattered letters, even recent ones", () => {
-    expect(names("exfo", all, ["Expenses:Seafood"])[0]).toBe("Expenses:Food");
+    expect(names("food", all.toReversed())).toEqual([
+      "Expenses:Seafood",
+      "Expenses:Food:Groceries",
+      "Expenses:Food",
+    ]);
     expect(names("exfogr", all)).toEqual(["Expenses:Food:Groceries"]);
   });
 
-  test("an exact name comes first", () => {
-    expect(names("expenses:food:groceries", all)[0]).toBe(
-      "Expenses:Food:Groceries",
-    );
-  });
-
-  test("recently used accounts rank higher among similar matches", () => {
-    expect(names("food", all, ["Expenses:Food:Groceries"])[0]).toBe(
-      "Expenses:Food:Groceries",
-    );
-  });
-
-  test("an empty query lists recent accounts, then the rest alphabetically", () => {
-    expect(names("", all, ["Expenses:Car"])).toEqual([
-      "Expenses:Car",
-      "Assets:Liquid:ZKB:Checking",
-      "Expenses:Food",
-      "Expenses:Food:Groceries",
-      "Expenses:Seafood",
-    ]);
-  });
-
-  test("results are capped", () => {
+  test("an empty query lists every name, however many", () => {
     const many = Array.from({ length: 80 }, (_, i) => `Expenses:A${String(i)}`);
-    expect(rank("a", many)).toHaveLength(50);
+    expect(names("", many)).toEqual(many);
   });
 });

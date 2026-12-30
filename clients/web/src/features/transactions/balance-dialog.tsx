@@ -59,7 +59,6 @@ export function BalanceDialog({
   date,
   symbol,
   accounts,
-  recent,
   kinds,
   onSave,
   onDelete,
@@ -86,7 +85,6 @@ export function BalanceDialog({
           value={draft.account}
           date={draft.assertion_date}
           accounts={accounts}
-          recent={recent}
           onChange={(account) => {
             set({ account });
           }}

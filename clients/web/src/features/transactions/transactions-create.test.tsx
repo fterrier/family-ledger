@@ -117,6 +117,29 @@ describe("New transaction", () => {
     await expect.poll(() => created()?.postings).toHaveLength(2);
   });
 
+  test("suggests the payees used before, alphabetically", async () => {
+    addTransaction("2025-11-20", "Zoo", [
+      ["Assets:Bank", "-5"],
+      [null, "5"],
+    ]);
+    addTransaction("2025-11-21", "Bio Shop", [
+      ["Assets:Bank", "-5"],
+      [null, "5"],
+    ]);
+    const screen = await renderApp();
+    await expect.element(grid(screen).getByText("Zoo")).toBeVisible();
+    await screen.getByRole("button", { name: "New", exact: true }).click();
+
+    await dialog(screen).getByLabelText("Payee").fill("o");
+
+    expect(
+      dialog(screen)
+        .getByRole("option")
+        .elements()
+        .map((o) => o.textContent),
+    ).toEqual(["Bio Shop", "Zoo"]);
+  });
+
   test("suggests payees used before, and offers their accounts", async () => {
     addTransaction("2025-11-20", "Migros", [
       ["Assets:Bank", "-5"],

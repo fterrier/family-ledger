@@ -73,6 +73,29 @@ describe("Account picker", () => {
     await expect.poll(accountOf).toBe("Expenses:Seafood");
   });
 
+  test("the accounts are listed alphabetically, typing only filters them", async () => {
+    unassignedCoop();
+    // Used last, which does not move it up the list.
+    addTransaction("2026-03-02", "Fish", [
+      ["Assets:Liquid:ZKB:Checking", "-5"],
+      ["Expenses:Seafood", "5"],
+    ]);
+    const screen = await renderApp();
+    await (await editAccount(screen)).click();
+
+    expect(options(screen)).toEqual([
+      "Assets:Liquid:ZKB:Checking",
+      "Expenses:Food",
+      "Expenses:Food:Groceries",
+      "Expenses:Seafood",
+    ]);
+    await userEvent.keyboard("g");
+    expect(options(screen)).toEqual([
+      "Assets:Liquid:ZKB:Checking",
+      "Expenses:Food:Groceries",
+    ]);
+  });
+
   test("exfo suggests Expenses:Food first", async () => {
     unassignedCoop();
     const screen = await renderApp();

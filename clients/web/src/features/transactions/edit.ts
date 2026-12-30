@@ -59,14 +59,13 @@ export const isActiveOn = (account: Account, date: string): boolean =>
 export function accountOptionsFor(
   accounts: readonly Account[],
   date: string | undefined,
-  recent: readonly string[],
 ): PickerOptions {
   const open: string[] = [];
   const closed: string[] = [];
   for (const a of accounts) {
     (!date || isActiveOn(a, date) ? open : closed).push(a.account_name);
   }
-  return { open, closed, recent };
+  return { open, closed };
 }
 
 /** The account named, or what is wrong: the light check before the

@@ -328,8 +328,9 @@ after a confirmation.
   typed word matches in order, as a substring or letter by letter ("food groc" →
   `Expenses:Food:Groceries`), with the matched letters marked; whole path segments,
   letters starting consecutive segments match too ("exfo" →
-  `Expenses:Food`); whole segments, the leaf and accounts used in the latest
-  transactions rank higher. Typing only suggests: `↓`/`↑` or a click put a
+  `Expenses:Food`). The list is alphabetical (accounts in the server's
+  order, payees sorted) and typing only filters it, never reorders it.
+  Typing only suggests: `↓`/`↑` or a click put a
   suggestion in the box, and `Enter`/`Tab` save exactly what is in the box (a name
   that is not an account is refused), so nothing is ever picked for the user;
   accounts closed on the transaction date are listed greyed out, not pickable

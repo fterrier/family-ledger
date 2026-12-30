@@ -215,7 +215,7 @@ function Payee({
 }) {
   const options = useMemo(() => {
     const payees = new Set(known.flatMap((t) => (t.payee ? [t.payee] : [])));
-    return { open: [...payees], closed: [], recent: [] };
+    return { open: [...payees].sort((a, b) => a.localeCompare(b)), closed: [] };
   }, [known]);
   return (
     <Picker
@@ -241,7 +241,6 @@ function Postings({
   changed,
   set,
   accounts,
-  recent,
 }: {
   transaction: Transaction | null;
   /** The currency of a new line. */
@@ -251,12 +250,11 @@ function Postings({
   changed: boolean;
   set: (patch: Partial<Draft>) => void;
   accounts: readonly Account[];
-  recent: readonly string[];
 }) {
   const table = useRef<HTMLDivElement>(null);
   const options = useMemo(
-    () => accountOptionsFor(accounts, draft.transaction_date, recent),
-    [accounts, draft.transaction_date, recent],
+    () => accountOptionsFor(accounts, draft.transaction_date),
+    [accounts, draft.transaction_date],
   );
   const { shown, problem } = usePreview(transaction, draft, changed, accounts);
   const { postings } = draft;
@@ -464,7 +462,6 @@ export function TransactionDialog({
   symbol,
   known,
   accounts,
-  recent,
   kinds,
   onSave,
   onDelete,
@@ -516,7 +513,6 @@ export function TransactionDialog({
           changed={changed}
           set={set}
           accounts={accounts}
-          recent={recent}
         />
       ),
     },

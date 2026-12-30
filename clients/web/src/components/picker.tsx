@@ -10,13 +10,12 @@ import {
 import { type Match, rank } from "../lib/fuzzy";
 import styles from "./picker.module.css";
 
-/** What to pick from: the `open` names, the `closed` ones (shown when they
- * match, never pickable: an account closed on the entry's date), and the
- * `recent` ones (ranked higher). */
+/** What to pick from, listed in this order: the `open` names, and the
+ * `closed` ones (shown when they match, never pickable: an account closed
+ * on the entry's date). */
 export type PickerOptions = {
   open: readonly string[];
   closed: readonly string[];
-  recent: readonly string[];
 };
 
 type Props = Omit<
@@ -63,10 +62,7 @@ export function Picker({
   const [typed, setTyped] = useState(false);
   const [highlight, setHighlight] = useState(-1);
 
-  const open = useMemo(
-    () => rank(query, options.open, options.recent),
-    [query, options],
-  );
+  const open = useMemo(() => rank(query, options.open), [query, options]);
   const closed = useMemo(
     () => (query.trim() ? rank(query, options.closed).slice(0, 3) : []),
     [query, options],

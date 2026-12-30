@@ -48,7 +48,6 @@ export function FilterBar({
     () => ({
       ...accountOptions,
       open: [UNASSIGNED, ...accountOptions.open],
-      recent: [UNASSIGNED, ...accountOptions.recent],
     }),
     [accountOptions],
   );

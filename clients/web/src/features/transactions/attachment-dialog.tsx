@@ -30,7 +30,6 @@ export function AttachmentDialog({
   accountName,
   date,
   accounts,
-  recent,
   kinds,
   onSave,
   onUpload,
@@ -63,7 +62,6 @@ export function AttachmentDialog({
           value={draft.account}
           date={draft.attachment_date}
           accounts={accounts}
-          recent={recent}
           onChange={(account) => {
             set({ account });
           }}

@@ -34,7 +34,6 @@ export function EntryDialog({
   symbol,
   known,
   accounts,
-  recent,
   issues,
   filterAccount,
 }: {
@@ -55,7 +54,6 @@ export function EntryDialog({
   symbol: string;
   known: readonly Transaction[];
   accounts: readonly Account[];
-  recent: readonly string[];
   issues: Map<string, DoctorIssue[]> | undefined;
   /** The account filtered on: a new balance's or attachment's. */
   filterAccount: string;
@@ -66,7 +64,6 @@ export function EntryDialog({
   const shared = {
     date: opened.date,
     accounts,
-    recent,
     kinds: opened.entry
       ? undefined
       : ENTRY_KINDS.map(([kind, label]) => ({

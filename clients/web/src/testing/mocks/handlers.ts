@@ -330,6 +330,7 @@ export const handlers = [
   ...entries("accounts", "acc"),
   ...entries("balanceAssertions", "bal"),
   ...entries("attachments", "att"),
+  ...entries("commodities", "com"),
 
   // Like the server: any status goes back to being stored.
   http.post(/\/api\/attachments\/([^/]+):upload$/, async ({ request }) => {
@@ -396,7 +397,7 @@ export const handlers = [
 /** Create, update (with the mask) and delete, as the server does for an
  * entity in `collection` other than transactions. */
 function entries(
-  collection: "accounts" | "balanceAssertions" | "attachments",
+  collection: "accounts" | "balanceAssertions" | "attachments" | "commodities",
   id: string,
 ) {
   type Entry = { name: string; etag: string };

@@ -31,11 +31,15 @@ export function resetLedger(): void {
   ledger.uploads = [];
 }
 
-export function addCommodity(symbol: string): Commodity {
+export function addCommodity(
+  symbol: string,
+  ticker: string | null = null,
+): Commodity {
   const commodity: Commodity = {
     ...VERSION,
     name: `commodities/${symbol}`,
     symbol,
+    ticker,
   };
   ledger.commodities.push(commodity);
   return commodity;

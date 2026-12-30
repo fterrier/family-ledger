@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LabelLine } from "../../components/dialog-lines";
+import { InputLine } from "../../components/dialog-lines";
 import { EditDialog, type Field } from "../../components/edit-dialog";
 import type { Account } from "../../lib/ledger";
 import type { AccountInput } from "./api";
@@ -10,32 +10,6 @@ type Draft = {
   /** Empty while the account stays open. */
   effective_end_date: string;
 };
-
-/** A date line of the dialog: what it is, then the date. */
-function DateLine({
-  label,
-  value,
-  last,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  last?: boolean | undefined;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <LabelLine label={label} last={last}>
-      <input
-        type="date"
-        aria-label={label}
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-        }}
-      />
-    </LabelLine>
-  );
-}
 
 /** The dialog for one account (null for a new one): its name and the
  * dates it is open between. Accounts are closed, never deleted. */
@@ -65,14 +39,16 @@ export function AccountDialog({
       placement: "body",
       render: (draft, set) => (
         <>
-          <DateLine
+          <InputLine
+            type="date"
             label="Opens on"
             value={draft.effective_start_date}
             onChange={(effective_start_date) => {
               set({ effective_start_date });
             }}
           />
-          <DateLine
+          <InputLine
+            type="date"
             label="Closes on"
             value={draft.effective_end_date}
             last

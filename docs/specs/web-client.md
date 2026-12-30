@@ -405,6 +405,11 @@ the server, following AIP conventions:
   are closed, never deleted (the API has no delete). A save reloads the
   accounts, the transactions (which show account names) and the doctor's
   issues.
+- **Commodities page** (done): one row per commodity, its symbol and
+  ticker; **New** and a row's **Edit** open the entry dialog (symbol as the
+  title, the ticker on a line), which also deletes after confirming. Accounts
+  and commodities share one list (`components/list`: List, ListRow,
+  RowButton).
 - **Phase 3, reporting**: net worth and cash-flow dashboards and per-account charts
   via `POST /ledger:query` (reusing the query shapes from the mobile client)
 - **Sheets retirement**: once the web client covers daily use, decide whether to

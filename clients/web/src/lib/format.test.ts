@@ -13,4 +13,5 @@ test("counts in the singular for one", () => {
   expect(count(1, "transaction")).toBe("1 transaction");
   expect(count(3, "account")).toBe("3 accounts");
   expect(count(0, "issue")).toBe("0 issues");
+  expect(count(2, "commodity", "commodities")).toBe("2 commodities");
 });

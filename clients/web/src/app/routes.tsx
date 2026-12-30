@@ -1,5 +1,6 @@
 import { Navigate, NavLink, Outlet, Route, Routes } from "react-router";
 import { AccountsPage } from "../features/accounts/accounts-page";
+import { CommoditiesPage } from "../features/commodities/commodities-page";
 import { SettingsPage } from "../features/settings/settings-page";
 import { TransactionsPage } from "../features/transactions/transactions-page";
 import { getToken } from "../lib/token";
@@ -40,6 +41,10 @@ function Layout() {
           {icon("M4 4v16M4 8h6M4 16h6M13 5h7v6h-7zM13 13h7v6h-7z")}
           Accounts
         </NavLink>
+        <NavLink to="/commodities" className={navClass}>
+          {icon("M12 3 4 7.5l8 4.5 8-4.5zM4 12l8 4.5 8-4.5M4 16.5 12 21l8-4.5")}
+          Commodities
+        </NavLink>
         <div className="sidebar-bottom">
           <NavLink to="/settings" className={navClass}>
             {icon(
@@ -68,6 +73,7 @@ export function AppRoutes() {
         <Route element={<RequireToken />}>
           <Route path="/" element={<TransactionsPage />} />
           <Route path="/accounts" element={<AccountsPage />} />
+          <Route path="/commodities" element={<CommoditiesPage />} />
         </Route>
       </Route>
     </Routes>

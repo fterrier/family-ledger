@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { RowButton } from "../../components/list";
+import { List, ListRow, RowButton } from "../../components/list";
 import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
 import { cx } from "../../lib/cx";
@@ -53,60 +53,55 @@ export function AccountsPage() {
         </div>
       )}
       <Card>
-        <div role="treegrid" aria-label="Accounts" className={list.scroll}>
-          <div role="rowgroup" className={list.head}>
-            <div role="row" className={styles.row}>
-              <span role="columnheader">Account</span>
-              <span role="columnheader">Opens</span>
-              <span role="columnheader">Closes</span>
-              <span role="columnheader" />
-            </div>
-          </div>
-          {accounts.isPending && (
-            <p className={list.status}>Loading accounts…</p>
-          )}
-          <div role="rowgroup" className={list.body}>
-            {rows.map(({ path, label, depth, account }) => (
-              <div
-                key={path}
-                role="row"
-                aria-level={depth + 1}
-                className={cx(
-                  styles.row,
-                  styles.line,
-                  !account && styles.group,
-                )}
+        <List
+          label="Accounts"
+          tree
+          columns={styles.columns}
+          headers={["Account", "Opens", "Closes"]}
+          status={
+            accounts.isPending
+              ? "Loading accounts…"
+              : rows.length === 0
+                ? "No accounts yet."
+                : null
+          }
+        >
+          {rows.map(({ path, label, depth, account }) => (
+            <ListRow
+              key={path}
+              columns={styles.columns}
+              level={depth + 1}
+              className={cx(!account && styles.group)}
+            >
+              <span
+                role="gridcell"
+                title={path}
+                style={{ paddingLeft: 8 + depth * 20 }}
               >
-                <span
-                  role="gridcell"
-                  title={path}
-                  style={{ paddingLeft: 8 + depth * 20 }}
-                >
-                  {label}
-                </span>
-                <span role="gridcell" className={list.date}>
-                  {account?.effective_start_date}
-                </span>
-                <span role="gridcell" className={list.date}>
-                  {account?.effective_end_date}
-                </span>
-                <span role="gridcell" className={list.actions}>
-                  {account && (
-                    <RowButton
-                      label={`Edit account ${path}`}
-                      title="Edit name and dates"
-                      onClick={() => {
-                        setOpened({ account });
-                      }}
-                    >
-                      Edit
-                    </RowButton>
-                  )}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+                {label}
+              </span>
+              <span role="gridcell" className={list.date}>
+                {account?.effective_start_date}
+              </span>
+              <span role="gridcell" className={list.date}>
+                {account?.effective_end_date}
+              </span>
+              <span role="gridcell" className={list.actions}>
+                {account && (
+                  <RowButton
+                    label={`Edit account ${path}`}
+                    title="Edit name and dates"
+                    onClick={() => {
+                      setOpened({ account });
+                    }}
+                  >
+                    Edit
+                  </RowButton>
+                )}
+              </span>
+            </ListRow>
+          ))}
+        </List>
       </Card>
     </Page>
   );

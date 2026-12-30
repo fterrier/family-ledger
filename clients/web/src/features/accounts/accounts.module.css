@@ -1,9 +1,5 @@
-.row {
-  composes: row from "../../components/list.module.css";
+.columns {
   grid-template-columns: minmax(240px, 1fr) 104px 104px 128px;
-}
-.line + .line {
-  box-shadow: inset 0 1px 0 var(--border);
 }
 /* A parent that is no account. */
 .group {

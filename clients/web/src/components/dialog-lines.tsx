@@ -46,6 +46,36 @@ export function LabelLine({
   );
 }
 
+/** A labelled line with a plain field: a text, a date. A text field says
+ * what goes in it, as every empty field does. */
+export function InputLine({
+  label,
+  type = "text",
+  value,
+  last,
+  onChange,
+}: {
+  label: string;
+  type?: "text" | "date";
+  value: string;
+  last?: boolean | undefined;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <LabelLine label={label} last={last}>
+      <input
+        type={type}
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      />
+    </LabelLine>
+  );
+}
+
 /** An amount and its currency, as one field: in a posting as in a balance.
  * The currency is skipped by Tab (it rarely changes). */
 export function MoneyField({

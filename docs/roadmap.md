@@ -19,7 +19,7 @@ This document tracks planned work, verified implementation state, and deferred s
 - ZKB PDF Kontoauszug importer
 - IBKR (Interactive Brokers) importer via Flex XML reports
 - Viseca One Card PDF importer with per-card account config and balance assertions
-- Yahoo Finance price importer (`prices` entry point) — auto-discovers commodity pairs, resolves tickers from `entity_metadata.yahoo_ticker`
+- Yahoo Finance price importer (`prices` entry point) — auto-discovers commodity pairs, resolves tickers from the commodity's `ticker` (else `{base}{quote}=X` for a currency, else the symbol)
 - Google Sheets client: Accounts, Transactions, Balances, Commodities, Attachments, Issues sheets
 - Google Sheets: inline transaction editing (payee, narration, destination account, amount, splits); complex-posting transactions (cost/price) guard posting-modifying edits with a toast and allow payee/narration edits via narrow update mask
 - Google Sheets: Quick Add Transaction sidebar (simple and advanced modes)

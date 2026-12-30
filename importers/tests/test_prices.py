@@ -59,7 +59,7 @@ option "operating_currency" "CHF"
   Assets:Cash:CHF       -1000.00 CHF
 """
 
-_YAHOO_QUOTE_META_SEED = """
+_STALE_QUOTE_META_SEED = """
 option "operating_currency" "CHF"
 
 2020-01-01 open Assets:Broker:NESN NESN
@@ -196,11 +196,11 @@ def test_ticker_from_commodity_ticker_field(
     assert "NESN" not in captured
 
 
-def test_yahoo_quote_override_stored_with_correct_quote(
+def test_price_is_stored_in_the_currency_yahoo_reports(
     session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # commodity has yahoo_quote: "CHF"; Yahoo API returns "USD" — override wins
-    _seed(session, _YAHOO_QUOTE_META_SEED)
+    # Commodity metadata does not change the quote: there is no yahoo_quote.
+    _seed(session, _STALE_QUOTE_META_SEED)
     monkeypatch.setattr(
         "family_ledger_importers.prices.fetch_yahoo_close",
         lambda ticker, d: (Decimal("98.70"), "USD"),
@@ -209,23 +209,7 @@ def test_yahoo_quote_override_stored_with_correct_quote(
 
     price = session.scalar(select(Price).where(Price.base_symbol == "NESN"))
     assert price is not None
-    assert price.quote_symbol == "CHF"
-
-
-def test_fallback_to_api_currency_when_no_yahoo_quote(
-    session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # commodity has yahoo_ticker but no yahoo_quote → use API currency
-    _seed(session, _TICKER_META_SEED)
-    monkeypatch.setattr(
-        "family_ledger_importers.prices.fetch_yahoo_close",
-        lambda ticker, d: (Decimal("98.70"), "CHF"),
-    )
-    _run_prices(session, {"date": "2026-06-11"})
-
-    price = session.scalar(select(Price).where(Price.base_symbol == "NESN"))
-    assert price is not None
-    assert price.quote_symbol == "CHF"
+    assert price.quote_symbol == "USD"
 
 
 def test_no_data_emits_warning_and_no_price_created(

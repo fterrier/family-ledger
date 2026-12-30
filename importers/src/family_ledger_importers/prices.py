@@ -173,18 +173,17 @@ class PriceImporter(BaseImporter):
         pairs = discover_price_pairs(ctx.session, base_currency)
 
         base_symbols = {base for base, _, _is_forex in pairs}
-        commodities_by_symbol: dict[str, tuple[str | None, dict[str, Any]]] = {
-            sym: (ticker, meta)
-            for sym, ticker, meta in ctx.session.execute(
-                select(Commodity.symbol, Commodity.ticker, Commodity.entity_metadata).where(
-                    Commodity.symbol.in_(base_symbols)
-                )
+        tickers: dict[str, str | None] = {
+            symbol: ticker
+            for symbol, ticker in ctx.session.execute(
+                select(Commodity.symbol, Commodity.ticker).where(Commodity.symbol.in_(base_symbols))
             )
         }
 
         for base_symbol, quote_symbol, is_forex in pairs:
-            commodity_ticker, commodity_meta = commodities_by_symbol.get(base_symbol, (None, {}))
-            ticker = _resolve_ticker(base_symbol, quote_symbol, commodity_ticker, is_forex=is_forex)
+            ticker = _resolve_ticker(
+                base_symbol, quote_symbol, tickers.get(base_symbol), is_forex=is_forex
+            )
 
             try:
                 result = fetch_yahoo_close(ticker, target_date)
@@ -202,13 +201,7 @@ class PriceImporter(BaseImporter):
                 continue
 
             price_amount, api_currency = result
-
-            yahoo_quote = commodity_meta.get("yahoo_quote")
-            actual_quote: str = (
-                str(yahoo_quote).upper()
-                if isinstance(yahoo_quote, str) and yahoo_quote
-                else api_currency.upper()
-            )
+            actual_quote = api_currency.upper()
 
             ctx.ensure_commodity(base_symbol)
             ctx.ensure_commodity(actual_quote)

@@ -13,3 +13,7 @@ export const formatAmount = (amount: string) =>
 
 export const money = (m: { amount: string; symbol: string }) =>
   `${formatAmount(m.amount)} ${m.symbol}`;
+
+/** A count and what it counts, in the singular for one: "3 accounts". */
+export const count = (n: number, noun: string) =>
+  `${String(n)} ${n === 1 ? noun : `${noun}s`}`;

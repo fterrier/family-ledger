@@ -11,7 +11,7 @@ import { api, errorMessage, ok, resourceId } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { AMOUNT, formatAmount } from "../../lib/format";
 import type { Account } from "../../lib/ledger";
-import { AccountPicker } from "./account-picker";
+import { Picker } from "../../components/picker";
 import { type TransactionInput } from "./api";
 import { accountOptionsFor, findAccount } from "./edit";
 import { type EntryProps } from "./entry-fields";
@@ -218,7 +218,7 @@ function Payee({
     return { open: [...payees], closed: [], recent: [] };
   }, [known]);
   return (
-    <AccountPicker
+    <Picker
       suggestOnFocus={false}
       aria-label="Payee"
       placeholder="Payee"
@@ -308,7 +308,7 @@ function Postings({
         const rest = served[i];
         return (
           <DialogLine key={p.id}>
-            <AccountPicker
+            <Picker
               suggestOnFocus={false}
               aria-label={`${n} account`}
               placeholder={isNew ? "Add a posting…" : "Unassigned"}
@@ -507,13 +507,13 @@ export function TransactionDialog({
     {
       key: "postings",
       placement: "body",
-      render: (draft, set) => (
+      render: (draft, set, changed) => (
         <Postings
           transaction={transaction}
           symbol={symbol}
           known={known}
           draft={draft}
-          changed={JSON.stringify(draft) !== JSON.stringify(initial)}
+          changed={changed}
           set={set}
           accounts={accounts}
           recent={recent}

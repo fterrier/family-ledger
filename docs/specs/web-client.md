@@ -106,9 +106,9 @@ The project layout follows the feature-based structure of
 clients/web/
   src/
     app/          # router, routes, AppProvider (QueryClient, router, toasts)
-    features/     # transactions/, issues/, import/, settings/ (each with api/, components/, model/)
-    components/   # shared UI: page, list, edit dialog and its lines
-    lib/          # api client, the shared resources (ledger.ts), formatting
+    features/     # transactions/ (the ledger), accounts/, settings/; each imports only shared code
+    components/   # shared UI: page, list, picker, edit dialog and its lines
+    lib/          # api client, the shared resources (ledger.ts), formatting, fuzzy matching
     testing/      # test-utils (renderApp), MSW handlers, in-memory fake ledger, data generators
   e2e/            # Playwright end-to-end tests
 ```

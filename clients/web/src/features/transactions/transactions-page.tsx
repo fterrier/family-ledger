@@ -4,9 +4,10 @@ import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
 import { errorMessage } from "../../lib/api";
 import { cx } from "../../lib/cx";
+import { count } from "../../lib/format";
 import { type Account, useAccounts, useDoctorIssues } from "../../lib/ledger";
 import { getDefaultCurrency } from "../../lib/preferences";
-import { AccountOptionsContext } from "./account-picker";
+import { AccountOptionsContext } from "./entry-fields";
 import {
   useAttachments,
   useBalanceAssertions,
@@ -380,11 +381,9 @@ export function TransactionsPage() {
         count={
           showTransactions &&
           query.isSuccess &&
-          `${String(transactions.length)}${hasNextPage ? "+" : ""} ${
-            transactions.length === 1 && !hasNextPage
-              ? "transaction"
-              : "transactions"
-          }`
+          (hasNextPage
+            ? `${String(transactions.length)}+ transactions`
+            : count(transactions.length, "transaction"))
         }
         actions={
           <button
@@ -476,7 +475,7 @@ export function TransactionsPage() {
             )}
             <button
               type="button"
-              className={styles.danger}
+              className={styles.delete}
               onClick={() => {
                 setAsking("delete");
               }}

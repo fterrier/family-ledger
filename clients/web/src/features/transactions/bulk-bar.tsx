@@ -1,8 +1,10 @@
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { AccountOptionsContext, AccountPicker } from "./account-picker";
+import { cx } from "../../lib/cx";
+import { count } from "../../lib/format";
+import { Picker } from "../../components/picker";
+import { AccountOptionsContext } from "./entry-fields";
 import { describe, type Transaction } from "./rows";
 import styles from "./transactions.module.css";
-import { cx } from "../../lib/cx";
 
 /** The actions on the selected transactions, shown while any are selected. */
 export function BulkBar({
@@ -55,7 +57,7 @@ export function AssignAccount({
     if (value) onAssign(value);
   };
   return (
-    <AccountPicker
+    <Picker
       aria-label="Account to assign"
       placeholder="Account for unassigned postings"
       className={styles.assign}
@@ -161,14 +163,14 @@ export function DeleteDialog({
   const what =
     transactions.length === 1 && only
       ? describe(only)
-      : `${String(transactions.length)} transactions`;
+      : count(transactions.length, "transaction");
   return (
     <Dialog
       title={`Delete ${what}?`}
       text="This cannot be undone."
       onClose={onClose}
     >
-      <button className={styles.danger} onClick={onDelete}>
+      <button className="danger" onClick={onDelete}>
         Delete {what}
       </button>
     </Dialog>

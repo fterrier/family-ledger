@@ -1,7 +1,9 @@
 import { useContext, useMemo } from "react";
 import { useSearchParams } from "react-router";
+import { count } from "../../lib/format";
 import { FILTER_KEYS, type Filters, KINDS, shownKinds } from "./filter";
-import { AccountOptionsContext, AccountPicker } from "./account-picker";
+import { Picker } from "../../components/picker";
+import { AccountOptionsContext } from "./entry-fields";
 import styles from "./transactions.module.css";
 
 type SetFilters = (patch: Filters) => void;
@@ -99,7 +101,7 @@ export function FilterBar({
       {field("to_date", "To", { type: "date" })}
       <label className={styles.field}>
         Account
-        <AccountPicker
+        <Picker
           // Named explicitly: the label also holds the option list.
           aria-label="Account"
           options={filterOptions}
@@ -157,7 +159,7 @@ export function FilterBar({
             setFilters({ issues: filters.issues ? "" : "1" });
           }}
         >
-          {issueCount ?? 0} {issueCount === 1 ? "issue" : "issues"}
+          {count(issueCount ?? 0, "issue")}
         </button>
       )}
       {Object.keys(filters).length > 0 && (

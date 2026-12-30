@@ -1,5 +1,4 @@
 import {
-  createContext,
   type InputHTMLAttributes,
   type ReactNode,
   useEffect,
@@ -8,28 +7,23 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Match, rankAccounts } from "./fuzzy";
-import styles from "./transactions.module.css";
+import { type Match, rank } from "../lib/fuzzy";
+import styles from "./picker.module.css";
 
-/** The accounts to pick from: open on the date being edited, closed on it
- * (shown, not pickable), and recently used (ranked higher). */
-export type AccountOptions = {
+/** What to pick from: the `open` names, the `closed` ones (shown when they
+ * match, never pickable: an account closed on the entry's date), and the
+ * `recent` ones (ranked higher). */
+export type PickerOptions = {
   open: readonly string[];
   closed: readonly string[];
   recent: readonly string[];
 };
 
-export const AccountOptionsContext = createContext<AccountOptions>({
-  open: [],
-  closed: [],
-  recent: [],
-});
-
 type Props = Omit<
   InputHTMLAttributes<HTMLInputElement>,
   "onChange" | "list" | "value"
 > & {
-  options: AccountOptions;
+  options: PickerOptions;
   /** Makes the input controlled. */
   value?: string;
   /** Called with the text as it's typed, and with the account picked. */
@@ -41,10 +35,10 @@ type Props = Omit<
   suggestOnFocus?: boolean;
 };
 
-/** An account input with a fuzzy-matching list of suggestions. Typing only
+/** An input with a fuzzy-matching list of suggestions. Typing only
  * suggests; arrows or a click put a suggestion in the box. Whatever is in
  * the box is the value: nothing is ever picked for the user. */
-export function AccountPicker({
+export function Picker({
   options,
   value,
   defaultValue,
@@ -70,11 +64,11 @@ export function AccountPicker({
   const [highlight, setHighlight] = useState(-1);
 
   const open = useMemo(
-    () => rankAccounts(query, options.open, options.recent),
+    () => rank(query, options.open, options.recent),
     [query, options],
   );
   const closed = useMemo(
-    () => (query.trim() ? rankAccounts(query, options.closed).slice(0, 3) : []),
+    () => (query.trim() ? rank(query, options.closed).slice(0, 3) : []),
     [query, options],
   );
   const active = open[highlight];
@@ -93,7 +87,7 @@ export function AccountPicker({
     }
   });
 
-  /** Puts an account in the box. */
+  /** Puts a suggestion in the box. */
   const fill = (name: string) => {
     const input = inputRef.current;
     if (input) input.value = name;
@@ -158,7 +152,7 @@ export function AccountPicker({
           ref={(list) => {
             if (list && !list.matches(":popover-open")) list.showPopover();
           }}
-          className={styles.picker}
+          className={styles.list}
           style={{ positionAnchor: anchor }}
           // Keep the focus in the input while clicking an option.
           onMouseDown={(e) => {
@@ -197,7 +191,7 @@ export function AccountPicker({
   );
 }
 
-/** The account name with the matched letters marked. */
+/** The name with the matched letters marked. */
 function Highlighted({ match: { name, positions } }: { match: Match }) {
   const hit = new Set(positions);
   const parts: ReactNode[] = [];

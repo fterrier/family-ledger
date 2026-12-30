@@ -27,6 +27,25 @@ export function DialogLine({
   );
 }
 
+/** A line with one value: its label where a posting has its account, then
+ * the field. */
+export function LabelLine({
+  label,
+  last,
+  children,
+}: {
+  label: string;
+  last?: boolean | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <DialogLine last={last}>
+      <span className={cx(styles.text, styles.label)}>{label}</span>
+      {children}
+    </DialogLine>
+  );
+}
+
 /** An amount and its currency, as one field: in a posting as in a balance.
  * The currency is skipped by Tab (it rarely changes). */
 export function MoneyField({

@@ -1,4 +1,5 @@
-/** Fuzzy account matching for the account picker. */
+/** Fuzzy matching for the picker's suggestions: account paths, payees,
+ * symbols. */
 
 export type Match = { name: string; positions: number[]; score: number };
 
@@ -75,9 +76,9 @@ export function fuzzyMatch(query: string, name: string): Match | null {
   return { name, positions, score };
 }
 
-/** The accounts matching the query, best first (recently used ones get a
+/** The names matching the query, best first (recently used ones get a
  * bonus); with no query, the recent accounts then the rest alphabetically. */
-export function rankAccounts(
+export function rank(
   query: string,
   accounts: readonly string[],
   recent: readonly string[] = [],

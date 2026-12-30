@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { fuzzyMatch, rankAccounts } from "./fuzzy";
+import { fuzzyMatch, rank } from "./fuzzy";
 
 const names = (query: string, all: string[], recent: string[] = []) =>
-  rankAccounts(query, all, recent).map((m) => m.name);
+  rank(query, all, recent).map((m) => m.name);
 
 describe("fuzzyMatch", () => {
   test("each word matches, in order, case-insensitively", () => {
@@ -25,7 +25,7 @@ describe("fuzzyMatch", () => {
   });
 });
 
-describe("rankAccounts", () => {
+describe("rank", () => {
   const all = [
     "Expenses:Seafood",
     "Expenses:Food:Groceries",
@@ -71,6 +71,6 @@ describe("rankAccounts", () => {
 
   test("results are capped", () => {
     const many = Array.from({ length: 80 }, (_, i) => `Expenses:A${String(i)}`);
-    expect(rankAccounts("a", many)).toHaveLength(50);
+    expect(rank("a", many)).toHaveLength(50);
   });
 });

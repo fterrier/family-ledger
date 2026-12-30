@@ -3,6 +3,7 @@ import { RowButton } from "../../components/list";
 import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
 import { cx } from "../../lib/cx";
+import { count } from "../../lib/format";
 import { type Account, useAccounts } from "../../lib/ledger";
 import { AccountDialog } from "./account-dialog";
 import { useAccountWrites } from "./api";
@@ -18,15 +19,11 @@ export function AccountsPage() {
     null,
   );
   const rows = useMemo(() => accountTree(accounts.data ?? []), [accounts.data]);
-  const count = accounts.data?.length;
 
   return (
     <Page
       title="Accounts"
-      count={
-        count !== undefined &&
-        `${String(count)} ${count === 1 ? "account" : "accounts"}`
-      }
+      count={accounts.data && count(accounts.data.length, "account")}
       actions={
         <button
           type="button"

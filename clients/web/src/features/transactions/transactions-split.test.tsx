@@ -62,7 +62,7 @@ describe("Split", () => {
     await split(screen, /Expenses:Food/, "abc");
     await expect
       .element(screen.getByRole("alert"))
-      .toMatchTextContent(/Enter an amount to split off, like 30, not "abc"\./);
+      .toMatchTextContent(/^The amount to split off is a number, like 30\.$/);
     expect(ledger.transactions[0]?.etag).toBe('"1"');
 
     await screen.getByLabelText("Amount to split off").fill("150");

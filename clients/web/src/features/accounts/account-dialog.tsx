@@ -1,8 +1,6 @@
 import { useState } from "react";
-import { DialogLine } from "../../components/dialog-lines";
-import lines from "../../components/dialog-lines.module.css";
+import { LabelLine } from "../../components/dialog-lines";
 import { EditDialog, type Field } from "../../components/edit-dialog";
-import { cx } from "../../lib/cx";
 import type { Account } from "../../lib/ledger";
 import type { AccountInput } from "./api";
 
@@ -26,8 +24,7 @@ function DateLine({
   onChange: (value: string) => void;
 }) {
   return (
-    <DialogLine last={last}>
-      <span className={cx(lines.text, lines.label)}>{label}</span>
+    <LabelLine label={label} last={last}>
       <input
         type="date"
         aria-label={label}
@@ -36,7 +33,7 @@ function DateLine({
           onChange(e.target.value);
         }}
       />
-    </DialogLine>
+    </LabelLine>
   );
 }
 

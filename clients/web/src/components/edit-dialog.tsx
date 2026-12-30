@@ -7,8 +7,9 @@ import {
   useState,
 } from "react";
 import { errorMessage } from "../lib/api";
-import styles from "./edit-dialog.module.css";
 import { cx } from "../lib/cx";
+import lines from "./dialog-lines.module.css";
+import styles from "./edit-dialog.module.css";
 
 /**
  * Where a field goes: `title` fields head the entry (the first one in
@@ -36,8 +37,13 @@ export type Field<V> =
   | {
       key: string;
       placement: Placement;
-      /** Renders the editor for these values; `set` changes some of them. */
-      render: (values: V, set: (patch: Partial<V>) => void) => ReactNode;
+      /** Renders the editor for these values; `set` changes some of them,
+       * and `changed` says whether any differs from the initial ones. */
+      render: (
+        values: V,
+        set: (patch: Partial<V>) => void,
+        changed: boolean,
+      ) => ReactNode;
     };
 
 /**
@@ -134,7 +140,7 @@ export function EditDialog<V>({
 
   const render = (field: Field<V>) => {
     if ("render" in field) {
-      return <div key={field.key}>{field.render(values, set)}</div>;
+      return <div key={field.key}>{field.render(values, set, changed)}</div>;
     }
     return (
       <input
@@ -208,7 +214,7 @@ export function EditDialog<V>({
         <div className={styles.title}>{at("title")}</div>
         <div className={styles.body}>{at("body")}</div>
         {error && (
-          <p role="alert" className={styles.error}>
+          <p role="alert" className={lines.problem}>
             {error}
           </p>
         )}
@@ -216,11 +222,7 @@ export function EditDialog<V>({
           {asking && asking !== "delete" ? (
             <>
               <span className={styles.question}>Discard your changes?</span>
-              <button
-                type="button"
-                className={styles.danger}
-                onClick={asking.discard}
-              >
+              <button type="button" className="danger" onClick={asking.discard}>
                 Discard
               </button>
               <button
@@ -237,7 +239,7 @@ export function EditDialog<V>({
               <span className={styles.question}>This cannot be undone.</span>
               <button
                 type="button"
-                className={styles.danger}
+                className="danger"
                 disabled={busy}
                 onClick={() => {
                   if (onDelete) void run(onDelete);

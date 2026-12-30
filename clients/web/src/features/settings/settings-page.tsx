@@ -1,5 +1,6 @@
 import { useActionState, useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { Page } from "../../components/page";
 import { api } from "../../lib/api";
 import { useCommodities } from "../../lib/ledger";
 import { getDefaultCurrency, setDefaultCurrency } from "../../lib/preferences";
@@ -70,8 +71,7 @@ export function SettingsPage() {
   );
 
   return (
-    <section>
-      <h1>Settings</h1>
+    <Page title="Settings">
       <div className={styles.card}>
         <h2>Ledger API</h2>
         <p className={styles.hint}>
@@ -108,6 +108,6 @@ export function SettingsPage() {
         )}
       </div>
       {connected && <NewEntries />}
-    </section>
+    </Page>
   );
 }

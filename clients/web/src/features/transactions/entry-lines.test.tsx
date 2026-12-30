@@ -56,7 +56,37 @@ function misaligned(line: Element | null | undefined) {
 
 const lineOf = (input: Element | null) => input?.closest("[data-line]");
 
+/** The inputs whose placeholder is cut off by their own width. */
+function cutPlaceholders(dialog: Element) {
+  const canvas = document.createElement("canvas").getContext("2d");
+  if (!canvas) throw new Error("no canvas");
+  return [...dialog.querySelectorAll("input")]
+    .filter((input) => !input.value && input.placeholder)
+    .filter((input) => {
+      const style = getComputedStyle(input);
+      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const room =
+        input.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight);
+      return canvas.measureText(input.placeholder).width > room;
+    })
+    .map((input) => input.placeholder);
+}
+
 describe("Entry dialog lines", () => {
+  test("every placeholder fits its field, with no default currency", async () => {
+    addAccount("Assets:Bank");
+    const screen = await renderApp();
+    await screen.getByRole("button", { name: "New", exact: true }).click();
+    const transaction = screen.getByRole("dialog", { name: "New transaction" });
+    expect(cutPlaceholders(transaction.element())).toEqual([]);
+
+    await screen.getByRole("button", { name: "Balance" }).click();
+    const balance = screen.getByRole("dialog", { name: "New balance" });
+    expect(cutPlaceholders(balance.element())).toEqual([]);
+  });
+
   test("a posting's texts share one size and baseline", async () => {
     addAccount("Assets:Bank");
     const screen = await renderApp();

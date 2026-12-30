@@ -1,8 +1,16 @@
-import { useMemo } from "react";
+import { createContext, useMemo } from "react";
 import type { EntryKinds } from "../../components/edit-dialog";
+import { Picker, type PickerOptions } from "../../components/picker";
 import type { Account } from "../../lib/ledger";
-import { AccountPicker } from "./account-picker";
 import { accountOptionsFor } from "./edit";
+
+/** The accounts the journal's pickers offer: open on the date being edited,
+ * closed on it, and recently used. */
+export const AccountOptionsContext = createContext<PickerOptions>({
+  open: [],
+  closed: [],
+  recent: [],
+});
 
 /** What every entry dialog gets: `entry` to edit, or null for a new one on
  * `date`, and the accounts to pick from. */
@@ -36,7 +44,7 @@ export function AccountField({
     [accounts, date, recent],
   );
   return (
-    <AccountPicker
+    <Picker
       suggestOnFocus={false}
       aria-label="Account"
       placeholder="Account"

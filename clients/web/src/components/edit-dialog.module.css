@@ -6,16 +6,6 @@
   width: min(860px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   padding: 16px 13px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  box-shadow:
-    0 20px 50px rgb(16 16 24 / 0.16),
-    0 2px 6px rgb(16 16 24 / 0.05);
-}
-.dialog::backdrop {
-  background: rgb(16 16 24 / 0.25);
 }
 /* Borderless until hovered or focused. */
 .dialog input {
@@ -37,10 +27,7 @@
   min-height: 32px;
 }
 .top h2 {
-  margin: 0;
   padding-left: 11px;
-  font-size: 15px;
-  font-weight: 650;
 }
 /* A new entry: "New" and the kinds it can be, as one heading. */
 .heading {
@@ -80,13 +67,6 @@
 .body {
   margin-top: 10px;
 }
-.error {
-  margin: 12px 11px 0;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
 .footer {
   display: flex;
   align-items: center;
@@ -108,10 +88,4 @@
 .footer .delete {
   padding: 0 11px;
   color: var(--danger);
-}
-.danger,
-.danger:hover {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: #fff;
 }

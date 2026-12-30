@@ -11,11 +11,8 @@ import list from "../../components/list.module.css";
 import { cx } from "../../lib/cx";
 import { formatAmount, money } from "../../lib/format";
 import type { DoctorIssue } from "../../lib/ledger";
-import {
-  type AccountOptions,
-  AccountOptionsContext,
-  AccountPicker,
-} from "./account-picker";
+import { Picker, type PickerOptions } from "../../components/picker";
+import { AccountOptionsContext } from "./entry-fields";
 import { STORAGE_STATUS } from "./attachment-dialog";
 import { balanceOff } from "./balance-dialog";
 import { type Field } from "./edit";
@@ -85,7 +82,7 @@ function CellInput({
   label: string;
   initial: string;
   /** Pick from these accounts, for an account cell. */
-  picker?: AccountOptions | undefined;
+  picker?: PickerOptions | undefined;
   /** Called once with the value, or null when cancelled. */
   onDone: (value: string | null) => void;
 }) {
@@ -113,7 +110,7 @@ function CellInput({
   };
   if (!picker) return <input {...props} />;
   return (
-    <AccountPicker
+    <Picker
       {...props}
       options={picker}
       onPick={(input) => {

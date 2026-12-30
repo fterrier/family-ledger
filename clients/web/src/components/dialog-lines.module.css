@@ -4,8 +4,10 @@
  * (a field's 1px border and 10px padding), headings included.
  */
 .line {
+  /* Room for a currency, its placeholder included. */
+  --currency: 78px;
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) 190px 120px 120px 72px;
+  grid-template-columns: minmax(200px, 1fr) 210px 120px 120px 72px;
   gap: 8px;
   align-items: center;
   /* 38px inside the 1px rule: 32px fields 3px from each edge, on whole
@@ -49,9 +51,9 @@
 .head span {
   padding: 0 11px;
 }
-/* Over the numbers: the currency's 48px and the amount's 11px padding. */
+/* Over the numbers: the currency's width and the amount's 11px padding. */
 .head .right {
-  padding-right: 59px;
+  padding-right: calc(var(--currency) + 11px);
   text-align: right;
 }
 /* A line's own label, where a posting has its account. */
@@ -77,7 +79,7 @@
 }
 .money > :last-child {
   flex: none;
-  width: 48px;
+  width: var(--currency);
   color: var(--faint);
 }
 .money input:last-child {

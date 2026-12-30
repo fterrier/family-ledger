@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { money } from "./format";
+import { count, money } from "./format";
 
 test("formats amounts from their decimal text, losing no digit", () => {
   expect(money({ amount: "12345678901234.12345678", symbol: "CHF" })).toBe(
@@ -7,4 +7,10 @@ test("formats amounts from their decimal text, losing no digit", () => {
   );
   expect(money({ amount: "-1119.82", symbol: "CHF" })).toBe("-1,119.82 CHF");
   expect(money({ amount: "5", symbol: "VTI" })).toBe("5.00 VTI");
+});
+
+test("counts in the singular for one", () => {
+  expect(count(1, "transaction")).toBe("1 transaction");
+  expect(count(3, "account")).toBe("3 accounts");
+  expect(count(0, "issue")).toBe("0 issues");
 });

@@ -1,6 +1,6 @@
 import { AMOUNT } from "../../lib/format";
 import type { Account } from "../../lib/ledger";
-import type { AccountOptions } from "./account-picker";
+import type { PickerOptions } from "../../components/picker";
 import type { Posting, TxRow, Transaction } from "./rows";
 
 /** A field of a journal line, edited in place. */
@@ -60,7 +60,7 @@ export function accountOptionsFor(
   accounts: readonly Account[],
   date: string | undefined,
   recent: readonly string[],
-): AccountOptions {
+): PickerOptions {
   const open: string[] = [];
   const closed: string[] = [];
   for (const a of accounts) {
@@ -116,7 +116,7 @@ export function toEdit(
 export function toSplitAmount(posting: Posting, value: string): string | Error {
   const size = value.trim().replace(/^-/, "");
   if (!AMOUNT.test(size)) {
-    return new Error(`Enter an amount to split off, like 30, not "${value}".`);
+    return new Error("The amount to split off is a number, like 30.");
   }
   return posting.units.amount.startsWith("-") ? `-${size}` : size;
 }

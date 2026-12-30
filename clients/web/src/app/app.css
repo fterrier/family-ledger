@@ -124,6 +124,32 @@ button.ghost:hover {
   color: var(--text);
   background: var(--hover);
 }
+/* What confirms a deletion. */
+button.danger,
+button.danger:hover {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+
+/* Modal dialogs: one surface, shadow and backdrop. */
+dialog {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 20px 50px rgb(16 16 24 / 0.16),
+    0 2px 6px rgb(16 16 24 / 0.05);
+}
+dialog::backdrop {
+  background: rgb(16 16 24 / 0.25);
+}
+dialog h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
 
 /* A row of toggle buttons (aria-pressed), the pressed ones highlighted. */
 .segmented {

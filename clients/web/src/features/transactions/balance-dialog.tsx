@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { DialogLine, MoneyField } from "../../components/dialog-lines";
+import { LabelLine, MoneyField } from "../../components/dialog-lines";
 import styles from "../../components/dialog-lines.module.css";
 import { EditDialog, type Field } from "../../components/edit-dialog";
-import { cx } from "../../lib/cx";
 import { AMOUNT, formatAmount, money } from "../../lib/format";
 import type { Account, DoctorIssue } from "../../lib/ledger";
 import type { BalanceInput } from "./api";
@@ -98,12 +97,9 @@ export function BalanceDialog({
     {
       key: "amount",
       placement: "body",
-      render: (draft, set) => (
+      render: (draft, set, changed) => (
         <>
-          <DialogLine last>
-            <span className={cx(styles.text, styles.label)}>
-              Balance at the start of the day
-            </span>
+          <LabelLine label="Balance at the start of the day" last>
             <MoneyField
               amount={draft.amount}
               symbol={draft.symbol}
@@ -114,12 +110,10 @@ export function BalanceDialog({
                 set({ symbol });
               }}
             />
-          </DialogLine>
-          {entry &&
-            checked &&
-            JSON.stringify(draft) === JSON.stringify(initial) && (
-              <Check assertion={entry} issue={issue} />
-            )}
+          </LabelLine>
+          {entry && checked && !changed && (
+            <Check assertion={entry} issue={issue} />
+          )}
         </>
       ),
     },

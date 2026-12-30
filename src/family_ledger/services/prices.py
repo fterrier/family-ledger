@@ -18,6 +18,14 @@ from family_ledger.api.schemas import (
 from family_ledger.models import Price
 from family_ledger.services.errors import NotFoundError, commit_or_raise
 from family_ledger.services.etags import check_etag
+from family_ledger.services.filtering import (
+    Restriction,
+    Term,
+    date_condition,
+    invalid_filter,
+    parse_filter,
+    parse_order_by,
+)
 from family_ledger.services.identifiers import generate_resource_name
 from family_ledger.services.pagination import run_list_page
 from family_ledger.services.update_mask import apply_patch, parse_update_mask
@@ -162,14 +170,38 @@ def serialize_price(price: Price) -> PriceResource:
     )
 
 
+PRICE_FILTER_HELP = (
+    "Supported: price_date (= != < <= > >=, YYYY-MM-DD), base_symbol = VTI; terms joined with AND."
+)
+
+
+def _price_filter_clause(term: Term) -> Any:
+    if isinstance(term, Restriction) and term.field == "price_date":
+        return date_condition(Price.price_date, term)
+    if isinstance(term, Restriction) and term.field == "base_symbol" and term.op == "=":
+        return Price.base_symbol == term.value
+    raise invalid_filter(f"Unsupported filter term {term}. {PRICE_FILTER_HELP}")
+
+
 def list_prices_page(
-    session: Session, *, page_size: int | None, page_token: str | None
+    session: Session,
+    *,
+    page_size: int | None,
+    page_token: str | None,
+    filter: str | None = None,
+    order_by: str | None = None,
 ) -> ListPricesResponse:
+    """Lists prices; ``filter`` is an AIP-160 subset (see PRICE_FILTER_HELP)
+    and ``order_by`` is ``price_date [desc]``."""
+    clauses = [_price_filter_clause(term) for term in parse_filter(filter)]
+    ordering = parse_order_by(order_by, allowed={"price_date"})
+    query = select(Price).where(*clauses)
+    if ordering and ordering[0][1]:
+        query = query.order_by(Price.price_date.desc(), Price.name.desc())
+    else:
+        query = query.order_by(Price.price_date, Price.name)
     prices, next_page_token = run_list_page(
-        session,
-        select(Price).order_by(Price.price_date, Price.name),
-        page_size=page_size,
-        page_token=page_token,
+        session, query, page_size=page_size, page_token=page_token
     )
     return ListPricesResponse(
         prices=[serialize_price(p) for p in prices],

@@ -11,13 +11,16 @@ Supported filter grammar (anything else is rejected with ``invalid_filter``)::
 
 ``OR``, ``NOT``/``-`` and implicit AND (juxtaposed terms) are not supported.
 Which fields, operators and functions are allowed is decided by each List
-method; this module only parses.
+method; this module parses, and builds the conditions several List methods
+share (a date field).
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import date
+from typing import Any
 
 from family_ledger.services.errors import ValidationError
 
@@ -168,3 +171,27 @@ def parse_order_by(text: str | None, *, allowed: set[str]) -> list[tuple[str, bo
             )
         result.append((words[0], len(words) == 2))
     return result
+
+
+_DATE_OPS = {
+    "=": lambda c, v: c == v,
+    "!=": lambda c, v: c != v,
+    "<": lambda c, v: c < v,
+    "<=": lambda c, v: c <= v,
+    ">": lambda c, v: c > v,
+    ">=": lambda c, v: c >= v,
+}
+
+
+def date_condition(column: Any, restriction: Restriction) -> Any:
+    """The condition a restriction on a date field (``= != < <= > >=``, a
+    YYYY-MM-DD value) puts on its ``column``."""
+    if restriction.op not in _DATE_OPS:
+        raise invalid_filter(f"{restriction.field} does not support {restriction.op!r}.")
+    try:
+        value = date.fromisoformat(restriction.value)
+    except ValueError as exc:
+        raise invalid_filter(
+            f"{restriction.field} needs a YYYY-MM-DD date, not {restriction.value!r}."
+        ) from exc
+    return _DATE_OPS[restriction.op](column, value)

@@ -2126,6 +2126,10 @@ export interface operations {
       query?: {
         page_size?: number | null;
         page_token?: string | null;
+        /** @description AIP-160 filter (subset). Supported: price_date (= != < <= > >=, YYYY-MM-DD), base_symbol = VTI; terms joined with AND. */
+        filter?: string | null;
+        /** @description AIP-132 ordering: `price_date [desc]`. */
+        order_by?: string | null;
       };
       header?: {
         authorization?: string | null;

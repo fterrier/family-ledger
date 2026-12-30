@@ -35,6 +35,7 @@ from family_ledger.services.filtering import (
     Composite,
     Restriction,
     Term,
+    date_condition,
     invalid_filter,
     parse_filter,
     parse_order_by,
@@ -579,14 +580,6 @@ TRANSACTION_FILTER_HELP = (
     " posting matching several conditions, has_unassigned_postings(),"
     " in_last_import(); terms joined with AND."
 )
-_DATE_OPS = {
-    "=": lambda c, v: c == v,
-    "!=": lambda c, v: c != v,
-    "<": lambda c, v: c < v,
-    "<=": lambda c, v: c <= v,
-    ">": lambda c, v: c > v,
-    ">=": lambda c, v: c >= v,
-}
 
 
 def _unsupported(term: object) -> ValidationError:
@@ -631,15 +624,7 @@ def _transaction_filter_clause(term: Term) -> Any:
         matching = select(Posting.transaction_id).outerjoin(Posting.account).where(*conditions)
         return Transaction.id.in_(matching)
     if isinstance(term, Restriction) and term.field == "transaction_date":
-        if term.op not in _DATE_OPS:
-            raise _unsupported(f"transaction_date{term.op}")
-        try:
-            value = date.fromisoformat(term.value)
-        except ValueError as exc:
-            raise invalid_filter(
-                f"transaction_date needs a YYYY-MM-DD date, not {term.value!r}."
-            ) from exc
-        return _DATE_OPS[term.op](Transaction.transaction_date, value)
+        return date_condition(Transaction.transaction_date, term)
     raise _unsupported(term)
 
 

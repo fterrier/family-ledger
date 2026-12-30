@@ -131,3 +131,63 @@ def test_create_price_rejects_unknown_symbol() -> None:
 
     assert response.status_code == 400
     assert error_reason(response) == "COMMODITY_NOT_FOUND"
+
+
+def _add_price(client, day: str, base: str, amount: str, quote: str = "CHF") -> None:
+    response = client.post(
+        "/prices",
+        json={"price_date": day, "base_symbol": base, "quote": {"amount": amount, "symbol": quote}},
+    )
+    assert response.status_code == 201
+
+
+def test_list_prices_filters_by_commodity_and_date_newest_first() -> None:
+    client = make_client()
+    for symbol in ("CHF", "USD", "VTI"):
+        create_commodity(client, symbol)
+    _add_price(client, "2025-12-31", "VTI", "250")
+    _add_price(client, "2026-01-02", "VTI", "251")
+    _add_price(client, "2026-03-01", "VTI", "260")
+    _add_price(client, "2026-02-01", "USD", "0.9")
+
+    response = client.get(
+        "/prices",
+        params={
+            "filter": "base_symbol = VTI AND price_date >= 2026-01-01",
+            "order_by": "price_date desc",
+        },
+    )
+
+    assert response.status_code == 200
+    prices = response.json()["prices"]
+    assert [(p["price_date"], p["base_symbol"]) for p in prices] == [
+        ("2026-03-01", "VTI"),
+        ("2026-01-02", "VTI"),
+    ]
+
+
+def test_list_prices_oldest_first_by_default() -> None:
+    client = make_client()
+    for symbol in ("CHF", "USD"):
+        create_commodity(client, symbol)
+    _add_price(client, "2026-02-01", "USD", "0.9")
+    _add_price(client, "2026-01-01", "USD", "0.8")
+
+    prices = client.get("/prices").json()["prices"]
+
+    assert [p["price_date"] for p in prices] == ["2026-01-01", "2026-02-01"]
+
+
+def test_list_prices_rejects_what_it_cannot_filter_or_order_by() -> None:
+    client = make_client()
+
+    unknown_field = client.get("/prices", params={"filter": "quote.amount > 1"})
+    bad_date = client.get("/prices", params={"filter": "price_date >= soon"})
+    bad_order = client.get("/prices", params={"order_by": "base_symbol"})
+
+    assert unknown_field.status_code == 400
+    assert error_reason(unknown_field) == "INVALID_FILTER"
+    assert bad_date.status_code == 400
+    assert error_reason(bad_date) == "INVALID_FILTER"
+    assert bad_order.status_code == 400
+    assert error_reason(bad_order) == "INVALID_ORDER_BY"

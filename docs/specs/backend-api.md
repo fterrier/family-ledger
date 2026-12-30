@@ -178,10 +178,17 @@ Transactions carry an `etag` like every resource (see [Versions](#versions-etags
 
 ## Prices
 
+- `GET /prices`
 - `POST /prices`
 - `GET /prices/{price}`
+- `PATCH /prices/{price}`
+- `DELETE /prices/{price}`
 
-There is currently no `GET /prices` list endpoint.
+`GET /prices` takes an AIP-160 `filter` and an AIP-132 `order_by`, with the
+same grammar as `GET /transactions`: `price_date` (`= != < <= > >=`,
+`YYYY-MM-DD`) and `base_symbol = VTI`, joined with `AND`. `order_by` is
+`price_date` (default, oldest first) or `price_date desc`; ties are broken by
+resource name. Anything else is `400 INVALID_FILTER` or `400 INVALID_ORDER_BY`.
 
 ## Balance Assertions
 
@@ -288,5 +295,3 @@ The service merges stored config with the one-off override, validates the merged
 The current backend does not expose:
 
 - an HTTP Beancount export endpoint (export is CLI-only via `export-beancount`)
-- a `GET /prices` list endpoint
-- price update or delete routes

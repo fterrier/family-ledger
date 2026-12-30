@@ -7,9 +7,10 @@ import {
   useRef,
 } from "react";
 import { RowButton } from "../../components/list";
+import { Money } from "../../components/money";
 import list from "../../components/list.module.css";
 import { cx } from "../../lib/cx";
-import { formatAmount, money } from "../../lib/format";
+import { money } from "../../lib/format";
 import type { DoctorIssue } from "../../lib/ledger";
 import { Picker, type PickerOptions } from "../../components/picker";
 import { AccountOptionsContext } from "./entry-fields";
@@ -48,16 +49,6 @@ function GridRow({
     >
       {children}
     </div>
-  );
-}
-
-/** An amount and its currency, as journal lines show them. */
-function Money({ amount, symbol }: { amount: string; symbol: string }) {
-  return (
-    <>
-      <span>{formatAmount(amount)}</span>{" "}
-      <span className={styles.symbol}>{symbol}</span>
-    </>
   );
 }
 

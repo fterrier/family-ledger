@@ -2,6 +2,10 @@ import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
 import styles from "./list.module.css";
 
+/** A column's header: its label, and the class its cells share (such as
+ * an amount column's). */
+type Header = string | { label: string; className: string | undefined };
+
 /** A page's list: its column `headers` on top (and one over the rows'
  * actions), a `status` while there are no rows to show, then the rows
  * (ListRow). `columns` is the class that sizes its columns. */
@@ -17,7 +21,7 @@ export function List({
   /** Rows nested in rows (ListRow `level`). */
   tree?: boolean;
   columns: string | undefined;
-  headers: readonly string[];
+  headers: readonly Header[];
   status: string | null;
   children: ReactNode;
 }) {
@@ -29,11 +33,15 @@ export function List({
     >
       <div role="rowgroup" className={styles.head}>
         <div role="row" className={cx(styles.row, columns)}>
-          {headers.map((header) => (
-            <span key={header} role="columnheader">
-              {header}
-            </span>
-          ))}
+          {headers.map((header) => {
+            const { label, className } =
+              typeof header === "string" ? { label: header } : header;
+            return (
+              <span key={label} role="columnheader" className={className}>
+                {label}
+              </span>
+            );
+          })}
           <span role="columnheader" />
         </div>
       </div>

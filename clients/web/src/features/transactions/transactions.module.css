@@ -19,20 +19,7 @@
 
 /* Toolbar */
 .toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.field {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.field input {
-  color: var(--text);
+  composes: toolbar from "../../components/filters.module.css";
 }
 .search {
   width: 240px;
@@ -239,14 +226,7 @@
   color: var(--faint);
 }
 .amount {
-  text-align: end;
-  font-weight: 560;
-}
-.symbol {
-  margin-left: 4px;
-  color: var(--faint);
-  font-size: 12px;
-  font-weight: 500;
+  composes: amount from "../../components/money.module.css";
 }
 .editable {
   margin: 0 -4px;

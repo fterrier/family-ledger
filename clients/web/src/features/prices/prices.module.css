@@ -1,0 +1,6 @@
+.columns {
+  grid-template-columns: 104px minmax(160px, 1fr) 200px 128px;
+}
+.search {
+  width: 160px;
+}

@@ -2,6 +2,7 @@ import type { components } from "../../lib/api-schema";
 
 type Transaction = components["schemas"]["TransactionResource"];
 type Posting = components["schemas"]["PostingPayload"];
+type Price = components["schemas"]["PriceResource"];
 type Test<T> = (item: T) => boolean;
 
 /** The subset of the API's AIP-160 transaction filter that the fake ledger
@@ -76,4 +77,24 @@ function postingTerm(text: string): Test<Posting> {
     return (p) => p.units.symbol === symbol;
   }
   throw new Error(`Unsupported posting filter term: ${text}`);
+}
+
+/** The API's price filter (`base_symbol = "X"`, `price_date` compared to a
+ * date), as the fake ledger understands it; anything else throws. */
+export function priceFilter(filter: string | null): Test<Price> {
+  const tests = splitAnd(filter ?? "").map((text): Test<Price> => {
+    let m = new RegExp(`^base_symbol = ${VALUE}$`).exec(text);
+    if (m) {
+      const symbol = unquote(m[1] ?? "");
+      return (p) => p.base_symbol === symbol;
+    }
+    m = new RegExp(`^price_date (>=|<=) ${VALUE}$`).exec(text);
+    if (m) {
+      const [, op, value = ""] = m;
+      return (p) =>
+        op === ">=" ? p.price_date >= value : p.price_date <= value;
+    }
+    throw new Error(`Unsupported price filter term: ${text}`);
+  });
+  return (p) => tests.every((test) => test(p));
 }

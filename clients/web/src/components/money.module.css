@@ -1,0 +1,11 @@
+/* An amount column: right-aligned, the currency quieter. */
+.amount {
+  text-align: end;
+  font-weight: 560;
+}
+.symbol {
+  margin-left: 4px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 500;
+}

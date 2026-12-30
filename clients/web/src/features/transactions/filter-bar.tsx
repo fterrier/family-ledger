@@ -1,36 +1,21 @@
 import { useContext, useMemo } from "react";
-import { useSearchParams } from "react-router";
-import { count } from "../../lib/format";
-import { FILTER_KEYS, type Filters, KINDS, shownKinds } from "./filter";
+import {
+  ClearFilters,
+  DateRange,
+  FilterField,
+  FilterInput,
+  useUrlFilters,
+} from "../../components/filters";
+import filterStyles from "../../components/filters.module.css";
 import { Picker } from "../../components/picker";
+import { count } from "../../lib/format";
 import { AccountOptionsContext } from "./entry-fields";
+import { FILTER_KEYS, type Filters, KINDS, shownKinds } from "./filter";
 import styles from "./transactions.module.css";
 
-type SetFilters = (patch: Filters) => void;
-
-export function useFilters(): [Filters, SetFilters] {
-  const [params, setParams] = useSearchParams();
-  const filters = Object.fromEntries(
-    FILTER_KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)]] : [])),
-  ) as Filters;
-  const setFilters: SetFilters = (patch) => {
-    setParams(
-      (prev) => {
-        for (const [key, value] of Object.entries(patch)) {
-          if (value) prev.set(key, value);
-          else prev.delete(key);
-        }
-        return prev;
-      },
-      { replace: true },
-    );
-  };
-  return [filters, setFilters];
-}
+export const useFilters = () => useUrlFilters(FILTER_KEYS);
 
 const UNASSIGNED = "Unassigned";
-const thisYear = new Date().getFullYear();
-const YEARS = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3].map(String);
 
 export function FilterBar({
   filters,
@@ -38,7 +23,7 @@ export function FilterBar({
   issueCount,
 }: {
   filters: Filters;
-  setFilters: SetFilters;
+  setFilters: (patch: Filters) => void;
   /** How many entries the doctor flagged, once it has run. */
   issueCount: number | undefined;
 }) {
@@ -51,55 +36,14 @@ export function FilterBar({
     }),
     [accountOptions],
   );
-  const field = (
-    key: keyof Filters,
-    label: string,
-    props: {
-      type?: string;
-      className?: string | undefined;
-      placeholder?: string;
-    } = {},
-  ) => (
-    <label className={styles.field}>
-      {label}
-      <input
-        {...props}
-        value={filters[key] ?? ""}
-        onChange={(e) => {
-          setFilters({ [key]: e.target.value.trim() });
-        }}
-      />
-    </label>
-  );
   return (
     <div role="search" aria-label="Filters" className={styles.toolbar}>
-      <div className="segmented">
-        {YEARS.map((year) => {
-          const active =
-            filters.from_date === `${year}-01-01` &&
-            filters.to_date === `${year}-12-31`;
-          return (
-            <button
-              key={year}
-              type="button"
-              aria-pressed={active}
-              onClick={() => {
-                setFilters(
-                  active
-                    ? { from_date: "", to_date: "" }
-                    : { from_date: `${year}-01-01`, to_date: `${year}-12-31` },
-                );
-              }}
-            >
-              {year}
-            </button>
-          );
-        })}
-      </div>
-      {field("from_date", "From", { type: "date" })}
-      {field("to_date", "To", { type: "date" })}
-      <label className={styles.field}>
-        Account
+      <DateRange
+        from_date={filters.from_date}
+        to_date={filters.to_date}
+        onChange={setFilters}
+      />
+      <FilterField label="Account">
         <Picker
           // Named explicitly: the label also holds the option list.
           aria-label="Account"
@@ -116,12 +60,17 @@ export function FilterBar({
             );
           }}
         />
-      </label>
-      {field("currency", "Currency", {
-        className: styles.currency,
-        placeholder: "Any",
-      })}
-      <div className={styles.field}>
+      </FilterField>
+      <FilterInput
+        label="Currency"
+        className={styles.currency}
+        placeholder="Any"
+        value={filters.currency}
+        onValue={(currency) => {
+          setFilters({ currency });
+        }}
+      />
+      <div className={filterStyles.field}>
         Show
         <div role="group" aria-label="Show" className="segmented">
           {KINDS.map(([kind, label]) => {
@@ -161,17 +110,12 @@ export function FilterBar({
           {count(issueCount ?? 0, "issue")}
         </button>
       )}
-      {Object.keys(filters).length > 0 && (
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => {
-            setFilters(Object.fromEntries(FILTER_KEYS.map((key) => [key, ""])));
-          }}
-        >
-          Clear
-        </button>
-      )}
+      <ClearFilters
+        active={Object.keys(filters).length > 0}
+        onClear={() => {
+          setFilters(Object.fromEntries(FILTER_KEYS.map((key) => [key, ""])));
+        }}
+      />
     </div>
   );
 }

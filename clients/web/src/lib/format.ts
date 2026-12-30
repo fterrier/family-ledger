@@ -17,3 +17,7 @@ export const money = (m: { amount: string; symbol: string }) =>
 /** A count and what it counts, in the singular for one: "3 accounts". */
 export const count = (n: number, one: string, many = `${one}s`) =>
   `${String(n)} ${n === 1 ? one : many}`;
+
+/** A count of the rows loaded so far: "100+ prices" while more remain. */
+export const countLoaded = (n: number, more: boolean, one: string) =>
+  more ? `${String(n)}+ ${one}s` : count(n, one);

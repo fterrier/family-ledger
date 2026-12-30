@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { count, money } from "./format";
+import { count, countLoaded, money } from "./format";
 
 test("formats amounts from their decimal text, losing no digit", () => {
   expect(money({ amount: "12345678901234.12345678", symbol: "CHF" })).toBe(
@@ -14,4 +14,9 @@ test("counts in the singular for one", () => {
   expect(count(3, "account")).toBe("3 accounts");
   expect(count(0, "issue")).toBe("0 issues");
   expect(count(2, "commodity", "commodities")).toBe("2 commodities");
+});
+
+test("a count of what is loaded so far says there is more", () => {
+  expect(countLoaded(100, true, "price")).toBe("100+ prices");
+  expect(countLoaded(1, false, "price")).toBe("1 price");
 });

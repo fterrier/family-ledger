@@ -106,8 +106,8 @@ The project layout follows the feature-based structure of
 clients/web/
   src/
     app/          # router, routes, AppProvider (QueryClient, router, toasts)
-    features/     # transactions/ (the ledger), accounts/, settings/; each imports only shared code
-    components/   # shared UI: page, list, picker, edit dialog and its lines
+    features/     # transactions/ (the ledger), accounts/, commodities/, prices/, settings/; each imports only shared code
+    components/   # shared UI: page, list, filters, money, picker, edit dialog and its lines
     lib/          # api client, the shared resources (ledger.ts), formatting, fuzzy matching
     testing/      # test-utils (renderApp), MSW handlers, in-memory fake ledger, data generators
   e2e/            # Playwright end-to-end tests
@@ -411,6 +411,13 @@ the server, following AIP conventions:
   title, the ticker on a line), which also deletes after confirming. Accounts
   and commodities share one list (`components/list`: List, ListRow,
   RowButton).
+- **Prices page** (done): the prices, newest first (`GET /prices` with
+  `order_by=price_date desc`), 100 at a time, the next page loading as the
+  list scrolls to its end; filtered on the server by commodity
+  (`base_symbol`) and dates, with the ledger's date filter (year buttons,
+  From, To: `components/filters`). **New** (today, in the default
+  currency) and a row's **Edit** open the entry dialog: the commodity as
+  the title, the date in the corner, the price of one unit on a line.
 - **Phase 3, reporting**: net worth and cash-flow dashboards and per-account charts
   via `POST /ledger:query` (reusing the query shapes from the mobile client)
 - **Sheets retirement**: once the web client covers daily use, decide whether to

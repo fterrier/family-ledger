@@ -7,12 +7,14 @@ type BalanceAssertion = components["schemas"]["BalanceAssertionResource"];
 type DoctorIssue = components["schemas"]["DoctorIssue"];
 type Attachment = components["schemas"]["AttachmentResource"];
 type Commodity = components["schemas"]["CommodityResource"];
+type Price = components["schemas"]["PriceResource"];
 
 /** In-memory stand-in for the ledger behind the API, reset before each test.
  * Doctor issues are not computed: tests set the issues the doctor reports. */
 export const ledger = {
   accounts: [] as Account[],
   commodities: [] as Commodity[],
+  prices: [] as Price[],
   transactions: [] as Transaction[],
   balanceAssertions: [] as BalanceAssertion[],
   attachments: [] as Attachment[],
@@ -24,11 +26,30 @@ export const ledger = {
 export function resetLedger(): void {
   ledger.accounts = [];
   ledger.commodities = [];
+  ledger.prices = [];
   ledger.transactions = [];
   ledger.balanceAssertions = [];
   ledger.attachments = [];
   ledger.issues = [];
   ledger.uploads = [];
+}
+
+/** Adds the price of one `base` in `quote` on `date`. */
+export function addPrice(
+  date: string,
+  base: string,
+  amount: string,
+  quote = "CHF",
+): Price {
+  const price: Price = {
+    ...VERSION,
+    name: `prices/prc_${String(ledger.prices.length + 1)}`,
+    price_date: date,
+    base_symbol: base,
+    quote: { amount, symbol: quote },
+  };
+  ledger.prices.push(price);
+  return price;
 }
 
 export function addCommodity(

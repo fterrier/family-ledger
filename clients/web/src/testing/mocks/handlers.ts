@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 import type { components } from "../../lib/api-schema";
-import { transactionFilter } from "./filter";
+import { priceFilter, transactionFilter } from "./filter";
 import { VERSION } from "../version";
 import { ledger } from "./ledger";
 
@@ -334,6 +334,7 @@ export const handlers = [
   ...entries("balanceAssertions", "bal"),
   ...entries("attachments", "att"),
   ...entries("commodities", "com"),
+  ...entries("prices", "prc"),
 
   // Like the server: any status goes back to being stored.
   http.post(/\/api\/attachments\/([^/]+):upload$/, async ({ request }) => {
@@ -388,6 +389,31 @@ export const handlers = [
     });
   }),
 
+  // Filtered and ordered as the server does: by date, then name.
+  http.get("/api/prices", ({ request }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const params = new URL(request.url).searchParams;
+    let matches;
+    try {
+      matches = priceFilter(params.get("filter"));
+    } catch (error) {
+      return invalidArgument("invalid_filter", String(error));
+    }
+    const prices = ledger.prices
+      .filter(matches)
+      .toSorted(
+        (a, b) =>
+          a.price_date.localeCompare(b.price_date) ||
+          a.name.localeCompare(b.name),
+      );
+    if (params.get("order_by") === "price_date desc") prices.reverse();
+    const { items, next_page_token } = page(prices, params);
+    return HttpResponse.json<Schemas["ListPricesResponse"]>({
+      prices: items,
+      next_page_token,
+    });
+  }),
+
   // A regex: in a path string, ":doctor" would be read as a parameter.
   http.post(/\/api\/ledger:doctor$/, ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();
@@ -400,7 +426,8 @@ export const handlers = [
 /** Create, update (with the mask) and delete, as the server does for an
  * entity in `collection` other than transactions. */
 function entries(
-  collection: "accounts" | "balanceAssertions" | "attachments" | "commodities",
+  collection:
+    "accounts" | "balanceAssertions" | "attachments" | "commodities" | "prices",
   id: string,
 ) {
   type Entry = { name: string; etag: string };

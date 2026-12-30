@@ -4,7 +4,7 @@ import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
 import { errorMessage } from "../../lib/api";
 import { cx } from "../../lib/cx";
-import { count } from "../../lib/format";
+import { countLoaded } from "../../lib/format";
 import { type Account, useAccounts, useDoctorIssues } from "../../lib/ledger";
 import { getDefaultCurrency } from "../../lib/preferences";
 import { AccountOptionsContext } from "./entry-fields";
@@ -372,9 +372,7 @@ export function TransactionsPage() {
         count={
           showTransactions &&
           query.isSuccess &&
-          (hasNextPage
-            ? `${String(transactions.length)}+ transactions`
-            : count(transactions.length, "transaction"))
+          countLoaded(transactions.length, hasNextPage, "transaction")
         }
         actions={
           <button

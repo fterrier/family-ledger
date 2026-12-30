@@ -219,7 +219,7 @@ describe("Saving safely", () => {
       .element(screen.getByText("Enter to save · Esc to cancel"))
       .toBeVisible();
     await screen.getByLabelText("Edit payee").fill("Oops");
-    await screen.getByRole("heading", { name: "Transactions" }).click();
+    await screen.getByRole("heading", { name: "Ledger" }).click();
 
     await expect
       .element(screen.getByLabelText("Edit payee"))

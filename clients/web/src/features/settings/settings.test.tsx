@@ -22,7 +22,7 @@ describe("Settings", () => {
     await screen.getByRole("button", { name: "Connect" }).click();
 
     await expect
-      .element(screen.getByRole("heading", { name: "Transactions" }))
+      .element(screen.getByRole("heading", { name: "Ledger" }))
       .toBeVisible();
     expect(getToken()).toBe(TEST_TOKEN);
   });

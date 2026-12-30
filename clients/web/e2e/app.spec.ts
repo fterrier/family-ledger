@@ -79,7 +79,7 @@ test("connecting with the API token opens the journal", async ({ page }) => {
   await page.getByRole("button", { name: "Connect" }).click();
 
   await expect(
-    page.getByRole("heading", { name: "Transactions" }),
+    page.getByRole("heading", { name: "Ledger" }),
   ).toBeVisible();
 });
 

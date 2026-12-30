@@ -377,7 +377,7 @@ export function TransactionsPage() {
   return (
     <AccountOptionsContext value={accountOptions}>
       <Page
-        title="Transactions"
+        title="Ledger"
         count={
           showTransactions &&
           query.isSuccess &&

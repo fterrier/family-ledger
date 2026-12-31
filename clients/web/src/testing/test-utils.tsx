@@ -44,7 +44,8 @@ export function renderApp({
   if (token === null) clearToken();
   else setToken(token);
   const queryClient = createQueryClient();
-  queryClient.setDefaultOptions({ queries: { retry: false } });
+  const { queries } = queryClient.getDefaultOptions();
+  queryClient.setDefaultOptions({ queries: { ...queries, retry: false } });
   return render(
     <AppProvider queryClient={queryClient}>
       <MemoryRouter initialEntries={[url]}>

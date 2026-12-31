@@ -53,7 +53,38 @@ async function connect(page: Page, url = "/") {
     localStorage.setItem("family-ledger.api-token", token);
     localStorage.setItem("family-ledger.default-currency", "CHF");
   }, TOKEN);
+  // An edit names an account only once the whole list is in: its last page.
+  const accounts = page.waitForResponse(
+    async (response) =>
+      new URL(response.url()).pathname === "/api/accounts" &&
+      response.request().method() === "GET" &&
+      !((await response.json()) as { next_page_token?: string | null })
+        .next_page_token,
+  );
   await page.goto(url);
+  await accounts;
+}
+
+/** Every entry of a collection, page after page (a page holds 100). */
+async function listAll<T>(
+  request: APIRequestContext,
+  collection: string,
+): Promise<T[]> {
+  const entries: T[] = [];
+  let pageToken: string | undefined;
+  do {
+    const response = await request.get(`/api/${collection}`, {
+      headers: auth,
+      params: pageToken ? { page_token: pageToken } : {},
+    });
+    const body = (await response.json()) as Record<string, unknown> & {
+      next_page_token?: string | null;
+    };
+    const key = Object.keys(body).find((k) => Array.isArray(body[k]));
+    entries.push(...((key ? body[key] : []) as T[]));
+    pageToken = body.next_page_token ?? undefined;
+  } while (pageToken);
+  return entries;
 }
 
 test.beforeEach(({ page }) => {
@@ -188,16 +219,10 @@ test("a balance is created, edited and deleted on the server", async ({
   await seedTransaction(request, `Seed ${run}`, "2096-01-01");
   const account = `Assets:E2E${run}:Bank2096`;
   const balances = async () => {
-    const response = await request.get("/api/balanceAssertions", {
-      headers: auth,
-      params: { page_size: 1000 },
-    });
-    const { balance_assertions } = (await response.json()) as {
-      balance_assertions: {
-        assertion_date: string;
-        amount: { amount: string; symbol: string };
-      }[];
-    };
+    const balance_assertions = await listAll<{
+      assertion_date: string;
+      amount: { amount: string; symbol: string };
+    }>(request, "balanceAssertions");
     return balance_assertions
       .filter((b) => b.assertion_date === "2096-01-02")
       .map((b) => b.amount);
@@ -260,13 +285,7 @@ test("an account is created and closed on the server", async ({
   await edited.getByRole("button", { name: "Save" }).click();
   await expect(edited).toBeHidden();
 
-  const response = await request.get("/api/accounts", {
-    headers: auth,
-    params: { page_size: 1000 },
-  });
-  const { accounts } = (await response.json()) as {
-    accounts: { account_name: string }[];
-  };
+  const accounts = await listAll<{ account_name: string }>(request, "accounts");
   expect(accounts.find((a) => a.account_name === name)).toMatchObject({
     effective_start_date: "2096-01-01",
     effective_end_date: "2096-12-31",

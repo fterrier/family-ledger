@@ -1,4 +1,4 @@
-import { focusManager } from "@tanstack/react-query";
+import { focusManager, onlineManager } from "@tanstack/react-query";
 import { http } from "msw";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -207,12 +207,9 @@ describe("An edited entry", () => {
       .toHaveAttribute("title", KEPT);
     const lists = requests("GET", /^\/transactions$/);
 
-    // Back to the window: its lists load again.
-    focusManager.setFocused(false);
-    focusManager.setFocused(true);
-    onTestFinished(() => {
-      focusManager.setFocused(undefined);
-    });
+    // Back online: its lists load again.
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
 
     await expect.poll(() => lists.length).toBeGreaterThan(0);
     await expect
@@ -243,6 +240,22 @@ describe("An edited entry", () => {
     await expect.poll(() => doctor.length).toBe(1);
     await expect.element(screen.getByText("Finer")).toBeVisible();
     expect(lists).toEqual([]);
+  });
+
+  test("coming back to the window loads nothing again", async () => {
+    seed();
+    const screen = await renderApp();
+    await expect.element(screen.getByText("Fine")).toBeVisible();
+    const loads = requests("GET", /.*/);
+
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    onTestFinished(() => {
+      focusManager.setFocused(undefined);
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(loads).toEqual([]);
   });
 
   test("a filter change lets it go", async () => {

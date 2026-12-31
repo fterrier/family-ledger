@@ -349,6 +349,38 @@ test("scrolling to the end of the journal loads the next page", async ({
   await expect(page.getByText("110 transactions")).toBeVisible();
 });
 
+test("after an edit in its dialog, scrolling still loads the next page", async ({
+  page,
+  request,
+}) => {
+  const group = `Assets:E2E${run}:Edited`;
+  const { bank, food } = await accountsOf(request, group);
+  for (let i = 0; i < 110; i++) {
+    const day = new Date(Date.UTC(2094, 0, 1 + i)).toISOString().slice(0, 10);
+    await spend(request, bank, food, `Edited ${String(i)} ${run}`, day);
+  }
+  await connect(page, `/?account_name=${group}`);
+  await expect(page.getByText("100+ transactions")).toBeVisible();
+  const grid = page.getByRole("grid", { name: "Transactions" });
+
+  await grid
+    .getByRole("row", { name: new RegExp(`Edited 109 ${run}`) })
+    .hover();
+  await grid
+    .getByRole("row", { name: new RegExp(`Edited 109 ${run}`) })
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Payee").fill(`Renamed ${run}`);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await grid.evaluate((g) => {
+    g.scrollTop = g.scrollHeight;
+  });
+
+  await expect(page.getByText("110 transactions")).toBeVisible();
+});
+
 test("a picked account shows at once, even behind another save", async ({
   page,
   request,

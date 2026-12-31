@@ -341,9 +341,12 @@ after a confirmation.
   over payee/narration among loaded rows
 - **issues filter**, showing the number of entries the doctor flagged: only
   those (`issues=1`), combinable with the other filters
-- **paged loading**: pages fetched with `page_token`, the next one once the end
-  of the list scrolls into view (`useLoadMore`, as for prices); every loaded
-  line drawn
+- **paged loading**: pages fetched with `page_token`, the next one once the
+  list is scrolled within 200px of its end (`useLoadMore`, as for prices: the
+  list's own scroll events, checked again after each page); every loaded
+  line drawn. An entry whose saved date falls past the loaded pages waits
+  for its page; Refresh loads a list afresh (its cached pages are from
+  before the writes)
 - **journal lines** with inline, optimistic editing (see
   [Journal Display Model](#journal-display-model))
 - **account picker** (posting accounts, the account filter): each

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { List, ListRow, RowButton } from "../../components/list";
 import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
@@ -16,7 +16,14 @@ export function CommoditiesPage() {
   const [opened, setOpened] = useState<{ commodity: Commodity | null } | null>(
     null,
   );
-  const rows = commodities.data ?? [];
+  // By symbol: a new one takes its place.
+  const rows = useMemo(
+    () =>
+      [...(commodities.data ?? [])].sort((a, b) =>
+        a.symbol.localeCompare(b.symbol),
+      ),
+    [commodities.data],
+  );
 
   return (
     <Page

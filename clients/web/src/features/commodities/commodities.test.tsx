@@ -73,6 +73,29 @@ describe("Commodities", () => {
     await expect.element(row(screen, "EUR")).toBeVisible();
   });
 
+  test("a new commodity takes its place by symbol", async () => {
+    addCommodity("AAPL");
+    addCommodity("VT");
+    const screen = await renderApp({ url: "/commodities" });
+
+    await screen.getByRole("button", { name: "New", exact: true }).click();
+    const create = dialog(screen, "New commodity");
+    await create.getByLabelText("Symbol").fill("CHF");
+    await create.getByRole("button", { name: "Create" }).click();
+    await expect.element(create).not.toBeInTheDocument();
+
+    await expect
+      .poll(() =>
+        screen
+          .getByRole("grid", { name: "Commodities" })
+          .getByRole("row")
+          .elements()
+          .slice(1)
+          .map((r) => r.querySelector('[role="gridcell"]')?.textContent),
+      )
+      .toEqual(["AAPL", "CHF", "VT"]);
+  });
+
   test("a commodity is deleted after confirming", async () => {
     addCommodity("CHF");
     addCommodity("OLD");

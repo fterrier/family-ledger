@@ -15,12 +15,14 @@ import { useCallback, useLayoutEffect, useMemo } from "react";
 type Named = { name: string; etag?: string };
 
 /** A written entry: what it shows (none: deleted), the server's last
- * version of it, and the saves of it still on their way. */
+ * version of it, and the saves of it still on their way. `hidden`: let go
+ * while a save was on its way, its answer only updates the lists. */
 type Written = {
   collection: string;
   shown: Named | null;
   confirmed: Named | undefined;
   pending: number;
+  hidden?: true;
 };
 type Kept = ReadonlyMap<string, Written>;
 
@@ -37,9 +39,20 @@ export const etagOf = (
   entry: { name: string; etag: string },
 ): string => keptOf(queryClient).get(entry.name)?.confirmed?.etag ?? entry.etag;
 
+/** A collection loaded whole, with `name` replaced by `entry` (none:
+ * taken out), or `entry` added; a paged list is left as loaded. */
+function patched(data: unknown, name: string, entry: Named | null): unknown {
+  if (!Array.isArray(data)) return data;
+  const list = data as Named[];
+  if (!entry) return list.filter((e) => e.name !== name);
+  return list.some((e) => e.name === name)
+    ? list.map((e) => (e.name === name ? entry : e))
+    : [...list, entry];
+}
+
 /**
- * What every write reports, by its collection (the query key of its list:
- * "transactions", "accounts"…). A collection loaded whole has its entry
+ * What every write reports, by its collection (the query key of its lists:
+ * "transactions", "accounts"…). A collection loaded whole has the entry
  * replaced in place, for every page that uses it; the doctor's issues
  * reload after each answer.
  */
@@ -57,21 +70,16 @@ export function useWritten() {
       return next;
     });
   };
-  /** The collection loaded whole, with `name` replaced by `entry` (none:
-   * taken out), or `entry` added. */
-  const inPlace = (collection: string, name: string, entry: Named | null) => {
-    queryClient.setQueryData([collection], (list: unknown) => {
-      if (!Array.isArray(list)) return list;
-      const entries = list as Named[];
-      if (!entry) return entries.filter((e) => e.name !== name);
-      return entries.some((e) => e.name === name)
-        ? entries.map((e) => (e.name === name ? entry : e))
-        : [...entries, entry];
-    });
-  };
   const answered = (collection: string, name: string, entry: Named | null) => {
     update(name, (written) => {
       const pending = Math.max(0, (written?.pending ?? 0) - 1);
+      if (written?.hidden) {
+        // Let go meanwhile: its lists load again, with it as saved.
+        void queryClient.invalidateQueries({ queryKey: [collection] });
+        return pending > 0
+          ? { ...written, confirmed: entry ?? undefined, pending }
+          : undefined;
+      }
       return {
         collection,
         // A later edit still on its way shows until it is answered.
@@ -80,7 +88,9 @@ export function useWritten() {
         pending,
       };
     });
-    inPlace(collection, name, entry);
+    queryClient.setQueryData([collection], (data: unknown) =>
+      patched(data, name, entry),
+    );
     void queryClient.invalidateQueries({ queryKey: ["doctor"] });
   };
   return {
@@ -104,7 +114,7 @@ export function useWritten() {
      * (`conflict`), the entry's list reloads to show the current one. */
     failed(collection: string, name: string, conflict = false) {
       update(name, (written) =>
-        written?.confirmed && !conflict
+        written?.confirmed && !written.hidden && !conflict
           ? { ...written, shown: written.confirmed, pending: 0 }
           : undefined,
       );
@@ -117,8 +127,9 @@ export function useWritten() {
 
 /**
  * The entries written since the page opened or its `filters` last changed:
- * `over` lays them over a list; `refresh` lets them go and reloads their
- * lists. Under filters, every entry written is marked.
+ * `over` lays them over a list; `refresh` lets them go and loads their
+ * paged lists afresh (a collection loaded whole already has them). Under
+ * filters, every entry written is marked.
  */
 export function useKept(filters: object) {
   const queryClient = useQueryClient();
@@ -131,12 +142,20 @@ export function useKept(filters: object) {
   const filterKey = JSON.stringify(filters);
   const filtered = Object.keys(filters).length > 0;
   const refresh = useCallback(() => {
-    const collections = new Set(
-      [...keptOf(queryClient).values()].map((w) => w.collection),
+    const kept = keptOf(queryClient);
+    if (kept.size === 0) return;
+    const collections = new Set([...kept.values()].map((w) => w.collection));
+    // A save still on its way is answered out of view.
+    const pending = [...kept].flatMap(([name, w]): [string, Written][] =>
+      w.pending > 0 ? [[name, { ...w, hidden: true }]] : [],
     );
-    queryClient.setQueryData(KEY, NONE);
+    queryClient.setQueryData<Kept>(KEY, new Map(pending));
+    // Their cached pages are as loaded before the writes: not shown again.
     for (const collection of collections) {
-      void queryClient.invalidateQueries({ queryKey: [collection] });
+      void queryClient.resetQueries({
+        queryKey: [collection],
+        predicate: (query) => !Array.isArray(query.state.data),
+      });
     }
   }, [queryClient]);
   // Before the page paints with its new filters.
@@ -158,11 +177,13 @@ export function useKept(filters: object) {
         complete: boolean,
       ): { entries: readonly T[]; marked: ReadonlySet<string> } {
         const written = new Map(
-          [...data].filter(([, w]) => w.collection === collection),
+          [...data].filter(([, w]) => w.collection === collection && !w.hidden),
         );
-        if (written.size === 0) return { entries: list, marked: NO_NAMES };
+        // One moved to a later page is in two of them until reloaded.
+        const names = new Set<string>();
+        list = list.filter((e) => !names.has(e.name) && names.add(e.name));
+        // A written one dated past the loaded ones waits for its page.
         const oldest = list.at(-1);
-        const names = new Set(list.map((e) => e.name));
         const inView = (entry: T) =>
           complete || (oldest !== undefined && date(entry) >= date(oldest));
         const added = [...written.values()].flatMap(({ shown }) => {
@@ -175,7 +196,8 @@ export function useKept(filters: object) {
           ...list.flatMap((e) => {
             const w = written.get(e.name);
             if (!w) return [e];
-            return w.shown ? [w.shown as T] : [];
+            const shown = w.shown as T | null;
+            return shown && inView(shown) ? [shown] : [];
           }),
           ...added,
         ];

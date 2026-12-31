@@ -300,4 +300,96 @@ describe("An entry edited under filters", () => {
     await expect.element(screen.getByText("Fixed")).not.toBeInTheDocument();
     expect(filters(screen).getByRole("status").query()).toBeNull();
   });
+
+  test("once let go, a list never shows what it was before the save", async () => {
+    seed();
+    const screen = await renderApp();
+    await screen.getByText("Fine", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Finer");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Finer");
+    // From now on the list takes its time to load.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    worker.use(
+      http.get("/api/transactions", async () => {
+        await released;
+      }),
+    );
+    const lastImport = filters(screen).getByRole("button", {
+      name: "Last import",
+    });
+
+    await lastImport.click();
+    await lastImport.click();
+
+    // Loading again: the cached pages, as before the save, are not shown.
+    await expect
+      .element(screen.getByText("Fine", { exact: true }))
+      .not.toBeInTheDocument();
+    release();
+    await expect.element(screen.getByText("Finer")).toBeVisible();
+  });
+
+  test("a save answered after the filters changed stays out of the new view", async () => {
+    seed();
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    worker.use(
+      http.patch("/api/transactions/:id", async () => {
+        await released;
+      }),
+    );
+    const screen = await renderApp();
+    await screen.getByText("Fine", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Finer");
+    await userEvent.keyboard("{Enter}");
+
+    // Not in the last import.
+    await filters(screen).getByRole("button", { name: "Last import" }).click();
+    release();
+
+    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Finer");
+    await expect
+      .element(grid(screen).getByText("Finer"))
+      .not.toBeInTheDocument();
+    expect(filters(screen).getByRole("status").query()).toBeNull();
+  });
+
+  test("an entry moved to a page still to load shows once", async () => {
+    for (let i = 0; i < 150; i++) {
+      const day = String(1 + (i % 28)).padStart(2, "0");
+      const month = String(12 - Math.floor(i / 28)).padStart(2, "0");
+      addTransaction(`2025-${month}-${day}`, `Payee ${String(i)}`, [
+        ["Assets:Bank", "-1"],
+        ["Expenses:Food", "1"],
+      ]);
+    }
+    ledger.transactions.sort((a, b) =>
+      b.transaction_date.localeCompare(a.transaction_date),
+    );
+    const screen = await renderApp();
+    const first = ledger.transactions[0]?.payee ?? "";
+    await expect.element(screen.getByText(first)).toBeVisible();
+
+    // Older than every loaded one: the server lists it on the next page.
+    await grid(screen)
+      .getByRole("row", { name: new RegExp(first) })
+      .getByRole("button", { name: "Edit" })
+      .click();
+    const edit = screen.getByRole("dialog");
+    await edit.getByLabelText("Date").fill("2001-01-01");
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect.element(edit).not.toBeInTheDocument();
+    const list = grid(screen).element();
+    await expect
+      .poll(() => {
+        list.scrollTop = list.scrollHeight;
+        // All loaded: the count has no "+".
+        return screen.getByText(/^\d+ transactions$/).query();
+      })
+      .not.toBeNull();
+
+    expect(screen.getByText(first, { exact: true }).elements()).toHaveLength(1);
+  });
 });

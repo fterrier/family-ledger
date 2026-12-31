@@ -131,9 +131,10 @@ function scrollerOf(element: Element) {
   return null;
 }
 
-/** Loads a list's next page once its end (the element given `ref`, the
- * last in the scrolling list) comes near its view; `count`, the rows
- * loaded, checks again after each page, in case the end is still near. */
+/** Loads a list's next page once its end (the element given `ref`, after
+ * the rows, in the scrolling list) comes within 200px of its view; `count`,
+ * the rows loaded, checks again after each page, in case the end is still
+ * near. */
 export function useLoadMore(
   {
     hasNextPage,
@@ -148,19 +149,17 @@ export function useLoadMore(
 ) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const target = end.current;
-    if (!target || !hasNextPage || isFetchingNextPage) return;
-    // Watched within the scrolling list: a page's own view would not see
-    // it at the list's clipped edge.
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) void fetchNextPage();
-      },
-      { root: scrollerOf(target), rootMargin: "0px 0px 200px 0px" },
-    );
-    observer.observe(target);
+    const list = end.current && scrollerOf(end.current);
+    if (!list || !hasNextPage || isFetchingNextPage) return;
+    const check = () => {
+      if (list.scrollHeight - list.scrollTop - list.clientHeight < 200) {
+        void fetchNextPage();
+      }
+    };
+    check();
+    list.addEventListener("scroll", check, { passive: true });
     return () => {
-      observer.disconnect();
+      list.removeEventListener("scroll", check);
     };
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, count]);
   return end;

@@ -190,19 +190,25 @@ export function toConfig(
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-/** The settings of `config` that differ from `base` (one left out of
- * `config` is not among them). */
+/** The settings whose values differ from `base`'s. */
 export const changed = (
-  config: Record<string, unknown>,
-  base: Record<string, unknown>,
-) =>
-  Object.fromEntries(
-    Object.entries(config).filter(([key, value]) => !same(value, base[key])),
-  );
+  settings: readonly Setting[],
+  values: Values,
+  base: Values,
+) => settings.filter((s) => !same(values[s.key], base[s.key]));
+
+/** Whether a setting has a value: a switch has one either way; a map once
+ * it has a whole line. */
+function filled(setting: Setting, value: Value | undefined) {
+  if (setting.kind === "map") {
+    return (
+      Array.isArray(value) && value.some((l) => l.key.trim() && l.value.trim())
+    );
+  }
+  if (typeof value === "boolean") return true;
+  return typeof value === "string" && value.trim() !== "";
+}
 
 /** Whether every required setting has a value. */
 export const complete = (settings: readonly Setting[], values: Values) =>
-  settings.every((s) => {
-    const value = values[s.key];
-    return !s.required || (typeof value === "string" ? value.trim() : value);
-  });
+  settings.every((s) => !s.required || filled(s, values[s.key]));

@@ -9,13 +9,7 @@ import { count, humanize } from "../../lib/format";
 import type { Account } from "../../lib/ledger";
 import type { Importer, ImportResult } from "./api";
 import { SettingsForm } from "./settings-form";
-import {
-  changed,
-  complete,
-  formValues,
-  toConfig,
-  type Values,
-} from "./settings";
+import { changed, complete, formValues, toConfig } from "./settings";
 import styles from "./import.module.css";
 
 /** Runs one import: the files the importer takes, and its settings at
@@ -60,10 +54,9 @@ export function ImportDialog({
     setBusy(true);
     setError(null);
     try {
-      const config = (v: Values) => toConfig(importer.settings, v, accounts);
-      setResult(
-        await onImport(files, changed(config(values), config(initial))),
-      );
+      // Only what changed for this run is resolved and sent.
+      const override = changed(importer.settings, values, initial);
+      setResult(await onImport(files, toConfig(override, values, accounts)));
     } catch (failure) {
       setError(errorMessage(failure));
     }

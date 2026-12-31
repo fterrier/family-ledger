@@ -1,5 +1,6 @@
 import { api, ok, resourceId } from "../../lib/api";
 import type { components } from "../../lib/api-schema";
+import { useWritten } from "../../lib/kept";
 import { useCollection, useReload } from "../../lib/ledger";
 import { type Setting, settingsOf } from "./settings";
 
@@ -57,9 +58,9 @@ export const useImporters = () =>
 
 /** Stores an importer's settings. */
 export function useSaveSettings() {
-  const reload = useReload();
+  const written = useWritten();
   return async (importer: Importer, config: Record<string, unknown>) => {
-    ok(
+    const saved = ok(
       await api.PATCH("/importers/{importer}", {
         params: {
           path: { importer: resourceId(importer.name) },
@@ -68,7 +69,7 @@ export function useSaveSettings() {
         body: { config },
       }),
     );
-    reload("importers");
+    written.saved("importers", fromResource(saved));
   };
 }
 

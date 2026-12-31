@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { addAccount, addImporter, ledger } from "../../testing/mocks/ledger";
-import { renderApp } from "../../testing/test-utils";
+import { renderApp, requests } from "../../testing/test-utils";
 
 type Screen = Awaited<ReturnType<typeof renderApp>>;
 const dialog = (screen: Screen, name: string) =>
@@ -43,6 +43,65 @@ function mt940() {
 }
 
 describe("Importer settings", () => {
+  test("a stored mapping to an account not in the ledger does not stop an import", async () => {
+    mt940();
+    // Stored elsewhere, for an account this ledger does not have.
+    const stored = ledger.importers[0];
+    if (stored) stored.config = { account_mappings: { CH93: "accounts/gone" } };
+    const screen = await renderApp({ url: "/import" });
+
+    await screen.getByRole("button", { name: "Import with MT940" }).click();
+    const run = dialog(screen, "Import with MT940");
+    await userEvent.upload(
+      run.getByLabelText("MT940 file"),
+      new File(["x"], "march.sta"),
+    );
+    await run.getByRole("button", { name: "Import" }).click();
+
+    await expect.element(run.getByRole("status")).toBeVisible();
+    expect(ledger.imports).toHaveLength(1);
+  });
+
+  test("a required switch left off is set; a required mapping with no line is not", async () => {
+    addAccount("Assets:ZKB");
+    addImporter("strict", "Strict", {
+      file_descriptors: [
+        { name: "file", label: "File", accept: [], required: true },
+      ],
+      schema: {
+        type: "object",
+        required: ["dry_run", "account_mappings"],
+        properties: {
+          dry_run: { type: "boolean", default: false },
+          account_mappings: {
+            type: "object",
+            additionalProperties: {
+              type: "string",
+              "x-resource-type": "account",
+            },
+          },
+        },
+      },
+      config: {},
+    });
+    const screen = await renderApp({ url: "/import" });
+    await screen.getByRole("button", { name: "Import with Strict" }).click();
+    const run = dialog(screen, "Import with Strict");
+    await userEvent.upload(run.getByLabelText("File"), new File(["x"], "a"));
+    const submit = run.getByRole("button", { name: "Import" });
+
+    // The mapping has no line yet.
+    await expect.element(submit).toBeDisabled();
+
+    await run.getByLabelText("Account mappings: add a key").fill("CH93");
+    await run
+      .getByLabelText("Account mappings 1", { exact: true })
+      .fill("Assets:ZKB");
+
+    // Dry run is left off: that is a value.
+    await expect.element(submit).toBeEnabled();
+  });
+
   test("the import dialog shows the settings at their current values", async () => {
     mt940();
     const screen = await renderApp({ url: "/import" });
@@ -103,6 +162,7 @@ describe("Importer settings", () => {
     await edit
       .getByLabelText("Account mappings 2", { exact: true })
       .fill("Assets:Post");
+    const lists = requests("GET", /^\/importers$/);
     await edit.getByRole("button", { name: "Save" }).click();
 
     await expect.element(edit).not.toBeInTheDocument();
@@ -111,6 +171,17 @@ describe("Importer settings", () => {
       payee_format: "generic",
       account_mappings: { CH93: "accounts/acc-1", CH44: "accounts/acc-2" },
     });
+    // Only the saved importer changed: no list was loaded, and its settings
+    // show as saved.
+    expect(lists).toEqual([]);
+    await screen
+      .getByRole("button", { name: "Edit the settings of MT940" })
+      .click();
+    await expect
+      .element(
+        dialog(screen, "Edit MT940 settings").getByLabelText("Payee format"),
+      )
+      .toHaveValue("generic");
   });
 
   test("a setting emptied in Edit is no longer stored", async () => {

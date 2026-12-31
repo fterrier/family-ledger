@@ -1,4 +1,5 @@
 import type { components } from "../../lib/api-schema";
+import { ledger } from "./ledger";
 
 type Transaction = components["schemas"]["TransactionResource"];
 type Posting = components["schemas"]["PostingPayload"];
@@ -40,6 +41,13 @@ const unquote = (s: string) => s.replace(/\\(.)/g, "$1");
 function term(text: string): Test<Transaction> {
   if (text === "has_unassigned_postings()") {
     return (t) => t.postings.some((p) => !p.account);
+  }
+  if (text === "in_last_import()") {
+    const latest = ledger.transactions
+      .map((t) => t.import_metadata?.import_timestamp ?? "")
+      .reduce((a, b) => (a > b ? a : b), "");
+    return (t) =>
+      latest !== "" && t.import_metadata?.import_timestamp === latest;
   }
   let m = new RegExp(`^transaction_date (>=|<=|=) ${VALUE}$`).exec(text);
   if (m) {

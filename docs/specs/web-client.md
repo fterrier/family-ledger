@@ -400,7 +400,10 @@ the server, following AIP conventions:
   `POST /importers/{importer}:import` and shows, per kind of entry, what was
   created, skipped as a duplicate and not imported (with examples), then the
   warnings
-- show the result, then open the grid filtered to `in_last_import()`
+- (done) **Show in the ledger** opens it on **Last import** (`last_import=1`,
+  `in_last_import()`), a filter of the ledger's filter bar; it hides balances
+  and attachments (only transactions record their import), and the issues
+  view, filtered in the browser, cannot apply it
 
 ## Later Phases (not in MVP)
 

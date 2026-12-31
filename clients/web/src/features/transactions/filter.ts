@@ -7,6 +7,7 @@ export const FILTER_KEYS = [
   "account_name",
   "currency",
   "unassigned",
+  "last_import",
   "issues",
   "show",
 ] as const;
@@ -37,7 +38,14 @@ export function toListQuery(filters: Filters): {
   filter?: string;
   order_by: string;
 } {
-  const { from_date, to_date, account_name, currency, unassigned } = filters;
+  const {
+    from_date,
+    to_date,
+    account_name,
+    currency,
+    unassigned,
+    last_import,
+  } = filters;
   const terms: string[] = [];
   if (from_date) terms.push(`transaction_date >= ${quote(from_date)}`);
   if (to_date) terms.push(`transaction_date <= ${quote(to_date)}`);
@@ -52,6 +60,7 @@ export function toListQuery(filters: Filters): {
     terms.push(`postings.units.symbol:${quote(currency)}`);
   }
   if (unassigned) terms.push("has_unassigned_postings()");
+  if (last_import) terms.push("in_last_import()");
   return {
     ...(terms.length > 0 && { filter: terms.join(" AND ") }),
     order_by: "transaction_date desc",

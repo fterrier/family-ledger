@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { importedAt } from "../../testing/mocks/ledger";
 import { addTransaction } from "../../testing/mocks/ledger";
 import { renderApp } from "../../testing/test-utils";
 
@@ -267,5 +268,47 @@ describe("Transactions grid", () => {
 
     await expect.element(screen.getByText("January")).toBeVisible();
     await expect.element(screen.getByLabelText("From")).toHaveValue("");
+  });
+
+  test("Last import shows only what the last import brought in", async () => {
+    addTransaction(
+      "2026-01-05",
+      "Migros",
+      [
+        ["Assets:Bank", "-5"],
+        [null, "5"],
+      ],
+      {
+        import_metadata: importedAt("2026-02-01T10:00:00Z"),
+      },
+    );
+    addTransaction(
+      "2026-01-06",
+      "Coop",
+      [
+        ["Assets:Bank", "-7"],
+        [null, "7"],
+      ],
+      {
+        import_metadata: importedAt("2026-03-01T10:00:00Z"),
+      },
+    );
+    addTransaction("2026-01-07", "Bakery", [
+      ["Assets:Bank", "-3"],
+      [null, "3"],
+    ]);
+    const screen = await renderApp();
+    await expect.element(table(screen).getByText("Bakery")).toBeVisible();
+
+    const toggle = screen.getByRole("button", { name: "Last import" });
+    await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+    await toggle.click();
+
+    await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .element(table(screen).getByText("Bakery"))
+      .not.toBeInTheDocument();
+    await expect.element(table(screen).getByText("Coop")).toBeVisible();
+    expect(table(screen).getByText("Migros").query()).toBeNull();
   });
 });

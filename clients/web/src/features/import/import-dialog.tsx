@@ -1,4 +1,5 @@
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { InputLine, LabelLine } from "../../components/dialog-lines";
 import lines from "../../components/dialog-lines.module.css";
 import dialogs from "../../components/edit-dialog.module.css";
@@ -23,6 +24,7 @@ export function ImportDialog({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const navigate = useNavigate();
   const id = useId();
   const [files, setFiles] = useState<Record<string, File>>({});
   const [options, setOptions] = useState<Record<string, string>>({});
@@ -122,6 +124,14 @@ export function ImportDialog({
               <span role="status" className={dialogs.hint}>
                 Imported.
               </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigate("/?last_import=1");
+                }}
+              >
+                Show in the ledger
+              </button>
               <button type="button" className="primary" onClick={onClose}>
                 Done
               </button>

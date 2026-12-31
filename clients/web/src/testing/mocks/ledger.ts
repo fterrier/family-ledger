@@ -51,6 +51,12 @@ export function resetLedger(): void {
   ledger.uploads = [];
 }
 
+/** Import metadata of a transaction imported at `timestamp`. */
+export const importedAt = (timestamp: string) => ({
+  source_native_ids: [],
+  import_timestamp: timestamp,
+});
+
 /** Adds an importer, as a plugin declares it. */
 export function addImporter(
   plugin: string,

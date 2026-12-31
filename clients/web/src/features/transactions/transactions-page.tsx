@@ -145,10 +145,18 @@ export function TransactionsPage() {
     setSelection((s) => (range ? extendTo(s, order, name) : toggle(s, name)));
   };
   // The API cannot filter balance assertions and attachments yet, so the
-  // filters apply here. Neither has unassigned postings, nor (attachments) a
+  // filters apply here. Neither has unassigned postings or a last import
+  // (the server tells only transactions apart), nor (attachments) a
   // currency: those filters hide them.
   const shownDated = useMemo(() => {
-    const { from_date, to_date, account_name, currency, unassigned } = filters;
+    const {
+      from_date,
+      to_date,
+      account_name,
+      currency,
+      unassigned,
+      last_import,
+    } = filters;
     const matches = (
       name: string,
       date: string,
@@ -158,6 +166,7 @@ export function TransactionsPage() {
       const accountName = accountNames.get(account) ?? "";
       return (
         !unassigned &&
+        !last_import &&
         (!from_date || date >= from_date) &&
         (!to_date || date <= to_date) &&
         (!account_name ||

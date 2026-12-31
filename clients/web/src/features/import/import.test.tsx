@@ -121,6 +121,26 @@ describe("Import", () => {
     await expect.element(run).not.toBeInTheDocument();
   });
 
+  test("the result opens the ledger on what was imported", async () => {
+    mt940();
+    ledger.importResult = {
+      entities: { transactions: { created: 1, duplicate: 0 } },
+    };
+    const screen = await renderApp({ url: "/import" });
+
+    const run = await openImport(screen, "MT940");
+    await userEvent.upload(run.getByLabelText("MT940 file"), statement);
+    await run.getByRole("button", { name: "Import" }).click();
+    await run.getByRole("button", { name: "Show in the ledger" }).click();
+
+    await expect
+      .element(screen.getByRole("heading", { name: "Ledger" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Last import" }))
+      .toHaveAttribute("aria-pressed", "true");
+  });
+
   test("an option the importer requires is asked for: the prices' date", async () => {
     prices();
     ledger.importResult = {

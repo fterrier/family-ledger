@@ -97,6 +97,18 @@ export function FilterBar({
           })}
         </div>
       </div>
+      <div className="segmented">
+        <button
+          type="button"
+          aria-pressed={Boolean(filters.last_import)}
+          title="Show only the transactions of the latest import"
+          onClick={() => {
+            setFilters({ last_import: filters.last_import ? "" : "1" });
+          }}
+        >
+          Last import
+        </button>
+      </div>
       {(filters.issues || Boolean(issueCount)) && (
         <button
           type="button"

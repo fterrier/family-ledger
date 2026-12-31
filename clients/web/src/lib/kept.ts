@@ -1,9 +1,9 @@
 /*
  * What is written on a page, laid over its lists: a save shows only the
  * entry written, as the server returned it (or, saved optimistically, as it
- * was edited until the server answers); no list loads again. A list's
- * entries edited under filters stay in it, marked, until the list is
- * refreshed or its filters change, which reloads it.
+ * was edited until the server answers); no list loads again. Entries
+ * edited stay where they were, marked, until the list is refreshed or its
+ * filters change, which reloads it.
  */
 import {
   type QueryClient,
@@ -15,20 +15,38 @@ import { useCallback, useLayoutEffect, useMemo } from "react";
 type Named = { name: string; etag?: string };
 
 /** A written entry: what it shows (none: deleted), the server's last
- * version of it, and the saves of it still on their way. `hidden`: let go
- * while a save was on its way, its answer only updates the lists. */
+ * version of it, the saves of it still on their way, and its lists' version
+ * before the first write (none: new), which says where it stays. `hidden`:
+ * let go while a save was on its way, its answer only updates the lists. */
 type Written = {
   collection: string;
   shown: Named | null;
   confirmed: Named | undefined;
   pending: number;
+  listed: Named | undefined;
   hidden?: true;
 };
 type Kept = ReadonlyMap<string, Written>;
 
 const KEY = ["kept"];
 const NONE: Kept = new Map();
-const NO_NAMES: ReadonlySet<string> = new Set();
+/** Above every date: where a new entry past the loaded ones shows. */
+const TOP = "\uffff";
+
+const isNamed = (value: unknown): value is Named =>
+  typeof value === "object" && value !== null && "name" in value;
+
+/** The entry `name` in a list's data: an array of entries, or of pages
+ * holding them. */
+function find(data: unknown, name: string): Named | undefined {
+  if (isNamed(data)) return data.name === name ? data : undefined;
+  if (typeof data !== "object" || data === null) return undefined;
+  for (const value of Object.values(data)) {
+    const found = find(value, name);
+    if (found) return found;
+  }
+  return undefined;
+}
 
 const keptOf = (queryClient: QueryClient) =>
   queryClient.getQueryData<Kept>(KEY) ?? NONE;
@@ -58,22 +76,41 @@ function patched(data: unknown, name: string, entry: Named | null): unknown {
  */
 export function useWritten() {
   const queryClient = useQueryClient();
+  /** `name` as its lists have it. */
+  const listed = (collection: string, name: string) => {
+    for (const [, data] of queryClient.getQueriesData({
+      queryKey: [collection],
+    })) {
+      const found = find(data, name);
+      if (found) return found;
+    }
+    return undefined;
+  };
   const update = (
+    collection: string,
     name: string,
-    change: (written: Written | undefined) => Written | undefined,
+    change: (written: Written) => Written | undefined,
   ) => {
     queryClient.setQueryData<Kept>(KEY, (kept = NONE) => {
       const next = new Map(kept);
-      const written = change(next.get(name));
+      const written = change(
+        next.get(name) ?? {
+          collection,
+          shown: null,
+          confirmed: undefined,
+          pending: 0,
+          listed: listed(collection, name),
+        },
+      );
       if (written) next.set(name, written);
       else next.delete(name);
       return next;
     });
   };
   const answered = (collection: string, name: string, entry: Named | null) => {
-    update(name, (written) => {
-      const pending = Math.max(0, (written?.pending ?? 0) - 1);
-      if (written?.hidden) {
+    update(collection, name, (written) => {
+      const pending = Math.max(0, written.pending - 1);
+      if (written.hidden) {
         // Let go meanwhile: its lists load again, with it as saved.
         void queryClient.invalidateQueries({ queryKey: [collection] });
         return pending > 0
@@ -81,9 +118,9 @@ export function useWritten() {
           : undefined;
       }
       return {
-        collection,
+        ...written,
         // A later edit still on its way shows until it is answered.
-        shown: pending > 0 && written ? written.shown : entry,
+        shown: pending > 0 ? written.shown : entry,
         confirmed: entry ?? undefined,
         pending,
       };
@@ -97,11 +134,10 @@ export function useWritten() {
     /** Shows `entry` as edited (none: deleted) before the server answers;
      * then `saved`, `deleted` or `failed`. */
     saving(collection: string, name: string, entry: Named | null) {
-      update(name, (written) => ({
-        collection,
+      update(collection, name, (written) => ({
+        ...written,
         shown: entry,
-        confirmed: written?.confirmed,
-        pending: (written?.pending ?? 0) + 1,
+        pending: written.pending + 1,
       }));
     },
     saved(collection: string, entry: Named) {
@@ -113,8 +149,8 @@ export function useWritten() {
     /** The server refused: back to its last version. Changed elsewhere
      * (`conflict`), the entry's list reloads to show the current one. */
     failed(collection: string, name: string, conflict = false) {
-      update(name, (written) =>
-        written?.confirmed && !written.hidden && !conflict
+      update(collection, name, (written) =>
+        written.confirmed && !written.hidden && !conflict
           ? { ...written, shown: written.confirmed, pending: 0 }
           : undefined,
       );
@@ -128,8 +164,8 @@ export function useWritten() {
 /**
  * The entries written since the page opened or its `filters` last changed:
  * `over` lays them over a list; `refresh` lets them go and loads their
- * paged lists afresh (a collection loaded whole already has them). Under
- * filters, every entry written is marked.
+ * paged lists afresh (a collection loaded whole already has them). Every
+ * entry written is marked.
  */
 export function useKept(filters: object) {
   const queryClient = useQueryClient();
@@ -140,7 +176,6 @@ export function useKept(filters: object) {
     staleTime: Infinity,
   });
   const filterKey = JSON.stringify(filters);
-  const filtered = Object.keys(filters).length > 0;
   const refresh = useCallback(() => {
     const kept = keptOf(queryClient);
     if (kept.size === 0) return;
@@ -164,55 +199,74 @@ export function useKept(filters: object) {
   return useMemo(
     () => ({
       /**
-       * `list` (newest first, by `date`) as written: entries replaced by
-       * their written version, deleted ones out, the written ones it does
-       * not have added where their date puts them (one older than its last
-       * entry waits for its page, unless the list is `complete`). `marked`
-       * names the written entries shown, under filters.
+       * `list` (newest first, by `date`) as written: entries replaced, where
+       * they were, by their written version, deleted ones out, new ones
+       * added where their date puts them (on top if older than the last
+       * entry, unless the list is `complete`). `at` dates the written entries
+       * shown at another date's place; `marked` names them all.
        */
       over<T extends Named>(
         collection: string,
         list: readonly T[],
         date: (entry: T) => string,
         complete: boolean,
-      ): { entries: readonly T[]; marked: ReadonlySet<string> } {
+      ): {
+        entries: readonly T[];
+        at: ReadonlyMap<string, string>;
+        marked: ReadonlySet<string>;
+      } {
         const written = new Map(
           [...data].filter(([, w]) => w.collection === collection && !w.hidden),
         );
         // One moved to a later page is in two of them until reloaded.
         const names = new Set<string>();
         list = list.filter((e) => !names.has(e.name) && names.add(e.name));
-        // A written one dated past the loaded ones waits for its page.
         const oldest = list.at(-1);
-        const inView = (entry: T) =>
-          complete || (oldest !== undefined && date(entry) >= date(oldest));
-        const added = [...written.values()].flatMap(({ shown }) => {
-          const entry = shown as T | null;
-          return entry && !names.has(entry.name) && inView(entry)
-            ? [entry]
-            : [];
-        });
-        const entries = [
-          ...list.flatMap((e) => {
-            const w = written.get(e.name);
-            if (!w) return [e];
-            const shown = w.shown as T | null;
-            return shown && inView(shown) ? [shown] : [];
-          }),
-          ...added,
-        ];
-        // A written date may have changed. A stable sort: on one date, the
-        // list's own entries stay first.
-        entries.sort((a, b) => date(b).localeCompare(date(a)));
-        const marked = filtered
-          ? new Set(
-              entries.flatMap((e) => (written.has(e.name) ? [e.name] : [])),
-            )
-          : NO_NAMES;
-        return { entries, marked };
+        const inView = (day: string) =>
+          complete || (oldest !== undefined && day >= date(oldest));
+        // Where each written one shows: where its lists had it, a new one at
+        // its date (on top if past the loaded ones).
+        const at = new Map<string, string>();
+        for (const [name, { shown, listed }] of written) {
+          if (!shown) continue;
+          const day = date((listed ?? shown) as T);
+          at.set(name, listed || inView(day) ? day : TOP);
+        }
+        const placeOf = (e: T) => at.get(e.name) ?? date(e);
+        // Those still listed where they were stay in place; one listed again
+        // since, at its new date, moves back.
+        const entries = list.flatMap((e) =>
+          !written.has(e.name)
+            ? [e]
+            : at.get(e.name) === date(e)
+              ? [written.get(e.name)?.shown as T]
+              : [],
+        );
+        const placed = new Set(entries.map((e) => e.name));
+        for (const [name, day] of at) {
+          if (placed.has(name) || !inView(day)) continue;
+          const index = entries.findIndex((e) => placeOf(e) < day);
+          entries.splice(
+            index < 0 ? entries.length : index,
+            0,
+            written.get(name)?.shown as T,
+          );
+        }
+        const shownNames = new Set(entries.map((e) => e.name));
+        return {
+          entries,
+          at: new Map(
+            [...at].filter(
+              ([name, day]) =>
+                shownNames.has(name) &&
+                day !== date(written.get(name)?.shown as T),
+            ),
+          ),
+          marked: new Set([...written.keys()].filter((n) => shownNames.has(n))),
+        };
       },
       refresh,
     }),
-    [data, filtered, refresh],
+    [data, refresh],
   );
 }

@@ -1,5 +1,6 @@
+import { focusManager } from "@tanstack/react-query";
 import { http } from "msw";
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import {
   addAccount,
@@ -15,7 +16,10 @@ const grid = (screen: Screen) =>
   screen.getByRole("grid", { name: "Transactions" });
 const filters = (screen: Screen) =>
   screen.getByRole("search", { name: "Filters" });
-const KEPT = "Edited since filtering";
+const KEPT = "Edited since the list loaded";
+/** Says how many entries were edited, in the title line. */
+const note = (screen: Screen) =>
+  screen.getByRole("status").filter({ hasText: /edited/ });
 
 function seed() {
   addTransaction("2026-03-03", "Fine", [
@@ -39,7 +43,7 @@ async function fixBroken(screen: Screen) {
   await userEvent.keyboard("{Enter}");
 }
 
-describe("An entry edited under filters", () => {
+describe("An edited entry", () => {
   test("stays, its date in italics, until Refresh reloads the list", async () => {
     seed();
     const screen = await renderApp({ url: "/?issues=1" });
@@ -47,21 +51,17 @@ describe("An entry edited under filters", () => {
 
     await fixBroken(screen);
 
-    await expect
-      .element(filters(screen).getByRole("status"))
-      .toMatchTextContent(/^1 entry edited since filtering/);
+    await expect.element(note(screen)).toMatchTextContent(/^1 entry edited/);
     const date = grid(screen)
       .getByRole("row", { name: /Fixed/ })
       .getByText("2026-03-02");
     await expect.element(date).toHaveAttribute("title", KEPT);
     await expect.element(date).toHaveStyle("font-style: italic");
 
-    await filters(screen).getByRole("button", { name: "Refresh" }).click();
+    await note(screen).getByRole("button", { name: "Refresh" }).click();
 
     await expect.element(screen.getByText("Fixed")).not.toBeInTheDocument();
-    await expect
-      .element(filters(screen).getByRole("status"))
-      .not.toBeInTheDocument();
+    await expect.element(note(screen)).not.toBeInTheDocument();
   });
 
   test("a save from the edit dialog shows and is kept the same way", async () => {
@@ -86,9 +86,7 @@ describe("An entry edited under filters", () => {
           .getByText("2026-03-02"),
       )
       .toHaveAttribute("title", KEPT);
-    await expect
-      .element(filters(screen).getByRole("status"))
-      .toMatchTextContent(/^1 entry edited since filtering/);
+    await expect.element(note(screen)).toMatchTextContent(/^1 entry edited/);
   });
 
   test("an entry that still matches is marked too", async () => {
@@ -113,12 +111,10 @@ describe("An entry edited under filters", () => {
           .getByText("2026-03-02"),
       )
       .toHaveAttribute("title", KEPT);
-    await expect
-      .element(filters(screen).getByRole("status"))
-      .toMatchTextContent(/^1 entry edited since filtering/);
+    await expect.element(note(screen)).toMatchTextContent(/^1 entry edited/);
   });
 
-  test("without filters, nothing is marked", async () => {
+  test("without filters too, it is marked until Refresh", async () => {
     seed();
     const screen = await renderApp();
 
@@ -126,7 +122,17 @@ describe("An entry edited under filters", () => {
     await screen.getByLabelText("Edit payee").fill("Finer");
     await userEvent.keyboard("{Enter}");
 
-    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Finer");
+    await expect
+      .element(
+        grid(screen)
+          .getByRole("row", { name: /Finer/ })
+          .getByText("2026-03-03"),
+      )
+      .toHaveAttribute("title", KEPT);
+    await expect.element(note(screen)).toMatchTextContent(/^1 entry edited/);
+
+    await note(screen).getByRole("button", { name: "Refresh" }).click();
+
     await expect
       .element(
         grid(screen)
@@ -134,7 +140,89 @@ describe("An entry edited under filters", () => {
           .getByText("2026-03-03"),
       )
       .not.toHaveAttribute("title", KEPT);
-    expect(filters(screen).getByRole("status").query()).toBeNull();
+    await expect.element(note(screen)).not.toBeInTheDocument();
+  });
+
+  test("the note is in the title line: the filters never move", async () => {
+    seed();
+    const screen = await renderApp({ url: "/?issues=1" });
+    await expect.element(screen.getByText("Broken")).toBeVisible();
+    const bar = filters(screen).element().getBoundingClientRect();
+
+    await fixBroken(screen);
+
+    await expect.element(note(screen)).toBeVisible();
+    await expect.poll(() => ledger.transactions[1]?.payee).toBe("Fixed");
+    expect(note(screen).element().closest("header")).not.toBeNull();
+    expect(filters(screen).element().getBoundingClientRect()).toEqual(bar);
+  });
+
+  test("a redated entry stays where it was, until Refresh", async () => {
+    seed();
+    addBalanceAssertion("2026-02-15", "Assets:Bank", "100");
+    const screen = await renderApp();
+    const order = () =>
+      grid(screen)
+        .getByRole("row")
+        .elements()
+        .flatMap((row) =>
+          row.querySelector('[aria-label="Edit balance of Assets:Bank"]')
+            ? ["Assets:Bank"]
+            : ["Fine", "Broken"].filter((n) => row.textContent.includes(n)),
+        );
+    await expect.poll(order).toEqual(["Fine", "Broken", "Assets:Bank"]);
+
+    await grid(screen)
+      .getByRole("row", { name: /Fine/ })
+      .getByRole("button", { name: "Edit" })
+      .click();
+    const edit = screen.getByRole("dialog");
+    await edit.getByLabelText("Date").fill("2026-02-01");
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect.element(edit).not.toBeInTheDocument();
+
+    await expect
+      .element(grid(screen).getByText("2026-02-01"))
+      .toHaveAttribute("title", KEPT);
+    expect(order()).toEqual(["Fine", "Broken", "Assets:Bank"]);
+
+    await note(screen).getByRole("button", { name: "Refresh" }).click();
+
+    await expect.poll(order).toEqual(["Broken", "Assets:Bank", "Fine"]);
+  });
+
+  test("it stays where it was when the list loads again", async () => {
+    seed();
+    const screen = await renderApp();
+    await grid(screen)
+      .getByRole("row", { name: /Fine/ })
+      .getByRole("button", { name: "Edit" })
+      .click();
+    const edit = screen.getByRole("dialog");
+    await edit.getByLabelText("Date").fill("2026-03-01");
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect.element(edit).not.toBeInTheDocument();
+    await expect
+      .element(grid(screen).getByText("2026-03-01"))
+      .toHaveAttribute("title", KEPT);
+    const lists = requests("GET", /^\/transactions$/);
+
+    // Back to the window: its lists load again.
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    onTestFinished(() => {
+      focusManager.setFocused(undefined);
+    });
+
+    await expect.poll(() => lists.length).toBeGreaterThan(0);
+    await expect
+      .poll(() =>
+        grid(screen)
+          .getByRole("row", { name: /Fine|Broken/ })
+          .elements()
+          .map((row) => (row.textContent.includes("Fine") ? "Fine" : "Broken")),
+      )
+      .toEqual(["Fine", "Broken"]);
   });
 
   test("a save loads no list again: only the doctor's issues", async () => {
@@ -225,12 +313,10 @@ describe("An entry edited under filters", () => {
     await grid(screen).getByText("Expenses:Food").click();
     await screen.getByLabelText("Edit account").fill("Expenses:Home");
     await userEvent.keyboard("{Enter}");
-    await expect
-      .element(filters(screen).getByRole("status"))
-      .toMatchTextContent(/^1 entry edited since filtering/);
+    await expect.element(note(screen)).toMatchTextContent(/^1 entry edited/);
     const lists = requests("GET", /^\/transactions$/);
 
-    await filters(screen).getByRole("button", { name: "Refresh" }).click();
+    await note(screen).getByRole("button", { name: "Refresh" }).click();
 
     await expect.element(screen.getByText("Coop")).not.toBeInTheDocument();
     expect(lists).toHaveLength(1);
@@ -298,7 +384,7 @@ describe("An entry edited under filters", () => {
     await edit.getByRole("button", { name: "Delete transaction" }).click();
 
     await expect.element(screen.getByText("Fixed")).not.toBeInTheDocument();
-    expect(filters(screen).getByRole("status").query()).toBeNull();
+    expect(note(screen).query()).toBeNull();
   });
 
   test("once let go, a list never shows what it was before the save", async () => {
@@ -353,26 +439,16 @@ describe("An entry edited under filters", () => {
     await expect
       .element(grid(screen).getByText("Finer"))
       .not.toBeInTheDocument();
-    expect(filters(screen).getByRole("status").query()).toBeNull();
+    expect(note(screen).query()).toBeNull();
   });
 
-  test("an entry moved to a page still to load shows once", async () => {
-    for (let i = 0; i < 150; i++) {
-      const day = String(1 + (i % 28)).padStart(2, "0");
-      const month = String(12 - Math.floor(i / 28)).padStart(2, "0");
-      addTransaction(`2025-${month}-${day}`, `Payee ${String(i)}`, [
-        ["Assets:Bank", "-1"],
-        ["Expenses:Food", "1"],
-      ]);
-    }
-    ledger.transactions.sort((a, b) =>
-      b.transaction_date.localeCompare(a.transaction_date),
-    );
+  test("an entry moved past the loaded pages stays where it was, once", async () => {
+    seedPages();
     const screen = await renderApp();
     const first = ledger.transactions[0]?.payee ?? "";
     await expect.element(screen.getByText(first)).toBeVisible();
 
-    // Older than every loaded one: the server lists it on the next page.
+    // Older than every loaded one: the server lists it on a later page.
     await grid(screen)
       .getByRole("row", { name: new RegExp(first) })
       .getByRole("button", { name: "Edit" })
@@ -381,15 +457,69 @@ describe("An entry edited under filters", () => {
     await edit.getByLabelText("Date").fill("2001-01-01");
     await edit.getByRole("button", { name: "Save" }).click();
     await expect.element(edit).not.toBeInTheDocument();
-    const list = grid(screen).element();
-    await expect
-      .poll(() => {
-        list.scrollTop = list.scrollHeight;
-        // All loaded: the count has no "+".
-        return screen.getByText(/^\d+ transactions$/).query();
-      })
-      .not.toBeNull();
 
+    await expect
+      .element(firstLine(screen).getByText("2001-01-01"))
+      .toHaveAttribute("title", KEPT);
+    await loadAll(screen);
     expect(screen.getByText(first, { exact: true }).elements()).toHaveLength(1);
+    await expect.element(firstLine(screen)).toMatchTextContent(first);
+  });
+
+  test("a new one older than every loaded one shows on top", async () => {
+    seedPages();
+    const screen = await renderApp();
+    await expect
+      .element(screen.getByText(ledger.transactions[0]?.payee ?? ""))
+      .toBeVisible();
+
+    await screen.getByRole("button", { name: "New", exact: true }).click();
+    const create = screen.getByRole("dialog", { name: "New transaction" });
+    await create.getByLabelText("Date").fill("2001-01-01");
+    await create.getByLabelText("Payee").fill("Ikea");
+    await create.getByLabelText("Posting 1 account").fill("Assets:Bank");
+    await create.getByLabelText("Posting 1 amount").fill("-5");
+    await create.getByLabelText("Posting 2 account").fill("Expenses:Food");
+    await create.getByLabelText("Posting 2 amount").fill("5");
+    await create.getByRole("button", { name: "Create" }).click();
+    await expect.element(create).not.toBeInTheDocument();
+
+    await expect.element(firstLine(screen)).toMatchTextContent("Ikea");
+    await expect
+      .element(firstLine(screen).getByText("2001-01-01"))
+      .toHaveAttribute("title", KEPT);
+    await loadAll(screen);
+    expect(screen.getByText("Ikea", { exact: true }).elements()).toHaveLength(
+      1,
+    );
   });
 });
+
+/** More transactions than a page holds, newest first. */
+function seedPages() {
+  for (let i = 0; i < 150; i++) {
+    const day = String(1 + (i % 28)).padStart(2, "0");
+    const month = String(12 - Math.floor(i / 28)).padStart(2, "0");
+    addTransaction(`2025-${month}-${day}`, `Payee ${String(i)}`, [
+      ["Assets:Bank", "-1"],
+      ["Expenses:Food", "1"],
+    ]);
+  }
+  ledger.transactions.sort((a, b) =>
+    b.transaction_date.localeCompare(a.transaction_date),
+  );
+}
+
+/** The journal's first line, under the column headers. */
+const firstLine = (screen: Screen) => grid(screen).getByRole("row").nth(1);
+
+/** Scrolls until every page is in: the count has no "+". */
+async function loadAll(screen: Screen) {
+  const list = grid(screen).element();
+  await expect
+    .poll(() => {
+      list.scrollTop = list.scrollHeight;
+      return screen.getByText(/^\d+ transactions$/).query();
+    })
+    .not.toBeNull();
+}

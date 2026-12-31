@@ -116,7 +116,7 @@ export function DateCell({
     <span
       role="gridcell"
       className={cx(styles.date, marked && styles.marked)}
-      title={marked ? "Edited since filtering" : undefined}
+      title={marked ? "Edited since the list loaded" : undefined}
     >
       {date}
     </span>

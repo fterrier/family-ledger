@@ -69,6 +69,7 @@ export function PricesPage() {
       count={
         pages.isSuccess && countLoaded(rows.length, pages.hasNextPage, "price")
       }
+      status={<KeptNote count={marked.size} onRefresh={kept.refresh} />}
       actions={
         <button
           type="button"
@@ -117,7 +118,6 @@ export function PricesPage() {
             }}
           />
         </FilterField>
-        <KeptNote count={marked.size} onRefresh={kept.refresh} />
         <ClearFilters
           active={filtered}
           onClear={() => {

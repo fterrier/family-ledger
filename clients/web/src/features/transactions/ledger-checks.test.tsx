@@ -174,17 +174,13 @@ describe("Doctor issues and balance assertions", () => {
         .toHaveAttribute("aria-pressed", "true");
     });
 
-    test("is a filter, showing how many entries are flagged", async () => {
+    test("is a filter in the title line, showing how many entries are flagged", async () => {
       seed();
       const screen = await renderApp();
 
-      await expect
-        .element(
-          screen
-            .getByRole("search", { name: "Filters" })
-            .getByRole("button", { name: /issues/ }),
-        )
-        .toHaveTextContent("3 issues");
+      const toggle = screen.getByRole("button", { name: /issues/ });
+      await expect.element(toggle).toHaveTextContent("3 issues");
+      expect(toggle.element().closest("header")).not.toBeNull();
     });
 
     test("combines with the other filters", async () => {

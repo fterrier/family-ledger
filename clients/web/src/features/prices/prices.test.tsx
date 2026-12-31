@@ -113,20 +113,18 @@ describe("Prices", () => {
     await edit.getByRole("button", { name: "Save" }).click();
     await expect.element(edit).not.toBeInTheDocument();
 
-    const filters = screen.getByRole("search", { name: "Filters" });
-    await expect
-      .element(filters.getByRole("status"))
-      .toMatchTextContent(/^1 entry edited since filtering/);
+    const note = screen.getByRole("status").filter({ hasText: /edited/ });
+    await expect.element(note).toMatchTextContent(/^1 entry edited/);
     await expect
       .element(grid(screen).getByText("2026-03-02"))
-      .toHaveAttribute("title", "Edited since filtering");
+      .toHaveAttribute("title", "Edited since the list loaded");
     await expect
       .poll(() => rows(screen))
       .toEqual(["2026-03-02VXUS261.50 USDEdit"]);
     // Only the saved price changed: no list was loaded.
     expect(lists).toEqual([]);
 
-    await filters.getByRole("button", { name: "Refresh" }).click();
+    await note.getByRole("button", { name: "Refresh" }).click();
     await expect.poll(() => rows(screen)).toEqual([]);
     expect(lists).toHaveLength(1);
   });

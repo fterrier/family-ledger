@@ -44,13 +44,13 @@ export const entryOf = (row: Row): Entry =>
         };
 
 type Dated = Extract<Row, { kind: "balance" | "attachment" }>;
-const dateOf = (row: Dated) => entryOf(row).date;
 
 /**
  * Journal lines, newest first. Balance assertions and attachments follow the
  * transactions of their own date (an assertion checks the start of its day),
  * assertions first. Those older than every loaded transaction wait until the
- * last page is in (`complete`).
+ * last page is in (`complete`). An entry in `at` takes the place of that
+ * date instead of its own (an edited one stays where it was).
  */
 export function journalRows(
   transactions: Transaction[],
@@ -60,12 +60,16 @@ export function journalRows(
     balances = [],
     attachments = [],
     complete = true,
+    at = new Map(),
   }: {
     balances?: BalanceAssertion[];
     attachments?: Attachment[];
     complete?: boolean;
+    at?: ReadonlyMap<string, string>;
   } = {},
 ): Row[] {
+  const placeOf = ({ entry, date }: Entry) => at.get(entry.name) ?? date;
+  const dateOf = (row: Dated) => placeOf(entryOf(row));
   const pending: Dated[] = [
     ...balances.map((assertion): Dated => ({
       kind: "balance",
@@ -88,7 +92,13 @@ export function journalRows(
   };
 
   transactions.forEach((transaction, i) => {
-    flushNewerThan(transaction.transaction_date);
+    flushNewerThan(
+      placeOf({
+        kind: "transaction",
+        entry: transaction,
+        date: transaction.transaction_date,
+      }),
+    );
     const base = { transaction, band: i % 2 === 1 };
     const { name } = transaction;
     rows.push({ ...base, kind: "transaction", key: name });

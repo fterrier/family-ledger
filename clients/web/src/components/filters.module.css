@@ -15,10 +15,10 @@
 .field input {
   color: var(--text);
 }
-/* Entries written here that the filters no longer match. */
+/* Entries edited since the list loaded. */
 .kept {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 4px;
   color: var(--muted);
   font-size: 13px;

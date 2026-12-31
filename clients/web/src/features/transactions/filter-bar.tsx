@@ -1,7 +1,6 @@
 import { useContext, useMemo } from "react";
 import {
   ClearFilters,
-  KeptNote,
   DateRange,
   FilterField,
   FilterInput,
@@ -21,17 +20,9 @@ const UNASSIGNED = "Unassigned";
 export function FilterBar({
   filters,
   setFilters,
-  issueCount,
-  marked,
-  onRefresh,
 }: {
   filters: Filters;
   setFilters: (patch: Filters) => void;
-  /** How many entries the doctor flagged, once it has run. */
-  issueCount: number | undefined;
-  /** How many entries were edited under the filters. */
-  marked: number;
-  onRefresh: () => void;
 }) {
   const accountOptions = useContext(AccountOptionsContext);
   // "Unassigned" is the account of postings that have none: listed first.
@@ -115,20 +106,6 @@ export function FilterBar({
           Last import
         </button>
       </div>
-      {(filters.issues || Boolean(issueCount)) && (
-        <button
-          type="button"
-          className={styles.issuesToggle}
-          aria-pressed={Boolean(filters.issues)}
-          title="Show only what the doctor flagged"
-          onClick={() => {
-            setFilters({ issues: filters.issues ? "" : "1" });
-          }}
-        >
-          {count(issueCount ?? 0, "issue")}
-        </button>
-      )}
-      <KeptNote count={marked} onRefresh={onRefresh} />
       <ClearFilters
         active={Object.keys(filters).length > 0}
         onClear={() => {
@@ -136,5 +113,34 @@ export function FilterBar({
         }}
       />
     </div>
+  );
+}
+
+/** The doctor's issues, as a filter: shown once it flagged some (or while
+ * on). In the title line, as it comes and goes. */
+export function IssuesToggle({
+  filters,
+  setFilters,
+  issueCount,
+}: {
+  filters: Filters;
+  setFilters: (patch: Filters) => void;
+  /** How many entries the doctor flagged, once it has run. */
+  issueCount: number | undefined;
+}) {
+  return (
+    (filters.issues || Boolean(issueCount)) && (
+      <button
+        type="button"
+        className={styles.issuesToggle}
+        aria-pressed={Boolean(filters.issues)}
+        title="Show only what the doctor flagged"
+        onClick={() => {
+          setFilters({ issues: filters.issues ? "" : "1" });
+        }}
+      >
+        {count(issueCount ?? 0, "issue")}
+      </button>
+    )
   );
 }

@@ -145,8 +145,8 @@ export function ClearFilters({
   );
 }
 
-/** Says how many entries were edited under the filters (they stay in the
- * list, marked), with Refresh to reload it without them. */
+/** Says how many entries were edited (they stay where they were in the
+ * list, marked), with Refresh to load it again as saved. */
 export function KeptNote({
   count,
   onRefresh,
@@ -157,9 +157,7 @@ export function KeptNote({
   return (
     count > 0 && (
       <span role="status" className={styles.kept}>
-        {count === 1
-          ? "1 entry edited since filtering"
-          : `${String(count)} entries edited since filtering`}
+        {count === 1 ? "1 entry edited" : `${String(count)} entries edited`}
         <button type="button" className="ghost" onClick={onRefresh}>
           Refresh
         </button>

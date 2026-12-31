@@ -1,5 +1,5 @@
 /* The doctor's findings, across the whole ledger. */
-.toolbar .issuesToggle {
+button.issuesToggle {
   height: 30px;
   padding: 0 10px;
   border-color: color-mix(in srgb, var(--danger) 30%, transparent);
@@ -11,7 +11,7 @@
 .issuesToggle::before {
   content: "⚠ ";
 }
-.toolbar .issuesToggle[aria-pressed="true"] {
+button.issuesToggle[aria-pressed="true"] {
   border-color: var(--danger);
   background: var(--danger);
   color: #fff;

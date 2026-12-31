@@ -261,7 +261,7 @@ describe("Saving safely", () => {
     await expect.poll(() => ledger.transactions[0]?.payee).toBe("Coop City");
 
     await expect
-      .element(screen.getByRole("status"))
+      .element(screen.getByRole("status").filter({ hasText: /^Saved/ }))
       .toMatchTextContent(/^Saved Coop City · \d{4}-\d{2}-\d{2}\.Undo$/);
     await screen.getByRole("button", { name: "Undo" }).click();
 

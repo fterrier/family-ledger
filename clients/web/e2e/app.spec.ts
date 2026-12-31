@@ -471,8 +471,14 @@ test("an entry edited out of a filtered list stays, marked", async ({
   const group = `Expenses:E2E${run}:Kept`;
   const { bank, food } = await accountsOf(request, group);
   const created = await spend(request, bank, food, `Kept ${run}`, "2092-01-01");
+  // The doctor's issues show in the title line once it answers.
+  const doctor = page.waitForResponse(/ledger:doctor/);
   await connect(page, `/?account_name=${encodeURIComponent(`${group}:Food`)}`);
   const grid = page.getByRole("grid", { name: "Transactions" });
+  await expect(grid.getByText(`Kept ${run}`)).toBeVisible();
+  await doctor;
+  const top = async () => (await grid.boundingBox())?.y;
+  const before = await top();
 
   await grid.getByText(`${group}:Food`, { exact: true }).click();
   await page.getByLabel("Edit account").fill(`${group}:Home`);
@@ -492,8 +498,10 @@ test("an entry edited out of a filtered list stays, marked", async ({
   await expect(grid.getByText(`Kept ${run}`)).toBeVisible();
   await expect(grid.getByText("2092-01-01")).toHaveCSS("font-style", "italic");
   await expect(
-    page.getByRole("search", { name: "Filters" }).getByRole("status"),
-  ).toContainText("1 entry edited since filtering");
+    page.getByRole("status").filter({ hasText: /edited/ }),
+  ).toContainText("1 entry edited");
+  // The note shows in the title line: the list does not move.
+  expect(await top()).toBe(before);
 });
 
 test("deep links load the app", async ({ page }) => {

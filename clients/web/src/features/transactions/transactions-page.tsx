@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { KeptNote } from "../../components/filters";
 import { useLoadMore } from "../../components/list";
 import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
@@ -35,7 +36,7 @@ import {
 } from "./edit";
 import { EntryDialog, type Opened } from "./entry-dialog";
 import { matchesFilters, shownKinds } from "./filter";
-import { FilterBar, useFilters } from "./filter-bar";
+import { FilterBar, IssuesToggle, useFilters } from "./filter-bar";
 import {
   AttachmentLine,
   BalanceLine,
@@ -63,6 +64,7 @@ import styles from "./transactions.module.css";
 
 const NO_ACCOUNTS: Account[] = [];
 const NO_NAMES: ReadonlySet<string> = new Set();
+const NO_DATES: ReadonlyMap<string, string> = new Map();
 
 export function TransactionsPage() {
   const [filters, setFilters] = useFilters();
@@ -143,7 +145,7 @@ export function TransactionsPage() {
             // The issues view loads all it shows at once.
             issuesView || !hasNextPage,
           )
-        : { entries: fetched, marked: NO_NAMES },
+        : { entries: fetched, at: NO_DATES, marked: NO_NAMES },
     [fetched, kept, showTransactions, issuesView, hasNextPage],
   );
   const transactions = withTransactions.entries;
@@ -230,20 +232,30 @@ export function TransactionsPage() {
     kinds,
     kept,
   ]);
-  /** The entries edited under the filters. */
+  /** The entries edited, and where they stay. */
   const marked = new Set([
     ...withTransactions.marked,
     ...(shownDated.balances?.marked ?? []),
     ...(shownDated.attachments?.marked ?? []),
   ]);
+  const at = useMemo(
+    () =>
+      new Map([
+        ...withTransactions.at,
+        ...(shownDated.balances?.at ?? []),
+        ...(shownDated.attachments?.at ?? []),
+      ]),
+    [withTransactions, shownDated],
+  );
   const rows = useMemo(
     () =>
       journalRows([...transactions], splitting, {
         balances: [...(shownDated.balances?.entries ?? [])],
         attachments: [...(shownDated.attachments?.entries ?? [])],
         complete: loaded && !hasNextPage,
+        at,
       }),
-    [transactions, splitting, shownDated, loaded, hasNextPage],
+    [transactions, splitting, shownDated, loaded, hasNextPage, at],
   );
 
   const end = useLoadMore(
@@ -415,6 +427,16 @@ export function TransactionsPage() {
           query.isSuccess &&
           countLoaded(transactions.length, hasNextPage, "transaction")
         }
+        status={
+          <>
+            <IssuesToggle
+              filters={filters}
+              setFilters={setFilters}
+              issueCount={issues?.size}
+            />
+            <KeptNote count={marked.size} onRefresh={kept.refresh} />
+          </>
+        }
         actions={
           <button
             type="button"
@@ -475,13 +497,7 @@ export function TransactionsPage() {
             filterAccount={filters.account_name ?? ""}
           />
         )}
-        <FilterBar
-          filters={filters}
-          setFilters={setFilters}
-          issueCount={issues?.size}
-          marked={marked.size}
-          onRefresh={kept.refresh}
-        />
+        <FilterBar filters={filters} setFilters={setFilters} />
         {selection.names.size > 0 && (
           <BulkBar
             count={selection.names.size}

@@ -1,16 +1,19 @@
 import type { ReactNode } from "react";
 import styles from "./page.module.css";
 
-/** A page: its title, what it counts (once known), its actions on the
- * right, then its content. */
+/** A page: its title, what it counts (once known), what changed in its
+ * list (it may come and go: the title line has room, nothing moves), its
+ * actions on the right, then its content. */
 export function Page({
   title,
   count,
+  status,
   actions,
   children,
 }: {
   title: string;
   count?: ReactNode;
+  status?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -21,6 +24,7 @@ export function Page({
         {count != null && count !== false && (
           <span className={styles.count}>{count}</span>
         )}
+        {status}
         <div className={styles.actions}>{actions}</div>
       </header>
       {children}

@@ -340,12 +340,13 @@ after a confirmation.
   unassigned postings), currency, last import; plus a client-side text search
   over payee/narration among loaded rows
 - **issues filter**, showing the number of entries the doctor flagged: only
-  those (`issues=1`), combinable with the other filters
+  those (`issues=1`), combinable with the other filters. It sits in the title
+  line, which keeps its height (as does the note on edited entries): nothing
+  below moves as they come and go
 - **paged loading**: pages fetched with `page_token`, the next one once the
   list is scrolled within 200px of its end (`useLoadMore`, as for prices: the
   list's own scroll events, checked again after each page); every loaded
-  line drawn. An entry whose saved date falls past the loaded pages waits
-  for its page; Refresh loads a list afresh (its cached pages are from
+  line drawn. Refresh loads a list afresh (its cached pages are from
   before the writes)
 - **journal lines** with inline, optimistic editing (see
   [Journal Display Model](#journal-display-model))
@@ -363,12 +364,13 @@ after a confirmation.
   (inline, a dialog, split, merge, delete, a balance, an attachment, a
   price, an account, a commodity) goes through `useWritten`, which lays the
   entry over its lists as the server returned it (a deleted one goes); no
-  list loads again. Under filters, every entry edited stays where its date
-  puts it, whether the filters still match it or not (the browser does not
-  check them), its date in italics ("Edited since filtering"); the filter
-  bar says how many ("N entries edited since filtering"), with **Refresh**
-  to reload the list without them, as does any filter change or opening the
-  page again. A new entry is shown the same way
+  list loads again. Every entry edited stays where it was, its date changed
+  or not, the filters matching it or not (the browser does not check them),
+  even when its list loads again; its date in italics ("Edited since the
+  list loaded"). The title line says how many ("N entries edited"), with
+  **Refresh** to load the list again as saved, as does any filter change or
+  opening the page again. A new entry shows, marked, where its date puts it
+  among the loaded ones, on top if older than all of them
 - **posting actions**: split and unsplit; delete a transaction (with
   confirmation)
 - **lists** (the journal, accounts and the pages to come) work one way, with

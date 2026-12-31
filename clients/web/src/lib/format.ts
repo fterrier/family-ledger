@@ -35,3 +35,7 @@ export const count = (n: number, one: string, many = `${one}s`) =>
 /** A count of the rows loaded so far: "100+ prices" while more remain. */
 export const countLoaded = (n: number, more: boolean, one: string) =>
   more ? `${String(n)}+ ${one}s` : count(n, one);
+
+/** A field name as a label: "balance_assertions" → "Balance assertions". */
+export const humanize = (key: string) =>
+  key.charAt(0).toUpperCase() + key.slice(1).replaceAll("_", " ");

@@ -400,6 +400,16 @@ the server, following AIP conventions:
   `POST /importers/{importer}:import` and shows, per kind of entry, what was
   created, skipped as a duplicate and not imported (with examples), then the
   warnings
+- (done) **Settings**: the importer's schema as dialog lines: a text or a
+  date, a choice (`enum`), a checkbox (`boolean`), an account picker
+  (`x-resource-type: account`), a mapping a line per entry plus a blank
+  line to add one (`additionalProperties`); each with its description
+  - the Import dialog shows them at their current values (stored, else the
+    default); what is changed there is sent as `config_override`, for that
+    run only
+  - **Edit** next to **Import** (the primary action) stores them with
+    `PATCH /importers/{plugin}` (mask `config`), leaving out those at their
+    default; an account must exist
 - (done) **Show in the ledger** opens it on **Last import** (`last_import=1`,
   `in_last_import()`), a filter of the ledger's filter bar; it hides balances
   and attachments (only transactions record their import), and the issues

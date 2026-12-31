@@ -1,5 +1,5 @@
 import { AMOUNT } from "../../lib/format";
-import type { Account } from "../../lib/ledger";
+import { type Account, findAccount } from "../../lib/ledger";
 import type { PickerOptions } from "../../components/picker";
 import type { Posting, TxRow, Transaction } from "./rows";
 
@@ -66,19 +66,6 @@ export function accountOptionsFor(
     (!date || isActiveOn(a, date) ? open : closed).push(a.account_name);
   }
   return { open, closed };
-}
-
-/** The account named, or what is wrong: the light check before the
- * server's. */
-export function findAccount(
-  accounts: readonly Account[],
-  name: string,
-): Account | Error {
-  const trimmed = name.trim();
-  return (
-    accounts.find((a) => a.account_name === trimmed) ??
-    new Error(`No account "${trimmed}".`)
-  );
 }
 
 /** Turns a committed value into an edit, or an error message. Only light

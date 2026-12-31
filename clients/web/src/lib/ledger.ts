@@ -7,6 +7,19 @@ export type Account = components["schemas"]["AccountResource"];
 export type Commodity = components["schemas"]["CommodityResource"];
 export type DoctorIssue = components["schemas"]["DoctorIssue"];
 
+/** The account named, or what is wrong: the light check before the
+ * server's. */
+export function findAccount(
+  accounts: readonly Account[],
+  name: string,
+): Account | Error {
+  const trimmed = name.trim();
+  return (
+    accounts.find((a) => a.account_name === trimmed) ??
+    new Error(`No account "${trimmed}".`)
+  );
+}
+
 /** A whole collection, loaded once per session and reloaded after the
  * writes that change it (see useReload). */
 export function useCollection<T>(

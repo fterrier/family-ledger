@@ -1,6 +1,7 @@
 import { api, ok, resourceId } from "../../lib/api";
 import type { components } from "../../lib/api-schema";
 import { useCollection, useReload } from "../../lib/ledger";
+import { type Setting, settingsOf } from "./settings";
 
 type Resource = components["schemas"]["ImporterResource"];
 export type ImportResult = components["schemas"]["ImportResult"];
@@ -13,29 +14,20 @@ export type FileDescriptor = {
   required: boolean;
 };
 
-/** An option a run needs (from the schema's `required`), such as a date. */
-export type RunOption = { key: string; label: string; type: "date" | "text" };
-
 export type Importer = {
   name: string;
   displayName: string;
   files: FileDescriptor[];
-  options: RunOption[];
+  settings: Setting[];
+  /** The stored settings. */
+  config: Record<string, unknown>;
 };
 
 const text = (value: unknown, fallback: string) =>
   typeof value === "string" ? value : fallback;
-const record = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null
-    ? (value as Record<string, unknown>)
-    : {};
 
-/** A field name as a label: "balance_assertions" → "Balance assertions". */
-export const humanize = (key: string) =>
-  key.charAt(0).toUpperCase() + key.slice(1).replaceAll("_", " ");
-
-/** The importer's declared files and required options, read from the
- * loosely typed resource (the API types them as free JSON). */
+/** The importer's declared files and settings, read from the loosely
+ * typed resource (the API types them as free JSON). */
 function fromResource(resource: Resource): Importer {
   const files = (resource.file_descriptors ?? []).map((d) => ({
     name: text(d.name, ""),
@@ -45,24 +37,12 @@ function fromResource(resource: Resource): Importer {
       : [],
     required: d.required === true,
   }));
-  const schema = resource.schema ?? {};
-  const properties = record(schema.properties);
-  const required = Array.isArray(schema.required) ? schema.required : [];
-  const options = required
-    .filter((key): key is string => typeof key === "string")
-    .map((key): RunOption => {
-      const property = record(properties[key]);
-      return {
-        key,
-        label: text(property.title, humanize(key)),
-        type: property.format === "date" ? "date" : "text",
-      };
-    });
   return {
     name: resource.name,
     displayName: resource.display_name,
     files,
-    options,
+    settings: settingsOf(resource.schema ?? {}),
+    config: resource.config ?? {},
   };
 }
 
@@ -75,14 +55,32 @@ export const useImporters = () =>
     };
   });
 
-/** Runs an import: the files by their declared names, and the options as
- * the run's config (over the stored one). Reloads what imports write. */
+/** Stores an importer's settings. */
+export function useSaveSettings() {
+  const reload = useReload();
+  return async (importer: Importer, config: Record<string, unknown>) => {
+    ok(
+      await api.PATCH("/importers/{importer}", {
+        params: {
+          path: { importer: resourceId(importer.name) },
+          query: { update_mask: "config" },
+        },
+        body: { config },
+      }),
+    );
+    reload("importers");
+  };
+}
+
+/** Runs an import: the files by their declared names, and the settings
+ * changed for this run as its config (over the stored one). Reloads what
+ * imports write. */
 export function useRunImport() {
   const reload = useReload();
   return async (
     importer: Importer,
     files: Record<string, File>,
-    options: Record<string, string>,
+    options: Record<string, unknown>,
   ): Promise<ImportResult> => {
     const { result } = ok(
       await api.POST("/importers/{importer}:import", {

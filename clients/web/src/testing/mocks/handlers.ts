@@ -422,6 +422,17 @@ export const handlers = [
     });
   }),
 
+  http.patch("/api/importers/:id", async ({ request, params }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const stored = ledger.importers.find(
+      (i) => i.plugin_name === String(params.id),
+    );
+    if (!stored) return notFound();
+    const body = (await request.json()) as { config?: Record<string, unknown> };
+    stored.config = body.config ?? {};
+    return HttpResponse.json(stored);
+  }),
+
   http.post(/\/api\/importers\/([^/]+):import$/, async ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();
     const plugin = /importers\/([^/:]+)/.exec(

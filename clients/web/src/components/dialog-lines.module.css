@@ -62,6 +62,19 @@
 .label {
   color: var(--muted);
 }
+/* A note under the line's fields, over the whole line, at the text edge;
+ * the line keeps its geometry above it. */
+.line:has(.lineNote) {
+  row-gap: 0;
+}
+.lineNote {
+  grid-column: 1 / -1;
+  margin: -3px 0 0;
+  padding: 0 11px 9px;
+  color: var(--faint);
+  font-size: 12.5px;
+  line-height: 17px;
+}
 
 /*
  * An amount and its currency as one field (or, read-only, as text): fields
@@ -118,4 +131,19 @@
   border-radius: var(--radius-sm);
   background: var(--danger-soft);
   color: var(--danger);
+}
+
+/* A line's action shows on the line being hovered or edited. */
+.action {
+  padding: 0 10px;
+  color: var(--faint);
+  font-weight: 500;
+  opacity: 0;
+}
+.line:hover .action,
+.line:focus-within .action {
+  opacity: 1;
+}
+.action:hover {
+  color: var(--accent);
 }

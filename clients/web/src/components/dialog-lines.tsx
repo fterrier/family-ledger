@@ -27,14 +27,41 @@ export function DialogLine({
   );
 }
 
+/** An action on a line (Remove), shown while the line is hovered or
+ * edited; Tab skips it. */
+export function LineAction({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={cx("ghost", styles.action)}
+      tabIndex={-1}
+      aria-label={label}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** A line with one value: its label where a posting has its account, then
  * the field. */
 export function LabelLine({
   label,
+  note,
   last,
   children,
 }: {
   label: string;
+  /** What the value is for, under the line's fields. */
+  note?: string | null | undefined;
   last?: boolean | undefined;
   children: ReactNode;
 }) {
@@ -42,6 +69,7 @@ export function LabelLine({
     <DialogLine last={last}>
       <span className={cx(styles.text, styles.label)}>{label}</span>
       {children}
+      {note && <p className={styles.lineNote}>{note}</p>}
     </DialogLine>
   );
 }
@@ -50,19 +78,21 @@ export function LabelLine({
  * what goes in it, as every empty field does. */
 export function InputLine({
   label,
+  note,
   type = "text",
   value,
   last,
   onChange,
 }: {
   label: string;
+  note?: string | null | undefined;
   type?: "text" | "date";
   value: string;
   last?: boolean | undefined;
   onChange: (value: string) => void;
 }) {
   return (
-    <LabelLine label={label} last={last}>
+    <LabelLine label={label} note={note} last={last}>
       <input
         type={type}
         aria-label={label}

@@ -1,25 +1,37 @@
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { InputLine, LabelLine } from "../../components/dialog-lines";
+import { LabelLine } from "../../components/dialog-lines";
 import lines from "../../components/dialog-lines.module.css";
 import dialogs from "../../components/edit-dialog.module.css";
 import { errorMessage } from "../../lib/api";
 import { cx } from "../../lib/cx";
-import { count } from "../../lib/format";
-import { humanize, type Importer, type ImportResult } from "./api";
+import { count, humanize } from "../../lib/format";
+import type { Account } from "../../lib/ledger";
+import type { Importer, ImportResult } from "./api";
+import { SettingsForm } from "./settings-form";
+import {
+  changed,
+  complete,
+  formValues,
+  toConfig,
+  type Values,
+} from "./settings";
 import styles from "./import.module.css";
 
-/** Runs one import: the files the importer takes and the options it needs,
- * then what it did (per kind of entry, and its warnings). */
+/** Runs one import: the files the importer takes, and its settings at
+ * their current values (a change is for this run only); then what it did
+ * (per kind of entry, and its warnings). */
 export function ImportDialog({
   importer,
+  accounts,
   onImport,
   onClose,
 }: {
   importer: Importer;
+  accounts: readonly Account[];
   onImport: (
     files: Record<string, File>,
-    options: Record<string, string>,
+    config: Record<string, unknown>,
   ) => Promise<ImportResult>;
   onClose: () => void;
 }) {
@@ -27,13 +39,16 @@ export function ImportDialog({
   const navigate = useNavigate();
   const id = useId();
   const [files, setFiles] = useState<Record<string, File>>({});
-  const [options, setOptions] = useState<Record<string, string>>({});
+  const [initial] = useState(() =>
+    formValues(importer.settings, importer.config, accounts),
+  );
+  const [values, setValues] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const ready =
     importer.files.every((f) => !f.required || files[f.name]) &&
-    importer.options.every((o) => options[o.key]?.trim());
+    complete(importer.settings, values);
 
   useEffect(() => {
     ref.current?.showModal();
@@ -45,7 +60,10 @@ export function ImportDialog({
     setBusy(true);
     setError(null);
     try {
-      setResult(await onImport(files, options));
+      const config = (v: Values) => toConfig(importer.settings, v, accounts);
+      setResult(
+        await onImport(files, changed(config(values), config(initial))),
+      );
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -73,14 +91,11 @@ export function ImportDialog({
             <Result result={result} />
           ) : (
             <>
-              {importer.files.map((file, i) => (
+              {importer.files.map((file) => (
                 <LabelLine
                   key={file.name}
                   label={
                     file.required ? file.label : `${file.label} (optional)`
-                  }
-                  last={
-                    i === importer.files.length - 1 && !importer.options.length
                   }
                 >
                   <FileInput
@@ -95,20 +110,16 @@ export function ImportDialog({
                   />
                 </LabelLine>
               ))}
-              {importer.options.map((option, i) => (
-                <InputLine
-                  key={option.key}
-                  label={option.label}
-                  type={option.type}
-                  value={options[option.key] ?? ""}
-                  last={i === importer.options.length - 1}
-                  onChange={(value) => {
-                    setOptions((o) => ({ ...o, [option.key]: value }));
-                  }}
-                />
-              ))}
-              {importer.files.length + importer.options.length === 0 && (
-                <p className={styles.empty}>Uses its stored settings only.</p>
+              <SettingsForm
+                settings={importer.settings}
+                values={values}
+                accounts={accounts}
+                onChange={(patch) => {
+                  setValues((v) => ({ ...v, ...patch }));
+                }}
+              />
+              {importer.files.length + importer.settings.length === 0 && (
+                <p className={styles.empty}>Nothing to choose or set.</p>
               )}
             </>
           )}

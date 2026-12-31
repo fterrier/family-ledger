@@ -8,14 +8,22 @@
   padding: 16px 13px 14px;
 }
 /* Borderless until hovered or focused. */
-.dialog input {
+.dialog input,
+.dialog select {
   border-color: transparent;
   background: transparent;
 }
-.dialog input:hover {
+.dialog input:hover,
+.dialog select:hover {
   border-color: var(--border);
 }
-.dialog input:focus {
+/* A select's text sits 4px further in than an input's: brought to the
+ * same edge. */
+.dialog select {
+  padding-left: 6px;
+}
+.dialog input:focus,
+.dialog select:focus {
   border-color: var(--accent);
   background: var(--surface);
 }

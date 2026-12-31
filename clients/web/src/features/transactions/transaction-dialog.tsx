@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DialogLine,
+  LineAction,
   MoneyField,
   MoneyText,
 } from "../../components/dialog-lines";
@@ -10,10 +11,10 @@ import { EditDialog, type Field } from "../../components/edit-dialog";
 import { api, errorMessage, ok, resourceId } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { AMOUNT, formatAmount } from "../../lib/format";
-import type { Account } from "../../lib/ledger";
+import { type Account, findAccount } from "../../lib/ledger";
 import { Picker } from "../../components/picker";
 import { type TransactionInput } from "./api";
-import { accountOptionsFor, findAccount } from "./edit";
+import { accountOptionsFor } from "./edit";
 import { type EntryProps } from "./entry-fields";
 import type { Transaction } from "./rows";
 import styles from "./transaction-dialog.module.css";
@@ -366,11 +367,8 @@ function Postings({
             />
             <span>
               {!isNew && (
-                <button
-                  type="button"
-                  className={cx("ghost", styles.onHover)}
-                  tabIndex={-1}
-                  aria-label={`Remove posting ${String(i + 1)}`}
+                <LineAction
+                  label={`Remove posting ${String(i + 1)}`}
                   onClick={() => {
                     set({
                       postings: withNewLine(
@@ -381,7 +379,7 @@ function Postings({
                   }}
                 >
                   Remove
-                </button>
+                </LineAction>
               )}
             </span>
           </DialogLine>

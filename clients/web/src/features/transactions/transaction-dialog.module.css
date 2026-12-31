@@ -2,20 +2,6 @@
 .table {
   display: grid;
 }
-/* Line actions show on the line being hovered or edited. */
-.onHover {
-  padding: 0 10px;
-  color: var(--faint);
-  font-weight: 500;
-  opacity: 0;
-}
-[data-line]:hover .onHover,
-[data-line]:focus-within .onHover {
-  opacity: 1;
-}
-.onHover:hover {
-  color: var(--accent);
-}
 /* The server's remainder: the last line, until assigned. */
 .remainder [data-line] {
   border-bottom-color: transparent;

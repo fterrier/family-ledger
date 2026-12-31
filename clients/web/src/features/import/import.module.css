@@ -1,5 +1,5 @@
 .columns {
-  grid-template-columns: minmax(160px, 240px) minmax(200px, 1fr) 128px;
+  grid-template-columns: minmax(160px, 240px) minmax(200px, 1fr) 160px;
 }
 .none {
   color: var(--faint);
@@ -49,4 +49,22 @@
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--muted);
+}
+/* A mapping's value: over the middle columns, its Remove in the last. */
+.value {
+  grid-column: 2 / 5;
+}
+.choice {
+  justify-self: start;
+  min-width: 160px;
+}
+/* A plain checkbox, at the line's text edge. */
+input[type="checkbox"].switch {
+  justify-self: start;
+  width: 16px;
+  height: 16px;
+  margin: 0 0 0 11px;
+  padding: 0;
+  accent-color: var(--accent);
+  box-shadow: none;
 }

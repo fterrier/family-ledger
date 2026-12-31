@@ -64,6 +64,10 @@
   border-color: var(--border);
   background: var(--surface);
 }
+.actions button.primary:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
 /* Shown only while its row is hovered, or reached by keyboard. */
 .reveal {
   opacity: 0;

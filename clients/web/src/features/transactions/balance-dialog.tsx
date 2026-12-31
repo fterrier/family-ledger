@@ -3,9 +3,8 @@ import { LabelLine, MoneyField } from "../../components/dialog-lines";
 import styles from "../../components/dialog-lines.module.css";
 import { EditDialog, type Field } from "../../components/edit-dialog";
 import { AMOUNT, formatAmount, money } from "../../lib/format";
-import type { Account, DoctorIssue } from "../../lib/ledger";
+import { type Account, type DoctorIssue, findAccount } from "../../lib/ledger";
 import type { BalanceInput } from "./api";
-import { findAccount } from "./edit";
 import { AccountField, type EntryProps } from "./entry-fields";
 import type { BalanceAssertion } from "./rows";
 

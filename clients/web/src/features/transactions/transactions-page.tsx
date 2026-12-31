@@ -5,7 +5,12 @@ import { Card, Page } from "../../components/page";
 import { errorMessage } from "../../lib/api";
 import { cx } from "../../lib/cx";
 import { countLoaded } from "../../lib/format";
-import { type Account, useAccounts, useDoctorIssues } from "../../lib/ledger";
+import {
+  type Account,
+  useAccounts,
+  useDoctorIssues,
+  findAccount,
+} from "../../lib/ledger";
 import { getDefaultCurrency } from "../../lib/preferences";
 import { AccountOptionsContext } from "./entry-fields";
 import {
@@ -24,7 +29,6 @@ import {
   applyEdit,
   type Edit,
   type Field,
-  findAccount,
   toEdit,
   toSplitAmount,
 } from "./edit";

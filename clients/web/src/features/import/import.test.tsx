@@ -69,8 +69,8 @@ describe("Import", () => {
       .toBeVisible();
     await expect.element(screen.getByText("2 importers")).toBeVisible();
     expect(rows(screen)).toEqual([
-      "MT940MT940 fileImport…",
-      "PricesNo fileImport…",
+      "MT940MT940 fileEditImport",
+      "PricesNo fileEditImport",
     ]);
   });
 

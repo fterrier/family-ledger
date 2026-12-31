@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api, done, ok, resourceId } from "../../lib/api";
 import type { components } from "../../lib/api-schema";
-import { useReload } from "../../lib/ledger";
+import { useWritten } from "../../lib/kept";
 
 export type Price = components["schemas"]["PriceResource"];
 export type PriceInput = components["schemas"]["PriceCreate"];
@@ -58,7 +58,7 @@ export function usePricePages(filters: PriceFilters) {
 /** Writes prices: create, update every field the dialog edits (with the
  * etag it was read at), and delete. */
 export function usePriceWrites() {
-  const reload = useReload();
+  const written = useWritten();
   return {
     async savePrice(stored: Price | null, body: PriceInput) {
       const saved = ok(
@@ -72,7 +72,7 @@ export function usePriceWrites() {
             })
           : await api.POST("/prices", { body }),
       );
-      reload("prices");
+      written.saved("prices", saved);
       return saved;
     },
     async deletePrice(stored: Price) {
@@ -84,7 +84,7 @@ export function usePriceWrites() {
           },
         }),
       );
-      reload("prices");
+      written.deleted("prices", stored.name);
     },
   };
 }

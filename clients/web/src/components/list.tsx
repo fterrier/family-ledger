@@ -102,3 +102,23 @@ export function RowButton({
     </button>
   );
 }
+
+/** A row's date. Italic for an entry written here that no longer matches
+ * the filters (kept until the list is refreshed). */
+export function DateCell({
+  date,
+  kept = false,
+}: {
+  date: string;
+  kept?: boolean | undefined;
+}) {
+  return (
+    <span
+      role="gridcell"
+      className={cx(styles.date, kept && styles.kept)}
+      title={kept ? "Edited: no longer matches the filters" : undefined}
+    >
+      {date}
+    </span>
+  );
+}

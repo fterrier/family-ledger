@@ -50,6 +50,10 @@
   font-family: var(--mono);
   font-size: 12.5px;
 }
+/* An entry written here that the filters no longer match. */
+.kept {
+  font-style: italic;
+}
 .actions {
   display: flex;
   justify-content: flex-end;

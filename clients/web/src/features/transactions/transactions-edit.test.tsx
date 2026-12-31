@@ -180,6 +180,27 @@ describe("Editing", () => {
     await expect.poll(() => ledger.transactions[0]?.narration).toBe("Snacks");
   });
 
+  test("a long payee leaves room to add a narration", async () => {
+    addTransaction(
+      "2026-03-01",
+      "TWINT *Coop Pronto Zürich Hauptbahnhof Shopville 8001 Zürich CH Karte 1234",
+      [
+        ["Assets:Bank", "-2"],
+        ["Expenses:Food", "2"],
+      ],
+    );
+    const screen = await renderApp();
+
+    const row = rowOf(screen, /TWINT/).first();
+    await row.hover();
+    const add = row.getByRole("button", { name: "Add narration" }).element();
+    const cell = add.closest('[role="gridcell"]');
+    expect(cell).not.toBeNull();
+    expect(add.getBoundingClientRect().right).toBeLessThanOrEqual(
+      cell?.getBoundingClientRect().right ?? 0,
+    );
+  });
+
   test("Tab saves like Enter", async () => {
     unassignedCoop();
     const screen = await renderApp();

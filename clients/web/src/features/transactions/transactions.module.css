@@ -182,6 +182,18 @@
 .payee {
   font-weight: 600;
 }
+/* A long payee or narration ends in "…": what follows (Add narration, the
+ * issues) keeps its room. */
+.payee,
+.narration {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.description > button {
+  flex: none;
+}
 .account {
   padding-left: 28px;
 }

@@ -144,3 +144,26 @@ export function ClearFilters({
     )
   );
 }
+
+/** Says how many entries written here no longer match the filters (kept
+ * in the list, marked), with Refresh to let them go. */
+export function KeptNote({
+  count,
+  onRefresh,
+}: {
+  count: number;
+  onRefresh: () => void;
+}) {
+  return (
+    count > 0 && (
+      <span role="status" className={styles.kept}>
+        {count === 1
+          ? "1 edited entry no longer matches"
+          : `${String(count)} edited entries no longer match`}
+        <button type="button" className="ghost" onClick={onRefresh}>
+          Refresh
+        </button>
+      </span>
+    )
+  );
+}

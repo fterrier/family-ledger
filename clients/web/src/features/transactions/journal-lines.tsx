@@ -6,7 +6,7 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { RowButton } from "../../components/list";
+import { DateCell, RowButton } from "../../components/list";
 import { Money } from "../../components/money";
 import list from "../../components/list.module.css";
 import { cx } from "../../lib/cx";
@@ -294,6 +294,7 @@ function EntryLine({
   annotation,
   editLabel,
   failed,
+  kept,
   top,
   onOpen,
   children,
@@ -312,9 +313,7 @@ function EntryLine({
       className={cx(styles.row, styles.entry, failed && styles.failed)}
     >
       <span role="gridcell" />
-      <span role="gridcell" className={list.date}>
-        {date}
-      </span>
+      <DateCell date={date} kept={kept} />
       <span role="gridcell" className={styles.description}>
         <span className={styles.entryTag}>{tag}</span>
         <AccountName name={accountName} />
@@ -337,6 +336,8 @@ function EntryLine({
 
 type EntryLineProps = {
   accountName: string;
+  /** Written here, and no longer matching the filters. */
+  kept: boolean;
   top: number;
   onOpen: () => void;
 };
@@ -402,6 +403,7 @@ export function AttachmentLine({
 
 export function JournalLine({
   row,
+  kept,
   top,
   issues,
   editing,
@@ -417,6 +419,8 @@ export function JournalLine({
   onSelect,
 }: {
   row: TxRow;
+  /** Written here, and no longer matching the filters. */
+  kept: boolean;
   top: number;
   selected: boolean;
   /** Toggles the transaction, or with `range` selects up to it. */
@@ -472,9 +476,7 @@ export function JournalLine({
             }}
           />
         </span>
-        <span role="gridcell" className={list.date}>
-          {transaction.transaction_date}
-        </span>
+        <DateCell date={transaction.transaction_date} kept={kept} />
         <span role="gridcell" className={styles.description}>
           <Editable
             field="payee"

@@ -2,17 +2,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ClearFilters,
   DateRange,
+  KeptNote,
   FilterField,
   useUrlFilters,
 } from "../../components/filters";
 import filters from "../../components/filters.module.css";
-import { List, ListRow, RowButton } from "../../components/list";
+import { DateCell, List, ListRow, RowButton } from "../../components/list";
 import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
 import { Picker } from "../../components/picker";
 import { Money } from "../../components/money";
 import money from "../../components/money.module.css";
 import { countLoaded } from "../../lib/format";
+import { useKept, withKept } from "../../lib/kept";
 import { useCommodities } from "../../lib/ledger";
 import { getDefaultCurrency, getPriceDecimals } from "../../lib/preferences";
 import {
@@ -38,9 +40,16 @@ export function PricesPage() {
   const options = useMemo(() => ({ open: symbols, closed: [] }), [symbols]);
   /** The price in the dialog: null for a new one. */
   const [opened, setOpened] = useState<{ price: Price | null } | null>(null);
-  const rows = useMemo(
-    () => pages.data?.pages.flatMap((p) => p.prices) ?? [],
-    [pages.data],
+  const kept = useKept(JSON.stringify(filter));
+  const { entries: rows, stale } = useMemo(
+    () =>
+      withKept(
+        pages.data?.pages.flatMap((p) => p.prices) ?? [],
+        kept.of<Price>("prices"),
+        (p) => p.price_date,
+        !pages.hasNextPage,
+      ),
+    [pages.data, pages.hasNextPage, kept],
   );
   const filtered = Object.keys(filter).length > 0;
   const [decimals] = useState(getPriceDecimals);
@@ -112,6 +121,7 @@ export function PricesPage() {
             }}
           />
         </FilterField>
+        <KeptNote count={stale.size} onRefresh={kept.refresh} />
         <ClearFilters
           active={filtered}
           onClear={() => {
@@ -145,9 +155,7 @@ export function PricesPage() {
         >
           {rows.map((price) => (
             <ListRow key={price.name} columns={styles.columns}>
-              <span role="gridcell" className={list.date}>
-                {price.price_date}
-              </span>
+              <DateCell date={price.price_date} kept={stale.has(price.name)} />
               <span role="gridcell">{price.base_symbol}</span>
               <span role="gridcell" className={money.amount}>
                 <Money {...price.quote} decimals={decimals} />

@@ -95,6 +95,34 @@ describe("Prices", () => {
       .toEqual(["2026-03-02VTI262.00 USDEdit"]);
   });
 
+  test("a price edited out of the filters stays until refreshed", async () => {
+    addPrice("2026-03-02", "VTI", "261.5", "USD");
+    addCommodity("VXUS");
+    const screen = await renderApp({ url: "/prices?commodity=VTI" });
+
+    await screen
+      .getByRole("button", { name: "Edit the price of VTI on 2026-03-02" })
+      .click();
+    const edit = dialog(screen, "Edit price");
+    await edit.getByLabelText("Commodity").fill("VXUS");
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect.element(edit).not.toBeInTheDocument();
+
+    const filters = screen.getByRole("search", { name: "Filters" });
+    await expect
+      .element(filters.getByRole("status"))
+      .toMatchTextContent(/^1 edited entry no longer matches/);
+    await expect
+      .element(grid(screen).getByText("2026-03-02"))
+      .toHaveAttribute("title", "Edited: no longer matches the filters");
+    await expect
+      .poll(() => rows(screen))
+      .toEqual(["2026-03-02VXUS261.50 USDEdit"]);
+
+    await filters.getByRole("button", { name: "Refresh" }).click();
+    await expect.poll(() => rows(screen)).toEqual([]);
+  });
+
   test("the list shows the decimals chosen in the settings; the dialog the whole price", async () => {
     setPriceDecimals(4);
     addPrice("2026-03-01", "USD", "0.89123456");

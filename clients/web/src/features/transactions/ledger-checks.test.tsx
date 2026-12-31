@@ -199,22 +199,6 @@ describe("Doctor issues and balance assertions", () => {
         .not.toBeInTheDocument();
     });
 
-    test("a fixed transaction leaves the view", async () => {
-      seed();
-      const screen = await renderApp({ url: "/?issues=1" });
-      await expect.element(screen.getByText("Broken")).toBeVisible();
-
-      ledger.issues = ledger.issues.filter((i) => i.message !== "Bad.");
-      await screen.getByText("Broken", { exact: true }).click();
-      await screen.getByLabelText("Edit payee").fill("Fixed");
-      await userEvent.keyboard("{Enter}");
-
-      await expect.element(screen.getByText("Fixed")).not.toBeInTheDocument();
-      await expect
-        .element(screen.getByText("Old", { exact: true }))
-        .toBeVisible();
-    });
-
     test("says so when there are no issues", async () => {
       addTransaction("2026-03-03", "Fine", [
         ["Assets:Bank", "-1"],

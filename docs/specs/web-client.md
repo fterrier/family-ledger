@@ -337,6 +337,14 @@ after a confirmation.
   suggestion in the box, and `Enter`/`Tab` save exactly what is in the box (a name
   that is not an account is refused), so nothing is ever picked for the user;
   accounts closed on the transaction date are listed greyed out, not pickable
+- (done) **written entries stay** (every list with filters: the ledger, its
+  issues view, prices; `lib/kept`): every write (inline, a dialog, split,
+  merge, a balance, an attachment, a price) goes through `useWritten`, which
+  keeps the entry as the server returned it (a deleted one goes) and reloads
+  its list. An entry the reloaded list no longer has stays where its date
+  puts it, its date in italics ("Edited: no longer matches the filters");
+  the filter bar says how many, with **Refresh** to let them go, as does
+  any filter change
 - **posting actions**: split and unsplit; delete a transaction (with
   confirmation)
 - **lists** (the journal, accounts and the pages to come) work one way, with

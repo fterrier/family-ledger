@@ -15,3 +15,15 @@
 .field input {
   color: var(--text);
 }
+/* Entries written here that the filters no longer match. */
+.kept {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-style: italic;
+}
+.kept button {
+  font-style: normal;
+}

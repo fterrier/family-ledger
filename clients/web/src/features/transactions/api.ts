@@ -16,7 +16,8 @@ import {
   resourceId,
 } from "../../lib/api";
 import type { components } from "../../lib/api-schema";
-import { useCollection, useReload } from "../../lib/ledger";
+import { useWritten } from "../../lib/kept";
+import { useCollection } from "../../lib/ledger";
 import { toUpdateBody } from "./edit";
 import { type Filters, toListQuery } from "./filter";
 import {
@@ -149,6 +150,7 @@ export type TransactionInput =
  * Not optimistic: the dialog waits for the server's answer. */
 export function useWriteTransaction() {
   const queryClient = useQueryClient();
+  const written = useWritten();
   return useMutation({
     scope: { id: "transaction-edits" },
     mutationFn: async ({
@@ -178,8 +180,7 @@ export function useWriteTransaction() {
     },
     onSuccess: (saved, { update }) => {
       if (update) replaceTransaction(queryClient, saved);
-      else void queryClient.invalidateQueries({ queryKey: ["transactions"] });
-      void queryClient.invalidateQueries({ queryKey: ["doctor"] });
+      written.saved("transactions", saved);
     },
     onError: (error) => {
       // Changed elsewhere: show the current version.
@@ -201,6 +202,7 @@ export type SplitChange = {
  * arithmetic; the list shows the result when it comes back. */
 export function useSplitPosting(onError: (message: string) => void) {
   const queryClient = useQueryClient();
+  const written = useWritten();
   return useMutation({
     scope: { id: "transaction-edits" },
     mutationFn: async ({ transaction, postingIndex, amount }: SplitChange) => {
@@ -235,7 +237,7 @@ export function useSplitPosting(onError: (message: string) => void) {
     },
     onSuccess: (saved) => {
       replaceTransaction(queryClient, saved);
-      void queryClient.invalidateQueries({ queryKey: ["doctor"] });
+      written.saved("transactions", saved);
     },
   });
 }
@@ -244,6 +246,7 @@ export function useSplitPosting(onError: (message: string) => void) {
  * (such as a change made elsewhere) reloads the list from the server. */
 export function useDeleteTransaction() {
   const queryClient = useQueryClient();
+  const written = useWritten();
   return useMutation({
     mutationFn: async (transaction: Transaction) => {
       done(
@@ -277,8 +280,8 @@ export function useDeleteTransaction() {
     onError: () => {
       void queryClient.invalidateQueries({ queryKey: ["transactions"] });
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["doctor"] });
+    onSuccess: (_, transaction) => {
+      written.deleted("transactions", transaction.name);
     },
   });
 }
@@ -287,6 +290,7 @@ export function useDeleteTransaction() {
  * list then reloads. Etags make a change made elsewhere fail the merge. */
 export function useMergeTransactions(onError: (message: string) => void) {
   const queryClient = useQueryClient();
+  const written = useWritten();
   return useMutation({
     mutationFn: async ({
       primary,
@@ -309,10 +313,12 @@ export function useMergeTransactions(onError: (message: string) => void) {
     },
     onError: (error) => {
       onError(`Could not merge: ${errorMessage(error)}`);
-    },
-    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["transactions"] });
-      void queryClient.invalidateQueries({ queryKey: ["doctor"] });
+    },
+    onSuccess: (merged, { primary, secondary }) => {
+      written.deleted("transactions", primary.name);
+      written.deleted("transactions", secondary.name);
+      written.saved("transactions", merged);
     },
   });
 }
@@ -320,6 +326,7 @@ export function useMergeTransactions(onError: (message: string) => void) {
 /** Saves an edited transaction optimistically; rolls back on failure. */
 export function useSaveTransaction(onError: (message: string) => void) {
   const queryClient = useQueryClient();
+  const written = useWritten();
   return useMutation({
     // Saves run one at a time, in the order they were made.
     scope: { id: "transaction-edits" },
@@ -367,7 +374,7 @@ export function useSaveTransaction(onError: (message: string) => void) {
     },
     onSuccess: (saved) => {
       replaceTransaction(queryClient, saved);
-      void queryClient.invalidateQueries({ queryKey: ["doctor"] });
+      written.saved("transactions", saved);
     },
   });
 }
@@ -382,7 +389,7 @@ export type AttachmentInput = components["schemas"]["AttachmentCreate"];
  * issues.
  */
 export function useEntryWrites() {
-  const reload = useReload();
+  const written = useWritten();
   return {
     async saveBalance(stored: BalanceAssertion | null, body: BalanceInput) {
       const saved = ok(
@@ -396,7 +403,7 @@ export function useEntryWrites() {
             })
           : await api.POST("/balanceAssertions", { body }),
       );
-      reload("balance-assertions");
+      written.saved("balance-assertions", saved);
       return saved;
     },
     async deleteBalance(stored: BalanceAssertion) {
@@ -408,7 +415,7 @@ export function useEntryWrites() {
           },
         }),
       );
-      reload("balance-assertions");
+      written.deleted("balance-assertions", stored.name);
     },
     async saveAttachment(stored: Attachment | null, body: AttachmentInput) {
       const saved = ok(
@@ -425,7 +432,7 @@ export function useEntryWrites() {
             })
           : await api.POST("/attachments", { body }),
       );
-      reload("attachments");
+      written.saved("attachments", saved);
       return saved;
     },
     /** Sends the file to storage; the attachment is stored a while later. */
@@ -442,7 +449,7 @@ export function useEntryWrites() {
           },
         }),
       );
-      reload("attachments");
+      written.saved("attachments", saved);
       return saved;
     },
     async deleteAttachment(stored: Attachment) {
@@ -454,7 +461,7 @@ export function useEntryWrites() {
           },
         }),
       );
-      reload("attachments");
+      written.deleted("attachments", stored.name);
     },
   };
 }

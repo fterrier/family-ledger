@@ -106,7 +106,7 @@ The project layout follows the feature-based structure of
 clients/web/
   src/
     app/          # router, routes, AppProvider (QueryClient, router, toasts)
-    features/     # transactions/ (the ledger), accounts/, commodities/, prices/, settings/; each imports only shared code
+    features/     # transactions/ (the ledger), accounts/, commodities/, prices/, import/, settings/; each imports only shared code
     components/   # shared UI: page, list, filters, money, picker, edit dialog and its lines
     lib/          # api client, the shared resources (ledger.ts), formatting, fuzzy matching
     testing/      # test-utils (renderApp), MSW handlers, in-memory fake ledger, data generators
@@ -393,8 +393,13 @@ the server, following AIP conventions:
 
 ### 5. Import
 
-- choose importer (`GET /importers`), upload a file, optional one-off overrides,
-  run `POST /importers/{importer}:import`
+- (done) the importers (`GET /importers`), one row each with the files it
+  takes; **Import…** opens a dialog with one file field per declared file
+  (one file each), and the options the importer's schema requires (the
+  prices' date), sent as the run's `config_override`; it runs
+  `POST /importers/{importer}:import` and shows, per kind of entry, what was
+  created, skipped as a duplicate and not imported (with examples), then the
+  warnings
 - show the result, then open the grid filtered to `in_last_import()`
 
 ## Later Phases (not in MVP)

@@ -8,6 +8,16 @@ type DoctorIssue = components["schemas"]["DoctorIssue"];
 type Attachment = components["schemas"]["AttachmentResource"];
 type Commodity = components["schemas"]["CommodityResource"];
 type Price = components["schemas"]["PriceResource"];
+type Importer = components["schemas"]["ImporterResource"];
+type ImportResult = components["schemas"]["ImportResult"];
+
+/** An import as the fake ledger received it: the files by field name, and
+ * the one-off config. */
+export type ImportRun = {
+  importer: string;
+  files: Record<string, string>;
+  config_override: unknown;
+};
 
 /** In-memory stand-in for the ledger behind the API, reset before each test.
  * Doctor issues are not computed: tests set the issues the doctor reports. */
@@ -15,6 +25,10 @@ export const ledger = {
   accounts: [] as Account[],
   commodities: [] as Commodity[],
   prices: [] as Price[],
+  importers: [] as Importer[],
+  /** The imports run, and what the next one answers. */
+  imports: [] as ImportRun[],
+  importResult: {} as ImportResult,
   transactions: [] as Transaction[],
   balanceAssertions: [] as BalanceAssertion[],
   attachments: [] as Attachment[],
@@ -27,11 +41,33 @@ export function resetLedger(): void {
   ledger.accounts = [];
   ledger.commodities = [];
   ledger.prices = [];
+  ledger.importers = [];
+  ledger.imports = [];
+  ledger.importResult = {};
   ledger.transactions = [];
   ledger.balanceAssertions = [];
   ledger.attachments = [];
   ledger.issues = [];
   ledger.uploads = [];
+}
+
+/** Adds an importer, as a plugin declares it. */
+export function addImporter(
+  plugin: string,
+  displayName: string,
+  declared: Pick<Importer, "file_descriptors" | "schema" | "config"> = {},
+): Importer {
+  const importer: Importer = {
+    name: `importers/${plugin}`,
+    plugin_name: plugin,
+    display_name: displayName,
+    config: {},
+    schema: { type: "object", properties: {} },
+    file_descriptors: [],
+    ...declared,
+  };
+  ledger.importers.push(importer);
+  return importer;
 }
 
 /** Adds the price of one `base` in `quote` on `date`. */

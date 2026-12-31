@@ -1,0 +1,52 @@
+.columns {
+  grid-template-columns: minmax(160px, 240px) minmax(200px, 1fr) 128px;
+}
+.none {
+  color: var(--faint);
+}
+/* A file field: a quiet button showing the chosen file's name. */
+.file {
+  display: block;
+  min-width: 0;
+  cursor: pointer;
+}
+/* Like the dialog's other fields: borderless until hovered. */
+.choose,
+.chosen {
+  display: block;
+  height: 32px;
+  padding: 5px 10px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choose {
+  color: var(--muted);
+}
+.file:hover .choose,
+.file:hover .chosen {
+  border-color: var(--border);
+}
+.file:has(input:focus-visible) span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* A line's text over the rest of the line, past the amount's column. */
+.wide {
+  grid-column: 2 / -1;
+}
+.empty {
+  margin: 0;
+  padding: 6px 11px;
+  color: var(--muted);
+}
+.warnings {
+  margin: 10px 11px 0;
+  padding: 8px 12px 8px 28px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+}

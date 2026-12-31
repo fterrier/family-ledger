@@ -414,6 +414,35 @@ export const handlers = [
     });
   }),
 
+  http.get("/api/importers", ({ request }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    return HttpResponse.json<Schemas["ListImportersResponse"]>({
+      importers: ledger.importers,
+      next_page_token: "",
+    });
+  }),
+
+  http.post(/\/api\/importers\/([^/]+):import$/, async ({ request }) => {
+    if (!isAuthorized(request)) return unauthenticated();
+    const plugin = /importers\/([^/:]+)/.exec(
+      new URL(request.url).pathname,
+    )?.[1];
+    if (!ledger.importers.some((i) => i.plugin_name === plugin)) {
+      return notFound();
+    }
+    const form = await request.formData();
+    const files: Record<string, string> = {};
+    let config_override: unknown = null;
+    for (const [key, value] of form.entries()) {
+      if (value instanceof File) files[key] = value.name;
+      else if (key === "config_override") config_override = JSON.parse(value);
+    }
+    ledger.imports.push({ importer: plugin ?? "", files, config_override });
+    return HttpResponse.json<Schemas["ImportResponse"]>({
+      result: ledger.importResult,
+    });
+  }),
+
   // A regex: in a path string, ":doctor" would be read as a parameter.
   http.post(/\/api\/ledger:doctor$/, ({ request }) => {
     if (!isAuthorized(request)) return unauthenticated();

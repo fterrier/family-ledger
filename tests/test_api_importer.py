@@ -332,3 +332,19 @@ def test_run_import_rejects_invalid_merged_config_without_wiping_stored_config(
 
     importer = client.get("/importers").json()["importers"][0]
     assert importer["config"] == {"api_key": "stored"}
+
+
+def test_run_import_rejects_two_files_for_one_field(monkeypatch: pytest.MonkeyPatch) -> None:
+    # One file per declared field: a second one is refused, never dropped.
+    client = make_client(monkeypatch, {"fake": _FakeImporter})
+
+    response = client.post(
+        "/importers/fake:import",
+        files=[
+            ("file", ("jan.sta", b"one", "text/plain")),
+            ("file", ("feb.sta", b"two", "text/plain")),
+        ],
+    )
+
+    assert response.status_code == 400
+    assert error_reason(response) == "TOO_MANY_FILES"

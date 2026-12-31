@@ -283,9 +283,9 @@ Importer resource names use the installed plugin name, for example `importers/be
 
 `GET /importers` response includes a `file_descriptors` array per importer. Each descriptor has `name`, `label`, `description`, `accept`, and `required` fields. Importers that need more than one file declare multiple descriptors.
 
-`POST /importers/{importer}:import` accepts multipart form data. Any number of named file fields may be uploaded; the names correspond to the importer's `file_descriptors`. A `config_override` field may optionally carry a JSON object string.
+`POST /importers/{importer}:import` accepts multipart form data: one file per field, named after the importer's `file_descriptors` (a field sent twice is `400 TOO_MANY_FILES`). A `config_override` field may optionally carry a JSON object string.
 
-- `<file_descriptor_name>`: one or more named file uploads declared by the importer's `file_descriptors`
+- `<file_descriptor_name>`: one file upload per name declared by the importer's `file_descriptors`
 - `config_override`: optional JSON object encoded as a string
 
 The service merges stored config with the one-off override, validates the merged result against the importer schema, and executes the import synchronously.

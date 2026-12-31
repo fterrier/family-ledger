@@ -15,6 +15,7 @@ from family_ledger.api.schemas import (
 )
 from family_ledger.config import Settings, get_settings
 from family_ledger.services import importer as importer_service
+from family_ledger.services.errors import ValidationError
 
 router = APIRouter(dependencies=[Depends(require_api_token)])
 
@@ -62,6 +63,11 @@ async def run_import(
     files: dict[str, bytes] = {}
     for key, value in form.multi_items():
         if isinstance(value, UploadFile):
+            if key in files:
+                raise ValidationError(
+                    code="too_many_files",
+                    message=f"One file per field: {key!r} was sent more than once.",
+                )
             files[key] = await value.read()
             if value.filename:
                 files[f"__filename__{key}__"] = value.filename.encode()

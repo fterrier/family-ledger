@@ -1,13 +1,14 @@
 import { api, done, ok, resourceId } from "../../lib/api";
 import type { components } from "../../lib/api-schema";
-import { type Commodity, useReload } from "../../lib/ledger";
+import { useWritten } from "../../lib/kept";
+import type { Commodity } from "../../lib/ledger";
 
 export type CommodityInput = components["schemas"]["CommodityCreate"];
 
 /** Writes commodities: create, update every field the dialog edits (with
  * the etag it was read at), and delete. */
 export function useCommodityWrites() {
-  const reload = useReload();
+  const written = useWritten();
   return {
     async saveCommodity(stored: Commodity | null, body: CommodityInput) {
       const saved = ok(
@@ -21,7 +22,7 @@ export function useCommodityWrites() {
             })
           : await api.POST("/commodities", { body }),
       );
-      reload("commodities");
+      written.saved("commodities", saved);
       return saved;
     },
     async deleteCommodity(stored: Commodity) {
@@ -33,7 +34,7 @@ export function useCommodityWrites() {
           },
         }),
       );
-      reload("commodities");
+      written.deleted("commodities", stored.name);
     },
   };
 }

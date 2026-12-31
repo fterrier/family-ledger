@@ -103,29 +103,37 @@ export function RowButton({
   );
 }
 
-/** A row's date. Italic for an entry written here that no longer matches
- * the filters (kept until the list is refreshed). */
+/** A row's date. Italic for an entry edited under filters (it stays in
+ * the list until the list is refreshed: lib/kept). */
 export function DateCell({
   date,
-  kept = false,
+  marked = false,
 }: {
   date: string;
-  kept?: boolean | undefined;
+  marked?: boolean | undefined;
 }) {
   return (
     <span
       role="gridcell"
-      className={cx(styles.date, kept && styles.kept)}
-      title={kept ? "Edited: no longer matches the filters" : undefined}
+      className={cx(styles.date, marked && styles.marked)}
+      title={marked ? "Edited since filtering" : undefined}
     >
       {date}
     </span>
   );
 }
 
-/** Loads a list's next page once its end (the element given `ref`, after
- * the rows) scrolls into view; `count`, the rows loaded, checks again
- * after each page, in case the end is still in view. */
+/** The element that scrolls `element`, if not the page. */
+function scrollerOf(element: Element) {
+  for (let e = element.parentElement; e; e = e.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
+  }
+  return null;
+}
+
+/** Loads a list's next page once its end (the element given `ref`, the
+ * last in the scrolling list) comes near its view; `count`, the rows
+ * loaded, checks again after each page, in case the end is still near. */
 export function useLoadMore(
   {
     hasNextPage,
@@ -142,9 +150,14 @@ export function useLoadMore(
   useEffect(() => {
     const target = end.current;
     if (!target || !hasNextPage || isFetchingNextPage) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) void fetchNextPage();
-    });
+    // Watched within the scrolling list: a page's own view would not see
+    // it at the list's clipped edge.
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) void fetchNextPage();
+      },
+      { root: scrollerOf(target), rootMargin: "0px 0px 200px 0px" },
+    );
     observer.observe(target);
     return () => {
       observer.disconnect();

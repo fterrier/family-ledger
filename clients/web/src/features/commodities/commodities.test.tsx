@@ -2,7 +2,7 @@ import { http } from "msw";
 import { describe, expect, test } from "vitest";
 import { apiError } from "../../testing/mocks/handlers";
 import { addCommodity, ledger } from "../../testing/mocks/ledger";
-import { renderApp, worker } from "../../testing/test-utils";
+import { renderApp, requests, worker } from "../../testing/test-utils";
 
 type Screen = Awaited<ReturnType<typeof renderApp>>;
 const dialog = (screen: Screen, name: string) =>
@@ -43,6 +43,7 @@ describe("Commodities", () => {
     const edit = dialog(screen, "Edit commodity");
     await expect.element(edit.getByLabelText("Symbol")).toHaveValue("VWRL");
     await edit.getByLabelText("Ticker").fill("VWRL.SW");
+    const lists = requests("GET", /^\/commodities$/);
     await edit.getByRole("button", { name: "Save" }).click();
 
     await expect.element(edit).not.toBeInTheDocument();
@@ -51,6 +52,8 @@ describe("Commodities", () => {
       ticker: "VWRL.SW",
     });
     await expect.element(row(screen, "VWRL")).toMatchTextContent(/VWRL\.SW/);
+    // Only the saved commodity changed: no list was loaded.
+    expect(lists).toEqual([]);
   });
 
   test("a new commodity is created; without a ticker it has none", async () => {
@@ -78,10 +81,13 @@ describe("Commodities", () => {
     await screen.getByRole("button", { name: "Edit commodity OLD" }).click();
     const edit = dialog(screen, "Edit commodity");
     await edit.getByRole("button", { name: "Delete" }).click();
+    const lists = requests("GET", /^\/commodities$/);
     await edit.getByRole("button", { name: "Delete commodity" }).click();
 
     await expect.element(edit).not.toBeInTheDocument();
     expect(ledger.commodities.map((c) => c.symbol)).toEqual(["CHF"]);
+    await expect.element(row(screen, "OLD")).not.toBeInTheDocument();
+    expect(lists).toEqual([]);
   });
 
   test("what the server refuses is shown, and the dialog stays open", async () => {

@@ -29,14 +29,20 @@ The app must feel instant. Budgets, enforced in CI where noted:
 
 How:
 
-- **Optimistic writes.** Inline edits, splits, unsplits and bulk recategorizations
-  update the TanStack Query cache immediately and roll back with a toast on error.
+- **Optimistic writes.** Inline edits, bulk recategorizations and deletes show
+  at once (over the list, `lib/kept`) and roll back with a toast on error; a
+  later edit still on its way keeps showing while an earlier save comes back.
+- **A save refreshes only its entry.** No list loads again after a write: the
+  entry the server returned replaces it (a collection loaded whole, such as
+  accounts, is updated in place for every page). Only the doctor's issues
+  reload. A change made elsewhere (an etag conflict) reloads that entry's
+  list.
 - **Memoized rows.** Allocation rows are derived once per fetched page and
   memoized, not on every render. Every loaded line is drawn (no
   virtualization), so the browser's find works on them.
 - **Aggressive caching.** Accounts and commodities rarely change, so they are
-  cached for the session (`staleTime: Infinity`) and invalidated only by writes
-  to them. The next page loads once the end of the list scrolls into view.
+  cached for the session (`staleTime: Infinity`) and updated in place by writes
+  to them. The next page loads once the end of the list comes near its view.
 - **Doctor off the critical path.** `POST /ledger:doctor` runs in the background
   and is debounced after writes. It never blocks an edit.
 - **Route-level code splitting** for the editor panel and import, so the first
@@ -339,14 +345,16 @@ after a confirmation.
   suggestion in the box, and `Enter`/`Tab` save exactly what is in the box (a name
   that is not an account is refused), so nothing is ever picked for the user;
   accounts closed on the transaction date are listed greyed out, not pickable
-- (done) **written entries stay** (every list with filters: the ledger, its
-  issues view, prices; `lib/kept`): every write (inline, a dialog, split,
-  merge, a balance, an attachment, a price) goes through `useWritten`, which
-  keeps the entry as the server returned it (a deleted one goes) and reloads
-  its list. An entry the reloaded list no longer has stays where its date
-  puts it, its date in italics ("Edited: no longer matches the filters");
-  the filter bar says how many, with **Refresh** to let them go, as does
-  any filter change
+- (done) **written entries stay** (every list; `lib/kept`): every write
+  (inline, a dialog, split, merge, delete, a balance, an attachment, a
+  price, an account, a commodity) goes through `useWritten`, which lays the
+  entry over its lists as the server returned it (a deleted one goes); no
+  list loads again. Under filters, every entry edited stays where its date
+  puts it, whether the filters still match it or not (the browser does not
+  check them), its date in italics ("Edited since filtering"); the filter
+  bar says how many ("N entries edited since filtering"), with **Refresh**
+  to reload the list without them, as does any filter change or opening the
+  page again. A new entry is shown the same way
 - **posting actions**: split and unsplit; delete a transaction (with
   confirmation)
 - **lists** (the journal, accounts and the pages to come) work one way, with
@@ -436,9 +444,9 @@ the server, following AIP conventions:
   (a parent that is no account, such as `Expenses` over `Expenses:Food`, is a
   plain row), with the dates each is open between. **New** and a row's
   **Edit** open the entry dialog: its name, "Opens on" and "Closes on". Accounts
-  are closed, never deleted (the API has no delete). A save reloads the
-  accounts, the transactions (which show account names) and the doctor's
-  issues.
+  are closed, never deleted (the API has no delete). A save replaces the
+  account in place, and reloads the doctor's issues; a rename also reloads
+  the transactions, which show account names.
 - **Commodities page** (done): one row per commodity, its symbol and
   ticker; **New** and a row's **Edit** open the entry dialog (symbol as the
   title, the ticker on a line), which also deletes after confirming. Accounts

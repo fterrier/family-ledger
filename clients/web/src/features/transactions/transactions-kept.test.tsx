@@ -1,3 +1,4 @@
+import { http } from "msw";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import {
@@ -6,7 +7,7 @@ import {
   addTransaction,
   ledger,
 } from "../../testing/mocks/ledger";
-import { renderApp } from "../../testing/test-utils";
+import { renderApp, requests, worker } from "../../testing/test-utils";
 
 type Screen = Awaited<ReturnType<typeof renderApp>>;
 
@@ -14,7 +15,7 @@ const grid = (screen: Screen) =>
   screen.getByRole("grid", { name: "Transactions" });
 const filters = (screen: Screen) =>
   screen.getByRole("search", { name: "Filters" });
-const KEPT = "Edited: no longer matches the filters";
+const KEPT = "Edited since filtering";
 
 function seed() {
   addTransaction("2026-03-03", "Fine", [
@@ -38,8 +39,8 @@ async function fixBroken(screen: Screen) {
   await userEvent.keyboard("{Enter}");
 }
 
-describe("An entry edited out of the filters", () => {
-  test("stays, its date in italics, until the list is refreshed", async () => {
+describe("An entry edited under filters", () => {
+  test("stays, its date in italics, until Refresh reloads the list", async () => {
     seed();
     const screen = await renderApp({ url: "/?issues=1" });
     await expect.element(screen.getByText("Broken")).toBeVisible();
@@ -48,7 +49,7 @@ describe("An entry edited out of the filters", () => {
 
     await expect
       .element(filters(screen).getByRole("status"))
-      .toMatchTextContent(/^1 edited entry no longer matches/);
+      .toMatchTextContent(/^1 entry edited since filtering/);
     const date = grid(screen)
       .getByRole("row", { name: /Fixed/ })
       .getByText("2026-03-02");
@@ -87,10 +88,10 @@ describe("An entry edited out of the filters", () => {
       .toHaveAttribute("title", KEPT);
     await expect
       .element(filters(screen).getByRole("status"))
-      .toMatchTextContent(/^1 edited entry no longer matches/);
+      .toMatchTextContent(/^1 entry edited since filtering/);
   });
 
-  test("an entry that still matches is not marked", async () => {
+  test("an entry that still matches is marked too", async () => {
     seed();
     ledger.issues.push({
       target: ledger.transactions[0]?.name ?? "",
@@ -104,7 +105,6 @@ describe("An entry edited out of the filters", () => {
     await screen.getByLabelText("Edit payee").fill("Still broken");
     await userEvent.keyboard("{Enter}");
 
-    await expect.element(screen.getByText("Still broken")).toBeVisible();
     await expect.poll(() => ledger.transactions[1]?.payee).toBe("Still broken");
     await expect
       .element(
@@ -112,8 +112,49 @@ describe("An entry edited out of the filters", () => {
           .getByRole("row", { name: /Still broken/ })
           .getByText("2026-03-02"),
       )
+      .toHaveAttribute("title", KEPT);
+    await expect
+      .element(filters(screen).getByRole("status"))
+      .toMatchTextContent(/^1 entry edited since filtering/);
+  });
+
+  test("without filters, nothing is marked", async () => {
+    seed();
+    const screen = await renderApp();
+
+    await screen.getByText("Fine", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Finer");
+    await userEvent.keyboard("{Enter}");
+
+    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Finer");
+    await expect
+      .element(
+        grid(screen)
+          .getByRole("row", { name: /Finer/ })
+          .getByText("2026-03-03"),
+      )
       .not.toHaveAttribute("title", KEPT);
     expect(filters(screen).getByRole("status").query()).toBeNull();
+  });
+
+  test("a save loads no list again: only the doctor's issues", async () => {
+    seed();
+    const screen = await renderApp();
+    await expect.element(screen.getByText("Fine")).toBeVisible();
+    const lists = requests(
+      "GET",
+      /^\/(transactions|balanceAssertions|attachments)$/,
+    );
+    const doctor = requests("POST", /^\/ledger:doctor$/);
+
+    await screen.getByText("Fine", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Finer");
+    await userEvent.keyboard("{Enter}");
+
+    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Finer");
+    await expect.poll(() => doctor.length).toBe(1);
+    await expect.element(screen.getByText("Finer")).toBeVisible();
+    expect(lists).toEqual([]);
   });
 
   test("a filter change lets it go", async () => {
@@ -127,7 +168,7 @@ describe("An entry edited out of the filters", () => {
     await expect.element(screen.getByText("Fixed")).not.toBeInTheDocument();
   });
 
-  test("a transaction the server no longer lists stays", async () => {
+  test("a transaction the server no longer lists stays, and edits show at once", async () => {
     addAccount("Expenses:Food");
     addAccount("Expenses:Home");
     addTransaction("2026-03-02", "Coop", [
@@ -148,6 +189,81 @@ describe("An entry edited out of the filters", () => {
       )
       .toHaveAttribute("title", KEPT);
     await expect.element(grid(screen).getByText("Expenses:Home")).toBeVisible();
+    await expect
+      .poll(() => ledger.transactions[0]?.postings[1]?.account_name)
+      .toBe("Expenses:Home");
+
+    // Edited again, the new value shows before the server confirms it.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    worker.use(
+      http.patch("/api/transactions/:id", async () => {
+        await released;
+      }),
+    );
+    await grid(screen).getByText("Expenses:Home").click();
+    await screen.getByLabelText("Edit account").fill("Expenses:Food");
+    await userEvent.keyboard("{Enter}");
+
+    await expect.element(grid(screen).getByText("Expenses:Food")).toBeVisible();
+    release();
+    await expect
+      .poll(() => ledger.transactions[0]?.postings[1]?.account_name)
+      .toBe("Expenses:Food");
+  });
+
+  test("Refresh loads the list again, as the server has it", async () => {
+    addAccount("Expenses:Food");
+    addAccount("Expenses:Home");
+    addTransaction("2026-03-02", "Coop", [
+      ["Assets:Bank", "-2"],
+      ["Expenses:Food", "2"],
+    ]);
+    const screen = await renderApp({
+      url: "/?account_name=Expenses%3AFood",
+    });
+    await grid(screen).getByText("Expenses:Food").click();
+    await screen.getByLabelText("Edit account").fill("Expenses:Home");
+    await userEvent.keyboard("{Enter}");
+    await expect
+      .element(filters(screen).getByRole("status"))
+      .toMatchTextContent(/^1 entry edited since filtering/);
+    const lists = requests("GET", /^\/transactions$/);
+
+    await filters(screen).getByRole("button", { name: "Refresh" }).click();
+
+    await expect.element(screen.getByText("Coop")).not.toBeInTheDocument();
+    expect(lists).toHaveLength(1);
+  });
+
+  test("a new transaction the filters leave out stays, marked", async () => {
+    addAccount("Expenses:Food");
+    addAccount("Expenses:Home");
+    addTransaction("2026-03-02", "Coop", [
+      ["Assets:Bank", "-2"],
+      ["Expenses:Food", "2"],
+    ]);
+    const screen = await renderApp({
+      url: "/?account_name=Expenses%3AFood",
+    });
+    await expect.element(screen.getByText("Coop")).toBeVisible();
+
+    await screen.getByRole("button", { name: "New", exact: true }).click();
+    const create = screen.getByRole("dialog", { name: "New transaction" });
+    await create.getByLabelText("Date").fill("2026-03-01");
+    await create.getByLabelText("Payee").fill("Ikea");
+    await create.getByLabelText("Posting 1 account").fill("Assets:Bank");
+    await create.getByLabelText("Posting 1 amount").fill("-5");
+    await create.getByLabelText("Posting 2 account").fill("Expenses:Home");
+    await create.getByLabelText("Posting 2 amount").fill("5");
+    await create.getByRole("button", { name: "Create" }).click();
+    await expect.element(create).not.toBeInTheDocument();
+
+    await expect
+      .element(
+        grid(screen).getByRole("row", { name: /Ikea/ }).getByText("2026-03-01"),
+      )
+      .toHaveAttribute("title", KEPT);
   });
 
   test("a balance dated out of the filters stays", async () => {

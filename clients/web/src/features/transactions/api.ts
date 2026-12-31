@@ -1,7 +1,6 @@
 import {
   type InfiniteData,
   keepPreviousData,
-  type QueryClient,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -16,7 +15,7 @@ import {
   resourceId,
 } from "../../lib/api";
 import type { components } from "../../lib/api-schema";
-import { useWritten } from "../../lib/kept";
+import { etagOf, useWritten } from "../../lib/kept";
 import { useCollection } from "../../lib/ledger";
 import { toUpdateBody } from "./edit";
 import { type Filters, toListQuery } from "./filter";
@@ -106,41 +105,6 @@ export const useAttachments = () =>
     return { items: data.attachments, next: data.next_page_token };
   });
 
-function replaceTransaction(
-  queryClient: QueryClient,
-  transaction: Transaction,
-) {
-  queryClient.setQueriesData<InfiniteData<Page>>(
-    { queryKey: ["transactions"] },
-    (data) =>
-      data && {
-        ...data,
-        pages: data.pages.map((page) =>
-          page.transactions.some((t) => t.name === transaction.name)
-            ? {
-                ...page,
-                transactions: page.transactions.map((t) =>
-                  t.name === transaction.name ? transaction : t,
-                ),
-              }
-            : page,
-        ),
-      },
-  );
-}
-
-function cachedEtag(queryClient: QueryClient, name: string) {
-  for (const [, data] of queryClient.getQueriesData<InfiniteData<Page>>({
-    queryKey: ["transactions"],
-  })) {
-    for (const page of data?.pages ?? []) {
-      const found = page.transactions.find((t) => t.name === name);
-      if (found) return found.etag;
-    }
-  }
-  return undefined;
-}
-
 /** A transaction as the dialog writes it: postings may leave out an amount
  * (the server fills it in). */
 export type TransactionInput =
@@ -172,20 +136,19 @@ export function useWriteTransaction() {
           },
           body: {
             ...body,
-            etag: cachedEtag(queryClient, update.name) ?? update.etag,
+            etag: etagOf(queryClient, update),
           },
         }),
       );
       return data;
     },
-    onSuccess: (saved, { update }) => {
-      if (update) replaceTransaction(queryClient, saved);
+    onSuccess: (saved) => {
       written.saved("transactions", saved);
     },
-    onError: (error) => {
+    onError: (error, { update }) => {
       // Changed elsewhere: show the current version.
-      if (error instanceof ApiError && error.reason === "ETAG_MISMATCH") {
-        void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      if (update && conflict(error)) {
+        written.failed("transactions", update.name, true);
       }
     },
   });
@@ -206,8 +169,7 @@ export function useSplitPosting(onError: (message: string) => void) {
   return useMutation({
     scope: { id: "transaction-edits" },
     mutationFn: async ({ transaction, postingIndex, amount }: SplitChange) => {
-      const etag =
-        cachedEtag(queryClient, transaction.name) ?? transaction.etag;
+      const etag = etagOf(queryClient, transaction);
       const path = { transaction: resourceId(transaction.name) };
       const data = ok(
         amount === undefined
@@ -231,12 +193,11 @@ export function useSplitPosting(onError: (message: string) => void) {
       onError(
         `Could not ${verb} ${describe(transaction)}: ${errorMessage(error)}`,
       );
-      if (error instanceof ApiError && error.reason === "ETAG_MISMATCH") {
-        void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      if (conflict(error)) {
+        written.failed("transactions", transaction.name, true);
       }
     },
     onSuccess: (saved) => {
-      replaceTransaction(queryClient, saved);
       written.saved("transactions", saved);
     },
   });
@@ -253,32 +214,16 @@ export function useDeleteTransaction() {
         await api.DELETE("/transactions/{transaction}", {
           params: {
             path: { transaction: resourceId(transaction.name) },
-            query: {
-              etag:
-                cachedEtag(queryClient, transaction.name) ?? transaction.etag,
-            },
+            query: { etag: etagOf(queryClient, transaction) },
           },
         }),
       );
     },
-    onMutate: async (transaction) => {
-      await queryClient.cancelQueries({ queryKey: ["transactions"] });
-      queryClient.setQueriesData<InfiniteData<Page>>(
-        { queryKey: ["transactions"] },
-        (data) =>
-          data && {
-            ...data,
-            pages: data.pages.map((page) => ({
-              ...page,
-              transactions: page.transactions.filter(
-                (t) => t.name !== transaction.name,
-              ),
-            })),
-          },
-      );
+    onMutate: (transaction) => {
+      written.saving("transactions", transaction.name, null);
     },
-    onError: () => {
-      void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+    onError: (error, transaction) => {
+      written.failed("transactions", transaction.name, conflict(error));
     },
     onSuccess: (_, transaction) => {
       written.deleted("transactions", transaction.name);
@@ -303,17 +248,20 @@ export function useMergeTransactions(onError: (message: string) => void) {
         await api.POST("/transactions:merge", {
           body: {
             primary_transaction: primary.name,
-            primary_etag: primary.etag,
+            primary_etag: etagOf(queryClient, primary),
             secondary_transaction: secondary.name,
-            secondary_etag: secondary.etag,
+            secondary_etag: etagOf(queryClient, secondary),
           },
         }),
       );
       return data;
     },
-    onError: (error) => {
+    onError: (error, { primary, secondary }) => {
       onError(`Could not merge: ${errorMessage(error)}`);
-      void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      if (conflict(error)) {
+        written.failed("transactions", primary.name, true);
+        written.failed("transactions", secondary.name, true);
+      }
     },
     onSuccess: (merged, { primary, secondary }) => {
       written.deleted("transactions", primary.name);
@@ -339,8 +287,7 @@ export function useSaveTransaction(onError: (message: string) => void) {
     }) => {
       // Earlier saves in this queue may have changed the version since the
       // edit was made; send the latest one this page has from the server.
-      const etag =
-        cachedEtag(queryClient, transaction.name) ?? transaction.etag;
+      const etag = etagOf(queryClient, transaction);
       const data = ok(
         await api.PATCH("/transactions/{transaction}", {
           params: {
@@ -352,32 +299,25 @@ export function useSaveTransaction(onError: (message: string) => void) {
       );
       return data;
     },
-    onMutate: async ({ transaction }) => {
-      await queryClient.cancelQueries({ queryKey: ["transactions"] });
-      const previous = queryClient.getQueriesData<InfiniteData<Page>>({
-        queryKey: ["transactions"],
-      });
-      replaceTransaction(queryClient, transaction);
-      return { previous };
+    onMutate: ({ transaction }) => {
+      written.saving("transactions", transaction.name, transaction);
     },
-    onError: (error, { transaction }, context) => {
-      for (const [key, data] of context?.previous ?? []) {
-        queryClient.setQueryData(key, data);
-      }
+    onError: (error, { transaction }) => {
+      // Back to the server's version; changed elsewhere, the current one.
+      written.failed("transactions", transaction.name, conflict(error));
       onError(
         `Could not save ${describe(transaction)}: ${errorMessage(error)}`,
       );
-      // Changed elsewhere: show the current version.
-      if (error instanceof ApiError && error.reason === "ETAG_MISMATCH") {
-        void queryClient.invalidateQueries({ queryKey: ["transactions"] });
-      }
     },
     onSuccess: (saved) => {
-      replaceTransaction(queryClient, saved);
       written.saved("transactions", saved);
     },
   });
 }
+
+/** The server refused a write because the entry changed elsewhere. */
+const conflict = (error: unknown) =>
+  error instanceof ApiError && error.reason === "ETAG_MISMATCH";
 
 export type BalanceInput = components["schemas"]["BalanceAssertionCreate"];
 export type AttachmentInput = components["schemas"]["AttachmentCreate"];

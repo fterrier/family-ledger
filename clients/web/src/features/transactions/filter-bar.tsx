@@ -22,15 +22,15 @@ export function FilterBar({
   filters,
   setFilters,
   issueCount,
-  kept,
+  marked,
   onRefresh,
 }: {
   filters: Filters;
   setFilters: (patch: Filters) => void;
   /** How many entries the doctor flagged, once it has run. */
   issueCount: number | undefined;
-  /** How many entries written here the filters no longer match. */
-  kept: number;
+  /** How many entries were edited under the filters. */
+  marked: number;
   onRefresh: () => void;
 }) {
   const accountOptions = useContext(AccountOptionsContext);
@@ -128,7 +128,7 @@ export function FilterBar({
           {count(issueCount ?? 0, "issue")}
         </button>
       )}
-      <KeptNote count={kept} onRefresh={onRefresh} />
+      <KeptNote count={marked} onRefresh={onRefresh} />
       <ClearFilters
         active={Object.keys(filters).length > 0}
         onClear={() => {

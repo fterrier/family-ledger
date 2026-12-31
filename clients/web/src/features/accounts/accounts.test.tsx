@@ -2,7 +2,7 @@ import { http } from "msw";
 import { apiError } from "../../testing/mocks/handlers";
 import { describe, expect, test } from "vitest";
 import { addAccount, ledger } from "../../testing/mocks/ledger";
-import { renderApp, worker } from "../../testing/test-utils";
+import { renderApp, requests, worker } from "../../testing/test-utils";
 
 type Screen = Awaited<ReturnType<typeof renderApp>>;
 const dialog = (screen: Screen, name: string) =>
@@ -91,6 +91,7 @@ describe("Accounts", () => {
       .element(edit.getByRole("button", { name: "Delete" }))
       .not.toBeInTheDocument();
     await edit.getByLabelText("Closes on").fill("2026-12-31");
+    const lists = requests("GET", /^\/(accounts|transactions)$/);
     await edit.getByRole("button", { name: "Save" }).click();
 
     await expect.element(edit).not.toBeInTheDocument();
@@ -102,6 +103,8 @@ describe("Accounts", () => {
     await expect
       .element(row(screen, "Food"))
       .toMatchTextContent(/2020-01-01.*2026-12-31/);
+    // Only the saved account changed: no list was loaded.
+    expect(lists).toEqual([]);
   });
 
   test("a new account is created and shown under its parent", async () => {
@@ -112,6 +115,7 @@ describe("Accounts", () => {
     const create = dialog(screen, "New account");
     await create.getByLabelText("Account").fill("Expenses:Travel");
     await create.getByLabelText("Opens on").fill("2026-01-01");
+    const lists = requests("GET", /^\/accounts$/);
     await create.getByRole("button", { name: "Create" }).click();
 
     await expect.element(create).not.toBeInTheDocument();
@@ -123,6 +127,7 @@ describe("Accounts", () => {
     await expect
       .element(row(screen, "Travel"))
       .toHaveAttribute("aria-level", "2");
+    expect(lists).toEqual([]);
   });
 
   test("what the server refuses is shown, and the dialog stays open", async () => {

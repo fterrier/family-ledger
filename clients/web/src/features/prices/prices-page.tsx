@@ -20,7 +20,7 @@ import { Picker } from "../../components/picker";
 import { Money } from "../../components/money";
 import money from "../../components/money.module.css";
 import { countLoaded } from "../../lib/format";
-import { useKept, withKept } from "../../lib/kept";
+import { useKept } from "../../lib/kept";
 import { useCommodities } from "../../lib/ledger";
 import { getDefaultCurrency, getPriceDecimals } from "../../lib/preferences";
 import {
@@ -46,12 +46,13 @@ export function PricesPage() {
   const options = useMemo(() => ({ open: symbols, closed: [] }), [symbols]);
   /** The price in the dialog: null for a new one. */
   const [opened, setOpened] = useState<{ price: Price | null } | null>(null);
-  const kept = useKept(JSON.stringify(filter));
-  const { entries: rows, stale } = useMemo(
+  // What is written here shows over the list (lib/kept).
+  const kept = useKept(filter);
+  const { entries: rows, marked } = useMemo(
     () =>
-      withKept(
+      kept.over(
+        "prices",
         pages.data?.pages.flatMap((p) => p.prices) ?? [],
-        kept.of<Price>("prices"),
         (p) => p.price_date,
         !pages.hasNextPage,
       ),
@@ -116,7 +117,7 @@ export function PricesPage() {
             }}
           />
         </FilterField>
-        <KeptNote count={stale.size} onRefresh={kept.refresh} />
+        <KeptNote count={marked.size} onRefresh={kept.refresh} />
         <ClearFilters
           active={filtered}
           onClear={() => {
@@ -150,7 +151,10 @@ export function PricesPage() {
         >
           {rows.map((price) => (
             <ListRow key={price.name} columns={styles.columns}>
-              <DateCell date={price.price_date} kept={stale.has(price.name)} />
+              <DateCell
+                date={price.price_date}
+                marked={marked.has(price.name)}
+              />
               <span role="gridcell">{price.base_symbol}</span>
               <span role="gridcell" className={money.amount}>
                 <Money {...price.quote} decimals={decimals} />

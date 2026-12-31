@@ -11,7 +11,7 @@ import {
   useDoctorIssues,
   findAccount,
 } from "../../lib/ledger";
-import { useKept, withKept } from "../../lib/kept";
+import { useKept } from "../../lib/kept";
 import { getDefaultCurrency } from "../../lib/preferences";
 import { AccountOptionsContext } from "./entry-fields";
 import {
@@ -62,6 +62,7 @@ import {
 import styles from "./transactions.module.css";
 
 const NO_ACCOUNTS: Account[] = [];
+const NO_NAMES: ReadonlySet<string> = new Set();
 
 export function TransactionsPage() {
   const [filters, setFilters] = useFilters();
@@ -122,9 +123,9 @@ export function TransactionsPage() {
   const { isFetchingNextPage, fetchNextPage } = pages;
   // Hidden transactions are not loaded at all.
   const loaded = !showTransactions || query.isSuccess;
-  // What was written here stays, marked once the filters no longer match
-  // it, until refreshed (lib/kept).
-  const kept = useKept(JSON.stringify(filters));
+  // What is written here shows over the lists; under filters it stays,
+  // marked, until refreshed (lib/kept).
+  const kept = useKept(filters);
   const fetched = useMemo(() => {
     if (!showTransactions) return [];
     const loaded = query.data?.pages.flatMap((p) => p.transactions) ?? [];
@@ -134,13 +135,15 @@ export function TransactionsPage() {
   }, [query.data, issuesView, filters, showTransactions]);
   const withTransactions = useMemo(
     () =>
-      withKept(
-        fetched,
-        showTransactions ? kept.of<Transaction>("transactions") : [],
-        (t) => t.transaction_date,
-        // The issues view loads all it shows at once.
-        issuesView || !hasNextPage,
-      ),
+      showTransactions
+        ? kept.over(
+            "transactions",
+            fetched,
+            (t) => t.transaction_date,
+            // The issues view loads all it shows at once.
+            issuesView || !hasNextPage,
+          )
+        : { entries: fetched, marked: NO_NAMES },
     [fetched, kept, showTransactions, issuesView, hasNextPage],
   );
   const transactions = withTransactions.entries;
@@ -196,20 +199,20 @@ export function TransactionsPage() {
         (!issuesView || issues?.has(name) === true)
       );
     };
-    // Both are loaded whole: a kept one is shown as it is now.
-    const shownBalances = withKept(
+    // Both are loaded whole, so complete.
+    const shownBalances = kept.over(
+      "balance-assertions",
       (balances ?? []).filter((b) =>
         matches(b.name, b.assertion_date, b.account, b.amount.symbol),
       ),
-      (balances ?? []).filter((b) => kept.has(b.name)),
       (b) => b.assertion_date,
       true,
     );
-    const shownAttachments = withKept(
+    const shownAttachments = kept.over(
+      "attachments",
       (attachments ?? []).filter((a) =>
         matches(a.name, a.attachment_date, a.account, null),
       ),
-      (attachments ?? []).filter((a) => kept.has(a.name)),
       (a) => a.attachment_date,
       true,
     );
@@ -227,11 +230,11 @@ export function TransactionsPage() {
     kinds,
     kept,
   ]);
-  /** The kept entries the filters no longer match. */
-  const stale = new Set([
-    ...withTransactions.stale,
-    ...(shownDated.balances?.stale ?? []),
-    ...(shownDated.attachments?.stale ?? []),
+  /** The entries edited under the filters. */
+  const marked = new Set([
+    ...withTransactions.marked,
+    ...(shownDated.balances?.marked ?? []),
+    ...(shownDated.attachments?.marked ?? []),
   ]);
   const rows = useMemo(
     () =>
@@ -476,7 +479,7 @@ export function TransactionsPage() {
           filters={filters}
           setFilters={setFilters}
           issueCount={issues?.size}
-          kept={stale.size}
+          marked={marked.size}
           onRefresh={kept.refresh}
         />
         {selection.names.size > 0 && (
@@ -604,8 +607,7 @@ export function TransactionsPage() {
                 const entry = entryOf(row);
                 const issue = issues?.get(entry.entry.name);
                 const line = {
-                  key: row.key,
-                  kept: stale.has(entry.entry.name),
+                  marked: marked.has(entry.entry.name),
                   onOpen: () => {
                     open(row);
                   },
@@ -613,6 +615,7 @@ export function TransactionsPage() {
                 if (entry.kind === "attachment") {
                   return (
                     <AttachmentLine
+                      key={row.key}
                       {...line}
                       attachment={entry.entry}
                       accountName={accountName(entry.entry.account)}
@@ -623,6 +626,7 @@ export function TransactionsPage() {
                 if (entry.kind === "balance") {
                   return (
                     <BalanceLine
+                      key={row.key}
                       {...line}
                       assertion={entry.entry}
                       accountName={accountName(entry.entry.account)}
@@ -635,7 +639,7 @@ export function TransactionsPage() {
                   <JournalLine
                     key={row.key}
                     row={row}
-                    kept={stale.has(row.transaction.name)}
+                    marked={marked.has(row.transaction.name)}
                     issues={issue}
                     editing={editing?.key === row.key ? editing : null}
                     onEdit={(field) => {

@@ -287,7 +287,7 @@ function EntryLine({
   annotation,
   editLabel,
   failed,
-  kept,
+  marked,
   onOpen,
   children,
 }: EntryLineProps & {
@@ -302,7 +302,7 @@ function EntryLine({
   return (
     <GridRow className={cx(styles.row, styles.entry, failed && styles.failed)}>
       <span role="gridcell" />
-      <DateCell date={date} kept={kept} />
+      <DateCell date={date} marked={marked} />
       <span role="gridcell" className={styles.description}>
         <span className={styles.entryTag}>{tag}</span>
         <AccountName name={accountName} />
@@ -325,8 +325,8 @@ function EntryLine({
 
 type EntryLineProps = {
   accountName: string;
-  /** Written here, and no longer matching the filters. */
-  kept: boolean;
+  /** Edited under the filters. */
+  marked: boolean;
   onOpen: () => void;
 };
 
@@ -391,7 +391,7 @@ export function AttachmentLine({
 
 export function JournalLine({
   row,
-  kept,
+  marked,
   issues,
   editing,
   onEdit,
@@ -406,8 +406,8 @@ export function JournalLine({
   onSelect,
 }: {
   row: TxRow;
-  /** Written here, and no longer matching the filters. */
-  kept: boolean;
+  /** Edited under the filters. */
+  marked: boolean;
   selected: boolean;
   /** Toggles the transaction, or with `range` selects up to it. */
   onSelect: (range: boolean) => void;
@@ -462,7 +462,7 @@ export function JournalLine({
             }}
           />
         </span>
-        <DateCell date={transaction.transaction_date} kept={kept} />
+        <DateCell date={transaction.transaction_date} marked={marked} />
         <span role="gridcell" className={styles.description}>
           <Editable
             field="payee"

@@ -297,6 +297,173 @@ test("a year button shows that year's transactions only", async ({
   await expect(page.getByText(`In ${String(year - 1)} ${run}`)).toBeHidden();
 });
 
+/** Two accounts of this run under `group`, the bank and an expense. */
+async function accountsOf(request: APIRequestContext, group: string) {
+  await post(request, "/commodities", { symbol: "CHF" });
+  const account = (name: string) =>
+    post(request, "/accounts", {
+      account_name: `${group}:${name}`,
+      effective_start_date: "2000-01-01",
+    });
+  return {
+    bank: await account("Bank"),
+    food: await account("Food"),
+    home: await account("Home"),
+  };
+}
+
+function spend(
+  request: APIRequestContext,
+  from: { name: string } | null,
+  to: { name: string } | null,
+  payee: string,
+  date: string,
+) {
+  return post(request, "/transactions", {
+    transaction_date: date,
+    payee,
+    postings: [
+      { account: from?.name, units: { amount: "-3.00", symbol: "CHF" } },
+      { account: to?.name, units: { amount: "3.00", symbol: "CHF" } },
+    ],
+  });
+}
+
+test("scrolling to the end of the journal loads the next page", async ({
+  page,
+  request,
+}) => {
+  const group = `Assets:E2E${run}:Paged`;
+  const { bank, food } = await accountsOf(request, group);
+  for (let i = 0; i < 110; i++) {
+    const day = new Date(Date.UTC(2090, 0, 1 + i)).toISOString().slice(0, 10);
+    await spend(request, bank, food, `Paged ${String(i)} ${run}`, day);
+  }
+  await connect(page, `/?account_name=${group}`);
+  await expect(page.getByText("100+ transactions")).toBeVisible();
+
+  await page.getByRole("grid", { name: "Transactions" }).evaluate((grid) => {
+    grid.scrollTop = grid.scrollHeight;
+  });
+
+  await expect(page.getByText("110 transactions")).toBeVisible();
+});
+
+test("a picked account shows at once, even behind another save", async ({
+  page,
+  request,
+}) => {
+  const group = `Expenses:E2E${run}:Picked`;
+  const { bank, food } = await accountsOf(request, group);
+  await spend(request, bank, food, `First ${run}`, "2091-01-02");
+  await spend(request, bank, food, `Second ${run}`, "2091-01-01");
+  // Each save takes its time.
+  await page.route("**/api/transactions/*", async (route) => {
+    if (route.request().method() === "PATCH") {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+    await route.continue();
+  });
+  await connect(page, `/?account_name=${group}`);
+  const grid = page.getByRole("grid", { name: "Transactions" });
+  const pick = async (payee: string, account: string) => {
+    const row = grid.getByRole("row", { name: payee }).locator("~ [role=row]");
+    await row.getByText(`${group}:Food`, { exact: true }).first().click();
+    await page.getByLabel("Edit account").fill(`${group}:${account}`);
+    await page.keyboard.press("Enter");
+  };
+
+  await expect(grid.getByText(`Second ${run}`)).toBeVisible();
+  await pick(`First ${run}`, "Home");
+  // The first save is still on its way: the second edit shows anyway.
+  await pick(`Second ${run}`, "Home");
+
+  await expect(grid.getByText(`${group}:Home`, { exact: true })).toHaveCount(
+    2,
+    { timeout: 1000 },
+  );
+});
+
+test("an entry edited out of a filtered list shows a new edit at once", async ({
+  page,
+  request,
+}) => {
+  const group = `Expenses:E2E${run}:Again`;
+  const { bank, food } = await accountsOf(request, group);
+  const created = await spend(
+    request,
+    bank,
+    food,
+    `Again ${run}`,
+    "2093-01-01",
+  );
+  await connect(page, `/?account_name=${encodeURIComponent(`${group}:Food`)}`);
+  const grid = page.getByRole("grid", { name: "Transactions" });
+  const pick = async (from: string, to: string) => {
+    await grid.getByText(`${group}:${from}`, { exact: true }).click();
+    await page.getByLabel("Edit account").fill(`${group}:${to}`);
+    await page.keyboard.press("Enter");
+  };
+  const saved = async () => {
+    const response = await request.get(`/api/${String(created?.name)}`, {
+      headers: auth,
+    });
+    const body = (await response.json()) as {
+      postings: { account_name: string }[];
+    };
+    return body.postings[1]?.account_name;
+  };
+
+  // Out of the filters: it stays in the list, as the server saved it.
+  await pick("Food", "Home");
+  await expect.poll(saved).toBe(`${group}:Home`);
+  // Edited again, with the save on its way: the new account shows at once.
+  await page.route("**/api/transactions/*", async (route) => {
+    if (route.request().method() === "PATCH") {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+    await route.continue();
+  });
+  await pick("Home", "Bank");
+
+  await expect(grid.getByText(`${group}:Bank`, { exact: true })).toHaveCount(
+    2,
+    { timeout: 1000 },
+  );
+});
+
+test("an entry edited out of a filtered list stays, marked", async ({
+  page,
+  request,
+}) => {
+  const group = `Expenses:E2E${run}:Kept`;
+  const { bank, food } = await accountsOf(request, group);
+  const created = await spend(request, bank, food, `Kept ${run}`, "2092-01-01");
+  await connect(page, `/?account_name=${encodeURIComponent(`${group}:Food`)}`);
+  const grid = page.getByRole("grid", { name: "Transactions" });
+
+  await grid.getByText(`${group}:Food`, { exact: true }).click();
+  await page.getByLabel("Edit account").fill(`${group}:Home`);
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => {
+      const response = await request.get(`/api/${String(created?.name)}`, {
+        headers: auth,
+      });
+      const body = (await response.json()) as {
+        postings: { account_name: string }[];
+      };
+      return body.postings[1]?.account_name;
+    })
+    .toBe(`${group}:Home`);
+
+  await expect(grid.getByText(`Kept ${run}`)).toBeVisible();
+  await expect(grid.getByText("2092-01-01")).toHaveCSS("font-style", "italic");
+  await expect(
+    page.getByRole("search", { name: "Filters" }).getByRole("status"),
+  ).toContainText("1 entry edited since filtering");
+});
+
 test("deep links load the app", async ({ page }) => {
   const response = await page.goto("/settings?from=link");
 

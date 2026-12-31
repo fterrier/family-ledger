@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { setDefaultCurrency, setPriceDecimals } from "../../lib/preferences";
 import { addCommodity, addPrice, ledger } from "../../testing/mocks/ledger";
-import { renderApp } from "../../testing/test-utils";
+import { renderApp, requests } from "../../testing/test-utils";
 
 type Screen = Awaited<ReturnType<typeof renderApp>>;
 const grid = (screen: Screen) => screen.getByRole("grid", { name: "Prices" });
@@ -98,10 +98,12 @@ describe("Prices", () => {
       .toEqual(["2026-03-02VTI262.00 USDEdit"]);
   });
 
-  test("a price edited out of the filters stays until refreshed", async () => {
+  test("a price edited under filters stays, marked, until refreshed", async () => {
     addPrice("2026-03-02", "VTI", "261.5", "USD");
     addCommodity("VXUS");
     const screen = await renderApp({ url: "/prices?commodity=VTI" });
+    await expect.poll(() => rows(screen)).toHaveLength(1);
+    const lists = requests("GET", /^\/prices$/);
 
     await screen
       .getByRole("button", { name: "Edit the price of VTI on 2026-03-02" })
@@ -114,16 +116,19 @@ describe("Prices", () => {
     const filters = screen.getByRole("search", { name: "Filters" });
     await expect
       .element(filters.getByRole("status"))
-      .toMatchTextContent(/^1 edited entry no longer matches/);
+      .toMatchTextContent(/^1 entry edited since filtering/);
     await expect
       .element(grid(screen).getByText("2026-03-02"))
-      .toHaveAttribute("title", "Edited: no longer matches the filters");
+      .toHaveAttribute("title", "Edited since filtering");
     await expect
       .poll(() => rows(screen))
       .toEqual(["2026-03-02VXUS261.50 USDEdit"]);
+    // Only the saved price changed: no list was loaded.
+    expect(lists).toEqual([]);
 
     await filters.getByRole("button", { name: "Refresh" }).click();
     await expect.poll(() => rows(screen)).toEqual([]);
+    expect(lists).toHaveLength(1);
   });
 
   test("the list shows the decimals chosen in the settings; the dialog the whole price", async () => {

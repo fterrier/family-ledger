@@ -120,7 +120,7 @@ describe("Transactions grid", () => {
       .toBeVisible();
   });
 
-  test("keeps only visible rows in the DOM and loads more pages while scrolling", async () => {
+  test("every loaded line is drawn, so the browser finds it; more load while scrolling", async () => {
     for (let i = 0; i < 250; i++) {
       const day = String((i % 28) + 1).padStart(2, "0");
       const month = String(Math.floor(i / 28) + 1).padStart(2, "0");
@@ -131,19 +131,28 @@ describe("Transactions grid", () => {
     }
     const screen = await renderApp();
     const grid = table(screen);
-    await expect.element(grid.getByText("Payee 249")).toBeVisible();
+    await expect.element(screen.getByText("100+ transactions")).toBeVisible();
 
-    expect(grid.getByRole("row").all().length).toBeLessThan(60);
-
-    // Scroll until the oldest transaction (on the last page) is reached.
-    const scroller = grid.element();
+    // The first page, every line of it: a header and two postings each,
+    // under the column heads; the last of the page too.
+    const lines = () => grid.element().querySelectorAll('[role="row"]').length;
+    expect(lines()).toBe(1 + 100 * 3);
     await expect
-      .poll(() => {
-        scroller.scrollTop = scroller.scrollHeight;
-        return grid.getByText("Payee 0", { exact: true }).query();
-      })
-      .not.toBeNull();
-    expect(grid.getByRole("row").all().length).toBeLessThan(60);
+      .element(grid.getByText("Payee 150", { exact: true }))
+      .toBeInTheDocument();
+
+    // Scrolling to the end loads the next page, each time, down to the
+    // oldest.
+    const scroller = grid.element();
+    for (const shown of ["200+ transactions", "250 transactions"]) {
+      scroller.scrollTop = scroller.scrollHeight;
+      await expect.element(screen.getByText(shown)).toBeVisible();
+    }
+    await expect
+      .element(grid.getByText("Payee 0", { exact: true }))
+      .toBeInTheDocument();
+    await expect.element(screen.getByText("250 transactions")).toBeVisible();
+    expect(lines()).toBe(1 + 250 * 3);
   });
 
   test("filters come from the URL", async () => {

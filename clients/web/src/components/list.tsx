@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { cx } from "../lib/cx";
 import styles from "./list.module.css";
 
@@ -121,4 +121,34 @@ export function DateCell({
       {date}
     </span>
   );
+}
+
+/** Loads a list's next page once its end (the element given `ref`, after
+ * the rows) scrolls into view; `count`, the rows loaded, checks again
+ * after each page, in case the end is still in view. */
+export function useLoadMore(
+  {
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  }: {
+    hasNextPage: boolean;
+    isFetchingNextPage: boolean;
+    fetchNextPage: () => Promise<unknown>;
+  },
+  count: number,
+) {
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const target = end.current;
+    if (!target || !hasNextPage || isFetchingNextPage) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) void fetchNextPage();
+    });
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+    };
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, count]);
+  return end;
 }

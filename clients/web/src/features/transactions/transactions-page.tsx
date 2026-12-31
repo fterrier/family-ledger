@@ -1,5 +1,5 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { useLoadMore } from "../../components/list";
 import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
 import { errorMessage } from "../../lib/api";
@@ -62,8 +62,6 @@ import {
 import styles from "./transactions.module.css";
 
 const NO_ACCOUNTS: Account[] = [];
-const HEADER_HEIGHT = 36;
-const LINE_HEIGHT = 30;
 
 export function TransactionsPage() {
   const [filters, setFilters] = useFilters();
@@ -158,9 +156,11 @@ export function TransactionsPage() {
   // A filter change clears the selection: hidden transactions never stay
   // selected for a bulk action.
   const filterKey = JSON.stringify(filters);
-  useEffect(() => {
+  const [selectedUnder, setSelectedUnder] = useState(filterKey);
+  if (selectedUnder !== filterKey) {
+    setSelectedUnder(filterKey);
     setSelection(EMPTY);
-  }, [filterKey]);
+  }
   const select = (name: string, range: boolean) => {
     setSelection((s) => (range ? extendTo(s, order, name) : toggle(s, name)));
   };
@@ -243,28 +243,10 @@ export function TransactionsPage() {
     [transactions, splitting, shownDated, loaded, hasNextPage],
   );
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const virtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: (i) =>
-      rows[i]?.kind === "transaction" ||
-      rows[i]?.kind === "balance" ||
-      rows[i]?.kind === "attachment"
-        ? HEADER_HEIGHT
-        : LINE_HEIGHT,
-    getItemKey: (i) => rows[i]?.key ?? i,
-    overscan: 12,
-  });
-  const items = virtualizer.getVirtualItems();
-  const lastIndex = items.at(-1)?.index ?? 0;
-
-  // Prefetch the next page well before the user reaches the end.
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage && lastIndex >= rows.length - 100) {
-      void fetchNextPage();
-    }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage, lastIndex, rows.length]);
+  const end = useLoadMore(
+    { hasNextPage, isFetchingNextPage, fetchNextPage },
+    rows.length,
+  );
 
   // Only transaction lines are edited in the journal.
   const editingRow = editing && rows.find((r) => r.key === editing.key);
@@ -578,7 +560,6 @@ export function TransactionsPage() {
         )}
         <Card>
           <div
-            ref={scrollRef}
             role="grid"
             aria-label="Transactions"
             className={cx(
@@ -618,20 +599,13 @@ export function TransactionsPage() {
                     : "Nothing matches these filters."}
               </p>
             )}
-            <div
-              role="rowgroup"
-              className={styles.body}
-              style={{ height: virtualizer.getTotalSize() }}
-            >
-              {items.map((item) => {
-                const row = rows[item.index];
-                if (!row) return null;
+            <div role="rowgroup" className={styles.body}>
+              {rows.map((row) => {
                 const entry = entryOf(row);
                 const issue = issues?.get(entry.entry.name);
                 const line = {
                   key: row.key,
                   kept: stale.has(entry.entry.name),
-                  top: item.start,
                   onOpen: () => {
                     open(row);
                   },
@@ -662,7 +636,6 @@ export function TransactionsPage() {
                     key={row.key}
                     row={row}
                     kept={stale.has(row.transaction.name)}
-                    top={item.start}
                     issues={issue}
                     editing={editing?.key === row.key ? editing : null}
                     onEdit={(field) => {
@@ -704,6 +677,7 @@ export function TransactionsPage() {
                 );
               })}
             </div>
+            <div ref={end} aria-hidden />
           </div>
         </Card>
       </Page>

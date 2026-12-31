@@ -24,18 +24,19 @@ The app must feel instant. Budgets, enforced in CI where noted:
 |---|---|---|
 | Initial JS bundle | ≤ 150 KB gzipped | `size-limit` check in CI |
 | Inline edit, split, recategorize | UI updated in the same frame (optimistic), server confirmation in the background | integration tests assert the new value is visible before the mocked response resolves |
-| Grid with 10,000 transactions | smooth scrolling; only visible rows in the DOM | integration test asserts the rendered row count stays bounded |
+| Grid of the loaded transactions | every loaded line in the DOM, so the browser's find (Cmd-F) finds it; no virtualization until the browser cannot cope | integration test asserts every loaded line is rendered |
 | Cold open of the transactions view (Tailscale / LAN) | < 1 s to first rows | E2E check |
 
 How:
 
 - **Optimistic writes.** Inline edits, splits, unsplits and bulk recategorizations
   update the TanStack Query cache immediately and roll back with a toast on error.
-- **Virtualized grid.** Allocation rows are derived once per fetched page and
-  memoized, not on every render.
+- **Memoized rows.** Allocation rows are derived once per fetched page and
+  memoized, not on every render. Every loaded line is drawn (no
+  virtualization), so the browser's find works on them.
 - **Aggressive caching.** Accounts and commodities rarely change, so they are
   cached for the session (`staleTime: Infinity`) and invalidated only by writes
-  to them. The next transaction page is prefetched before the user reaches it.
+  to them. The next page loads once the end of the list scrolls into view.
 - **Doctor off the critical path.** `POST /ledger:doctor` runs in the background
   and is debounced after writes. It never blocks an edit.
 - **Route-level code splitting** for the editor panel and import, so the first
@@ -52,7 +53,7 @@ client's size is a cautionary example.
   backend's OpenAPI schema (`openapi-typescript` + `openapi-fetch`). The app
   contains no hand-written request/response types.
 - **Few, small dependencies.** A dependency is added only if it removes more
-  code than it brings. That allows TanStack Query and TanStack Virtual, React
+  code than it brings. That allows TanStack Query, React
   Router and `openapi-fetch`. It rules out component libraries, state libraries
   (server state lives in TanStack Query, UI state in the URL or the component),
   date libraries (use `Intl` and plain `YYYY-MM-DD` strings), CSS-in-JS and
@@ -85,7 +86,7 @@ client's size is a cautionary example.
 |---|---|
 | Language / build | TypeScript (strict), Vite, React |
 | Server state | TanStack Query (caching, invalidation, optimistic updates) |
-| Grid | hand-rolled on TanStack Virtual (no table library: the allocation-row model is custom and needs no sorting or column machinery) |
+| Grid | hand-rolled CSS grid rows (no table library: the allocation-row model is custom and needs no sorting or column machinery) |
 | Routing | React Router; filter state lives in the URL query string so views are bookmarkable |
 | API types / client | generated from the backend's OpenAPI schema with `openapi-typescript`; `openapi-fetch` client |
 | UI | native elements + CSS modules; no component, state, form or date libraries (see [Principles](#principles)) |
@@ -323,8 +324,9 @@ after a confirmation.
   over payee/narration among loaded rows
 - **issues filter**, showing the number of entries the doctor flagged: only
   those (`issues=1`), combinable with the other filters
-- **paged loading**: pages fetched with `page_token`, the next one prefetched before
-  the user reaches it; rows virtualized
+- **paged loading**: pages fetched with `page_token`, the next one once the end
+  of the list scrolls into view (`useLoadMore`, as for prices); every loaded
+  line drawn
 - **journal lines** with inline, optimistic editing (see
   [Journal Display Model](#journal-display-model))
 - **account picker** (posting accounts, the account filter): each

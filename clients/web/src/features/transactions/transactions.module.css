@@ -39,11 +39,6 @@
 /* Placed by the virtual list. */
 .body {
   composes: body from "../../components/list.module.css";
-  position: relative;
-}
-.body .row {
-  position: absolute;
-  inset-inline: 0;
 }
 .band {
   background: var(--surface-2);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ClearFilters,
   DateRange,
@@ -7,7 +7,13 @@ import {
   useUrlFilters,
 } from "../../components/filters";
 import filters from "../../components/filters.module.css";
-import { DateCell, List, ListRow, RowButton } from "../../components/list";
+import {
+  DateCell,
+  List,
+  ListRow,
+  RowButton,
+  useLoadMore,
+} from "../../components/list";
 import list from "../../components/list.module.css";
 import { Card, Page } from "../../components/page";
 import { Picker } from "../../components/picker";
@@ -54,25 +60,14 @@ export function PricesPage() {
   const filtered = Object.keys(filter).length > 0;
   const [decimals] = useState(getPriceDecimals);
 
-  // The next page loads once the end of the list scrolls into view.
-  const end = useRef<HTMLDivElement>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
-  useEffect(() => {
-    const target = end.current;
-    if (!target || !hasNextPage || isFetchingNextPage) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) void fetchNextPage();
-    });
-    observer.observe(target);
-    return () => {
-      observer.disconnect();
-    };
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage, rows.length]);
+  const end = useLoadMore(pages, rows.length);
 
   return (
     <Page
       title="Prices"
-      count={pages.isSuccess && countLoaded(rows.length, hasNextPage, "price")}
+      count={
+        pages.isSuccess && countLoaded(rows.length, pages.hasNextPage, "price")
+      }
       actions={
         <button
           type="button"

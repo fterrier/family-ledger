@@ -28,25 +28,18 @@ import styles from "./transactions.module.css";
 /** The field being edited, on the line with this key. */
 export type Editing = { key: string; field: Field } | null;
 
-/** A journal line, placed by the virtual list. */
+/** A journal line. */
 function GridRow({
-  top,
   className,
   selected,
   children,
 }: {
-  top: number;
   className: string;
   selected?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div
-      role="row"
-      aria-selected={selected}
-      className={className}
-      style={{ transform: `translateY(${String(top)}px)` }}
-    >
+    <div role="row" aria-selected={selected} className={className}>
       {children}
     </div>
   );
@@ -295,7 +288,6 @@ function EntryLine({
   editLabel,
   failed,
   kept,
-  top,
   onOpen,
   children,
 }: EntryLineProps & {
@@ -308,10 +300,7 @@ function EntryLine({
   children?: ReactNode;
 }) {
   return (
-    <GridRow
-      top={top}
-      className={cx(styles.row, styles.entry, failed && styles.failed)}
-    >
+    <GridRow className={cx(styles.row, styles.entry, failed && styles.failed)}>
       <span role="gridcell" />
       <DateCell date={date} kept={kept} />
       <span role="gridcell" className={styles.description}>
@@ -338,7 +327,6 @@ type EntryLineProps = {
   accountName: string;
   /** Written here, and no longer matching the filters. */
   kept: boolean;
-  top: number;
   onOpen: () => void;
 };
 
@@ -404,7 +392,6 @@ export function AttachmentLine({
 export function JournalLine({
   row,
   kept,
-  top,
   issues,
   editing,
   onEdit,
@@ -421,7 +408,6 @@ export function JournalLine({
   row: TxRow;
   /** Written here, and no longer matching the filters. */
   kept: boolean;
-  top: number;
   selected: boolean;
   /** Toggles the transaction, or with `range` selects up to it. */
   onSelect: (range: boolean) => void;
@@ -452,7 +438,7 @@ export function JournalLine({
 
   if (row.kind === "transaction") {
     return (
-      <GridRow top={top} className={className} selected={selected}>
+      <GridRow className={className} selected={selected}>
         <span role="gridcell" className={styles.check}>
           {/* Hovering the boundary above the line offers a new one there. */}
           <button
@@ -502,7 +488,7 @@ export function JournalLine({
 
   if (row.kind === "split") {
     return (
-      <GridRow top={top} className={className}>
+      <GridRow className={className}>
         <span role="gridcell" />
         <span role="gridcell" />
         <SplitLine
@@ -516,7 +502,7 @@ export function JournalLine({
 
   const { posting } = row;
   return (
-    <GridRow top={top} className={className}>
+    <GridRow className={className}>
       <span role="gridcell" />
       <span role="gridcell" />
       <span role="gridcell" className={cx(styles.account, styles.description)}>

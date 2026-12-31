@@ -66,9 +66,12 @@ describe("Prices", () => {
     await expect.element(screen.getByText("100+ prices")).toBeVisible();
 
     const list = grid(screen).element();
-    list.scrollTop = list.scrollHeight;
-
-    await expect.element(screen.getByText("150 prices")).toBeVisible();
+    await expect
+      .poll(() => {
+        list.scrollTop = list.scrollHeight;
+        return screen.getByText("150 prices").query();
+      })
+      .not.toBeNull();
     expect(rows(screen).at(-1)).toMatch(/^2026-01-01/);
   });
 

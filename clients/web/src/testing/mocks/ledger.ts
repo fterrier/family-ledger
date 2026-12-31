@@ -139,7 +139,7 @@ export type PostingSpec = [
 /** Adds a transaction (and any missing accounts); weights equal units. */
 export function addTransaction(
   date: string,
-  payee: string,
+  payee: string | null,
   postings: PostingSpec[],
   extra: Partial<Transaction> = {},
 ): Transaction {

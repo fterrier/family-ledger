@@ -169,25 +169,24 @@
 .line {
   height: 30px;
 }
+/* Texts of different sizes on one line, like a Summary's. */
 .description {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
+}
+/* A transaction's summary: over the amount and details columns too. */
+.wide {
+  grid-column: 3 / -2;
 }
 .payee {
   font-weight: 600;
 }
-/* A long payee or narration ends in "…": what follows (Add narration, the
- * issues) keeps its room. */
-.payee,
-.narration {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Add payee, Add narration: their room is kept, their text where a
+ * payee's or narration's would be (the margins undo the padding). */
 .description > button {
   flex: none;
+  margin: 0 -8px;
 }
 .account {
   padding-left: 28px;
@@ -218,12 +217,6 @@
 .splitButtons button {
   height: 26px;
   padding: 0 10px;
-  font-size: 12.5px;
-}
-.description button {
-  height: 24px;
-  padding: 0 6px;
-  font-weight: 500;
   font-size: 12.5px;
 }
 .narration {
@@ -274,17 +267,6 @@
 .withIssues {
   background: var(--danger-soft);
 }
-.issue {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--danger);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-.issue::before {
-  content: "⚠ ";
-}
 .entry {
   box-shadow: inset 0 1px 0 var(--border);
   background: var(--accent-soft);
@@ -305,9 +287,6 @@
   font-weight: 600;
 }
 .file {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--muted);
 }
 .storage {

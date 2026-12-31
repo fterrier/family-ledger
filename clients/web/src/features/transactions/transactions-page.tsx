@@ -605,8 +605,9 @@ export function TransactionsPage() {
             <div role="rowgroup" className={styles.body}>
               {rows.map((row) => {
                 const entry = entryOf(row);
-                const issue = issues?.get(entry.entry.name);
+                const flagged = issues?.get(entry.entry.name);
                 const line = {
+                  issues: flagged,
                   marked: marked.has(entry.entry.name),
                   onOpen: () => {
                     open(row);
@@ -619,7 +620,6 @@ export function TransactionsPage() {
                       {...line}
                       attachment={entry.entry}
                       accountName={accountName(entry.entry.account)}
-                      failed={Boolean(issue)}
                     />
                   );
                 }
@@ -630,7 +630,6 @@ export function TransactionsPage() {
                       {...line}
                       assertion={entry.entry}
                       accountName={accountName(entry.entry.account)}
-                      issue={issue?.[0]}
                     />
                   );
                 }
@@ -640,7 +639,7 @@ export function TransactionsPage() {
                     key={row.key}
                     row={row}
                     marked={marked.has(row.transaction.name)}
-                    issues={issue}
+                    issues={flagged}
                     editing={editing?.key === row.key ? editing : null}
                     onEdit={(field) => {
                       setEditing({ key: row.key, field });

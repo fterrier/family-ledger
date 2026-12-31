@@ -193,6 +193,17 @@ not the Sheets client's source/destination rows:
 
 - each transaction is a header line (date, payee, narration, doctor issues)
   followed by one line per posting, in stored order
+- a line's summary (`Summary` in `components/list`, the same for every
+  line with one: a transaction's header, a balance, an attachment) holds its
+  texts from the left (a main one: the payee, the account; a secondary
+  one: the narration, the file name) and its problem (the doctor's
+  issues) right-aligned at its end, with ⚠. A header's summary spans the
+  amount and details columns, up to the actions. When room runs out the
+  secondary text is cut first, then the problem down to its ⚠ (the message
+  is its tooltip), the main text last; its texts share one baseline
+- an absent payee or narration is offered as **Add payee** / **Add
+  narration**, row buttons like **Edit** (shown on hover), which keep their
+  room; their text starts where the payee's or narration's would
 - a posting line shows the posting as stored: account, units, and cost `{…}` /
   price `@ …`; no converted weights
 - an `account: null` posting is shown as **Unassigned**
@@ -384,8 +395,8 @@ after a confirmation.
   per-transaction API calls, optimistically, with a failure summary naming each
   transaction (no bulk endpoint needed). **Delete** asks first and sends each transaction's etag, so one changed elsewhere is kept and
   reported
-- **doctor issues inline**: on the transaction's header line, and failed balance
-  assertions on their own line, both highlighted
+- **doctor issues inline**: at the end of the summary of the entry they are
+  about (a transaction's header, a balance, an attachment), highlighted
 
 ### 3. Beancount editor (postponed)
 

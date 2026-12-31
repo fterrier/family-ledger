@@ -59,12 +59,15 @@
   justify-content: flex-end;
   gap: 4px;
 }
-.actions button {
+/* A row's buttons (RowButton), and those at its end. */
+.actions button,
+.rowButton {
   height: 24px;
   padding: 0 8px;
   font-size: 12px;
 }
-.actions button:hover {
+.actions button:hover,
+.rowButton:hover {
   border-color: var(--border);
   background: var(--surface);
 }
@@ -79,4 +82,50 @@
 .row:hover .reveal,
 .reveal:focus-visible {
   opacity: 1;
+}
+
+/* A row's summary (Summary): texts from the left, the problem at the right
+ * end. When room runs out, the secondary text goes first (it only takes the
+ * room left), then the problem down to its sign, the main text last; its
+ * buttons keep their room. The problem's weight is so much larger than the
+ * main text's that the main text's share stays under a layout unit (no
+ * "…") until the problem is down to its sign. */
+.summary {
+  display: flex;
+  /* Texts of different sizes on one line. */
+  align-items: baseline;
+  gap: 10px;
+}
+/* Clipped, not hidden: a scroll container's baseline would be its box's
+ * bottom, not its text's. */
+.main,
+.second,
+.problemText {
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.problemText {
+  min-width: 0;
+}
+.main {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.second {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: max-content;
+}
+.problem {
+  display: flex;
+  align-items: baseline;
+  flex: 0 1000000 auto;
+  gap: 4px;
+  min-width: 1em;
+  margin-left: auto;
+  overflow: clip;
+  color: var(--danger);
+  font-size: 12.5px;
+  font-weight: 500;
 }

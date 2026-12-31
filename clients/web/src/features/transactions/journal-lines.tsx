@@ -6,7 +6,7 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { DateCell, RowButton } from "../../components/list";
+import { DateCell, RowButton, Summary } from "../../components/list";
 import { Money } from "../../components/money";
 import list from "../../components/list.module.css";
 import { cx } from "../../lib/cx";
@@ -217,7 +217,7 @@ function Narration({
       <Editable
         field="narration"
         initial={value ?? ""}
-        className={styles.narration}
+        className={cx(styles.narration, list.second)}
         {...edit}
       >
         {value}
@@ -225,15 +225,43 @@ function Narration({
     );
   }
   return (
-    <button
-      type="button"
-      className={cx("ghost", list.reveal)}
+    <RowButton
+      title="Add a narration"
       onClick={() => {
         edit.onEdit("narration");
       }}
     >
       Add narration
-    </button>
+    </RowButton>
+  );
+}
+
+/** The payee, or a button to add one. */
+function Payee({
+  value,
+  ...edit
+}: EditProps & { value: string | null | undefined }) {
+  if (edit.editing?.field === "payee" || value) {
+    return (
+      <Editable
+        field="payee"
+        initial={value ?? ""}
+        className={cx(styles.payee, list.main)}
+        {...edit}
+      >
+        {value}
+      </Editable>
+    );
+  }
+  return (
+    <RowButton
+      title="Add a payee"
+      onClick={() => {
+        edit.onEdit("payee");
+      }}
+    >
+      Add payee
+    </RowButton>
   );
 }
 
@@ -266,19 +294,13 @@ export function SelectAll({
   );
 }
 
-function Issues({ issues }: { issues: DoctorIssue[] }) {
-  return (
-    <span
-      className={styles.issue}
-      title={issues.map((i) => i.message).join("\n")}
-    >
-      {issues.map((i) => i.message).join(" · ")}
-    </span>
-  );
-}
+/** What the doctor says of an entry, as one text. */
+const problemOf = (issues: readonly DoctorIssue[] | undefined) =>
+  issues?.map((i) => i.message).join(" · ");
 
 /** A balance or attachment line: its date, tag and account (`children`
- * add to them), its own amount and annotation cells, and Edit. */
+ * add to them) and its issues, its own amount and annotation cells, and
+ * Edit. */
 function EntryLine({
   tag,
   date,
@@ -286,7 +308,7 @@ function EntryLine({
   amount,
   annotation,
   editLabel,
-  failed,
+  issues,
   marked,
   onOpen,
   children,
@@ -296,18 +318,19 @@ function EntryLine({
   amount: ReactNode;
   annotation: ReactNode;
   editLabel: string;
-  failed: boolean;
   children?: ReactNode;
 }) {
   return (
-    <GridRow className={cx(styles.row, styles.entry, failed && styles.failed)}>
+    <GridRow className={cx(styles.row, styles.entry, issues && styles.failed)}>
       <span role="gridcell" />
       <DateCell date={date} marked={marked} />
-      <span role="gridcell" className={styles.description}>
+      <Summary className={styles.description} problem={problemOf(issues)}>
         <span className={styles.entryTag}>{tag}</span>
-        <AccountName name={accountName} />
+        <span className={list.main}>
+          <AccountName name={accountName} />
+        </span>
         {children}
-      </span>
+      </Summary>
       <span role="gridcell" className={styles.amount}>
         {amount}
       </span>
@@ -325,6 +348,8 @@ function EntryLine({
 
 type EntryLineProps = {
   accountName: string;
+  /** What the doctor says of it. */
+  issues: readonly DoctorIssue[] | undefined;
   /** Edited under the filters. */
   marked: boolean;
   onOpen: () => void;
@@ -334,20 +359,18 @@ type EntryLineProps = {
  * changes amounts. */
 export function BalanceLine({
   assertion,
-  issue,
   ...line
-}: EntryLineProps & {
-  assertion: BalanceAssertion;
-  issue: DoctorIssue | undefined;
-}) {
+}: EntryLineProps & { assertion: BalanceAssertion }) {
   return (
     <EntryLine
       tag="Balance"
       date={assertion.assertion_date}
       amount={<Money {...assertion.amount} />}
-      annotation={balanceOff(issue?.details, assertion.amount.symbol)}
+      annotation={balanceOff(
+        line.issues?.[0]?.details,
+        assertion.amount.symbol,
+      )}
       editLabel={`Edit balance of ${line.accountName}`}
-      failed={Boolean(issue)}
       {...line}
     />
   );
@@ -356,9 +379,8 @@ export function BalanceLine({
 /** An attachment: its file and account, and a link to the stored document. */
 export function AttachmentLine({
   attachment,
-  failed,
   ...line
-}: EntryLineProps & { attachment: Attachment; failed: boolean }) {
+}: EntryLineProps & { attachment: Attachment }) {
   const status = STORAGE_STATUS[attachment.status];
   const file = attachment.original_filename;
   return (
@@ -379,10 +401,9 @@ export function AttachmentLine({
         )
       }
       editLabel={`Edit attachment ${file}`}
-      failed={failed}
       {...line}
     >
-      <span className={styles.file} title={file}>
+      <span className={cx(styles.file, list.second)} title={file}>
         {file}
       </span>
     </EntryLine>
@@ -463,20 +484,13 @@ export function JournalLine({
           />
         </span>
         <DateCell date={transaction.transaction_date} marked={marked} />
-        <span role="gridcell" className={styles.description}>
-          <Editable
-            field="payee"
-            initial={transaction.payee ?? ""}
-            className={styles.payee}
-            {...edit}
-          >
-            {transaction.payee || "—"}
-          </Editable>
+        <Summary
+          className={cx(styles.description, styles.wide)}
+          problem={problemOf(issues)}
+        >
+          <Payee value={transaction.payee} {...edit} />
           <Narration value={transaction.narration} {...edit} />
-          {issues && <Issues issues={issues} />}
-        </span>
-        <span role="gridcell" />
-        <span role="gridcell" />
+        </Summary>
         <span role="gridcell" className={list.actions}>
           <RowButton title="Edit dates, amounts and postings" onClick={onOpen}>
             Edit

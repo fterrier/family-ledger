@@ -93,7 +93,7 @@ export function RowButton({
   return (
     <button
       type="button"
-      className={cx("ghost", styles.reveal)}
+      className={cx("ghost", styles.rowButton, styles.reveal)}
       aria-label={label}
       title={title}
       onClick={onClick}
@@ -164,4 +164,33 @@ export function useLoadMore(
     };
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, count]);
   return end;
+}
+
+/**
+ * A row's summary: its texts from the left (`children`: the main one
+ * classed `main`, a secondary one `second`), its problem at the right end.
+ * When room runs out, the secondary text gives way first, then the problem,
+ * down to its sign (the message is its tooltip), the main text last.
+ */
+export function Summary({
+  problem,
+  className,
+  children,
+}: {
+  problem?: string | null | undefined;
+  /** Its columns, when it spans more than one. */
+  className?: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <span role="gridcell" className={cx(styles.summary, className)}>
+      {children}
+      {problem && (
+        <span className={styles.problem} title={problem}>
+          <span aria-hidden>⚠</span>
+          <span className={styles.problemText}>{problem}</span>
+        </span>
+      )}
+    </span>
+  );
 }

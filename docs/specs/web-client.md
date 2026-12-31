@@ -407,9 +407,11 @@ the server, following AIP conventions:
   - the Import dialog shows them at their current values (stored, else the
     default); what is changed there is sent as `config_override`, for that
     run only
-  - **Edit** next to **Import** (the primary action) stores them with
-    `PATCH /importers/{plugin}` (mask `config`), leaving out those at their
-    default; an account must exist
+  - **Edit** next to **Import** (the primary action) shows the stored
+    settings only and stores, with `PATCH /importers/{plugin}` (mask
+    `config`), every one set, as the Sheets client does: an empty one (a
+    checkbox: "Use default") is left to its default; an account must exist
+  - when importing, an emptied setting is not sent
 - (done) **Show in the ledger** opens it on **Last import** (`last_import=1`,
   `in_last_import()`), a filter of the ledger's filter bar; it hides balances
   and attachments (only transactions record their import), and the issues

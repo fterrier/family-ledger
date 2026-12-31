@@ -40,7 +40,7 @@ export function ImportDialog({
   const id = useId();
   const [files, setFiles] = useState<Record<string, File>>({});
   const [initial] = useState(() =>
-    formValues(importer.settings, importer.config, accounts),
+    formValues(importer.settings, importer.config, accounts, true),
   );
   const [values, setValues] = useState(initial);
   const [busy, setBusy] = useState(false);

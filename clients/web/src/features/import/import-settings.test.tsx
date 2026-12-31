@@ -86,7 +86,7 @@ describe("Importer settings", () => {
     });
   });
 
-  test("Edit stores the settings, leaving out those at their default", async () => {
+  test("Edit shows the stored settings only, and stores every one set", async () => {
     mt940();
     const screen = await renderApp({ url: "/import" });
 
@@ -94,6 +94,10 @@ describe("Importer settings", () => {
       .getByRole("button", { name: "Edit the settings of MT940" })
       .click();
     const edit = dialog(screen, "Edit MT940 settings");
+    // Not stored: empty, so the importer's default applies.
+    await expect
+      .element(edit.getByLabelText("Provider prefix"))
+      .toHaveValue("");
     await edit.getByLabelText("Payee format").selectOptions("generic");
     await edit.getByLabelText("Account mappings: add a key").fill("CH44");
     await edit
@@ -102,8 +106,27 @@ describe("Importer settings", () => {
     await edit.getByRole("button", { name: "Save" }).click();
 
     await expect.element(edit).not.toBeInTheDocument();
+    // A value equal to the default is stored all the same.
     expect(ledger.importers[0]?.config).toEqual({
+      payee_format: "generic",
       account_mappings: { CH93: "accounts/acc-1", CH44: "accounts/acc-2" },
+    });
+  });
+
+  test("a setting emptied in Edit is no longer stored", async () => {
+    mt940();
+    const screen = await renderApp({ url: "/import" });
+
+    await screen
+      .getByRole("button", { name: "Edit the settings of MT940" })
+      .click();
+    const edit = dialog(screen, "Edit MT940 settings");
+    await edit.getByLabelText("Payee format").selectOptions("Use default");
+    await edit.getByRole("button", { name: "Save" }).click();
+
+    await expect.element(edit).not.toBeInTheDocument();
+    expect(ledger.importers[0]?.config).toEqual({
+      account_mappings: { CH93: "accounts/acc-1" },
     });
   });
 
@@ -145,7 +168,7 @@ describe("Importer settings", () => {
     });
   });
 
-  test("a switch is stored when it differs from its default", async () => {
+  test("a switch is stored as set, or left to its default", async () => {
     addImporter("beancount", "Beancount", {
       schema: {
         type: "object",
@@ -156,19 +179,47 @@ describe("Importer settings", () => {
           },
         },
       },
+      config: { import_posting_comments_as_narration: true },
     });
     const screen = await renderApp({ url: "/import" });
+    const open = async () => {
+      await screen
+        .getByRole("button", { name: "Edit the settings of Beancount" })
+        .click();
+      return dialog(screen, "Edit Beancount settings");
+    };
+    const field = "Import posting comments as narration";
 
-    await screen
-      .getByRole("button", { name: "Edit the settings of Beancount" })
-      .click();
-    const edit = dialog(screen, "Edit Beancount settings");
-    await edit.getByLabelText("Import posting comments as narration").click();
+    let edit = await open();
+    await expect.element(edit.getByLabelText(field)).toHaveValue("true");
+    await edit.getByLabelText(field).selectOptions("false");
     await edit.getByRole("button", { name: "Save" }).click();
-
     await expect.element(edit).not.toBeInTheDocument();
     expect(ledger.importers[0]?.config).toEqual({
-      import_posting_comments_as_narration: true,
+      import_posting_comments_as_narration: false,
     });
+
+    edit = await open();
+    await edit.getByLabelText(field).selectOptions("Use default");
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect.element(edit).not.toBeInTheDocument();
+    expect(ledger.importers[0]?.config).toEqual({});
+  });
+
+  test("a setting emptied when importing is not sent", async () => {
+    mt940();
+    const screen = await renderApp({ url: "/import" });
+
+    await screen.getByRole("button", { name: "Import with MT940" }).click();
+    const run = dialog(screen, "Import with MT940");
+    await run.getByLabelText("Provider prefix").fill("");
+    await userEvent.upload(
+      run.getByLabelText("MT940 file"),
+      new File(["x"], "march.sta"),
+    );
+    await run.getByRole("button", { name: "Import" }).click();
+
+    await expect.element(run.getByRole("status")).toBeVisible();
+    expect(ledger.imports[0]?.config_override).toBeNull();
   });
 });

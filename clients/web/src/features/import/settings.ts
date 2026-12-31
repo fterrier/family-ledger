@@ -7,7 +7,8 @@ import { humanize } from "../../lib/format";
  * add one. `id` keeps each line's field as the lines change. */
 export type MapLine = { id: number; key: string; value: string };
 
-/** A setting's value in the form: accounts by name, as typed. */
+/** A setting's value in the form: accounts by name, as typed; empty (a
+ * switch too: "") when not set. */
 export type Value = string | boolean | MapLine[];
 export type Values = Record<string, Value>;
 
@@ -99,12 +100,14 @@ const mapLines = (entries: [string, string][]): MapLine[] =>
     entries.map(([key, value]) => ({ id: nextLine++, key, value })),
   );
 
-/** The settings' values for the form: the stored config, else the
- * fallback; accounts shown by name. */
+/** The settings' values for the form: the stored config, else (with
+ * `defaults`, for a run) the schema's default, else empty; accounts shown
+ * by name. */
 export function formValues(
   settings: readonly Setting[],
   config: Record<string, unknown>,
   accounts: readonly Account[],
+  defaults: boolean,
 ): Values {
   const nameOf = (resource: string) =>
     accounts.find((a) => a.name === resource)?.account_name ?? resource;
@@ -113,13 +116,20 @@ export function formValues(
       const stored = config[s.key];
       switch (s.kind) {
         case "switch":
-          return [s.key, typeof stored === "boolean" ? stored : s.fallback];
+          return [
+            s.key,
+            typeof stored === "boolean" ? stored : defaults ? s.fallback : "",
+          ];
         case "map":
           return [
             s.key,
             mapLines(
               Object.entries(
-                stored === undefined ? s.fallback : strings(stored),
+                stored !== undefined
+                  ? strings(stored)
+                  : defaults
+                    ? s.fallback
+                    : {},
               ).map(([k, v]): [string, string] => [
                 k,
                 s.accounts ? nameOf(v) : v,
@@ -127,19 +137,17 @@ export function formValues(
             ),
           ];
         case "account":
-          return [
-            s.key,
-            nameOf(typeof stored === "string" ? stored : s.fallback),
-          ];
+          return [s.key, nameOf(text(stored) || (defaults ? s.fallback : ""))];
         default:
-          return [s.key, typeof stored === "string" ? stored : s.fallback];
+          return [s.key, text(stored) || (defaults ? s.fallback : "")];
       }
     }),
   );
 }
 
-/** The config the values make: accounts by resource name, mappings as
- * objects. Throws for an account that does not exist. */
+/** The config the values make: the settings set (an empty one is left to
+ * its default), accounts by resource name, mappings as objects of their
+ * complete lines. Throws for an account that does not exist. */
 export function toConfig(
   settings: readonly Setting[],
   values: Values,
@@ -151,25 +159,30 @@ export function toConfig(
     return account.name;
   };
   return Object.fromEntries(
-    settings.map((s): [string, unknown] => {
+    settings.flatMap((s): [string, unknown][] => {
       const value = values[s.key];
       if (s.kind === "map") {
-        const lines = Array.isArray(value) ? value : [];
-        return [
-          s.key,
-          Object.fromEntries(
-            lines
-              .filter((l) => l.key.trim())
-              .map((l) => [
-                l.key.trim(),
-                s.accounts ? resource(l.value) : l.value.trim(),
-              ]),
-          ),
-        ];
+        const lines = (Array.isArray(value) ? value : []).filter(
+          (l) => l.key.trim() && l.value.trim(),
+        );
+        return lines.length > 0
+          ? [
+              [
+                s.key,
+                Object.fromEntries(
+                  lines.map((l) => [
+                    l.key.trim(),
+                    s.accounts ? resource(l.value) : l.value.trim(),
+                  ]),
+                ),
+              ],
+            ]
+          : [];
       }
-      if (s.kind === "switch") return [s.key, value === true];
+      if (typeof value === "boolean") return [[s.key, value]];
       const typed = typeof value === "string" ? value.trim() : "";
-      return [s.key, s.kind === "account" && typed ? resource(typed) : typed];
+      if (!typed) return [];
+      return [[s.key, s.kind === "account" ? resource(typed) : typed]];
     }),
   );
 }
@@ -177,7 +190,8 @@ export function toConfig(
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-/** The settings of `config` that differ from `base`. */
+/** The settings of `config` that differ from `base` (one left out of
+ * `config` is not among them). */
 export const changed = (
   config: Record<string, unknown>,
   base: Record<string, unknown>,
@@ -185,10 +199,6 @@ export const changed = (
   Object.fromEntries(
     Object.entries(config).filter(([key, value]) => !same(value, base[key])),
   );
-
-/** The fallback of every setting, as a config. */
-export const fallbacks = (settings: readonly Setting[]) =>
-  Object.fromEntries(settings.map((s) => [s.key, s.fallback]));
 
 /** Whether every required setting has a value. */
 export const complete = (settings: readonly Setting[], values: Values) =>

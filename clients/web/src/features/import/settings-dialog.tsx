@@ -3,16 +3,10 @@ import { EditDialog, type Field } from "../../components/edit-dialog";
 import type { Account } from "../../lib/ledger";
 import type { Importer } from "./api";
 import { SettingsForm } from "./settings-form";
-import {
-  changed,
-  fallbacks,
-  formValues,
-  toConfig,
-  type Values,
-} from "./settings";
+import { formValues, toConfig, type Values } from "./settings";
 
-/** Edits an importer's stored settings; those at their default are left
- * out of what is stored. */
+/** Edits an importer's stored settings: those set are stored, an empty
+ * one is left to its default (as in the Sheets client). */
 export function SettingsDialog({
   importer,
   accounts,
@@ -25,7 +19,7 @@ export function SettingsDialog({
   onClose: () => void;
 }) {
   const [initial] = useState(() =>
-    formValues(importer.settings, importer.config, accounts),
+    formValues(importer.settings, importer.config, accounts, false),
   );
   const fields: Field<Values>[] = [
     {
@@ -37,6 +31,7 @@ export function SettingsDialog({
             settings={importer.settings}
             values={values}
             accounts={accounts}
+            unset
             onChange={set}
           />
         ) : (
@@ -50,14 +45,7 @@ export function SettingsDialog({
       isNew={false}
       fields={fields}
       initial={initial}
-      onSave={(values) =>
-        onSave(
-          changed(
-            toConfig(importer.settings, values, accounts),
-            fallbacks(importer.settings),
-          ),
-        )
-      }
+      onSave={(values) => onSave(toConfig(importer.settings, values, accounts))}
       onClose={onClose}
     />
   );

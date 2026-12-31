@@ -21,11 +21,15 @@ export function SettingsForm({
   settings,
   values,
   accounts,
+  unset = false,
   onChange,
 }: {
   settings: readonly Setting[];
   values: Values;
   accounts: readonly Account[];
+  /** A setting may be left unset, to its default: a switch is then a
+   * choice of the default, true or false. */
+  unset?: boolean | undefined;
   onChange: (patch: Values) => void;
 }) {
   const options = useMemo<PickerOptions>(
@@ -40,6 +44,7 @@ export function SettingsForm({
           setting={s}
           value={values[s.key]}
           options={options}
+          unset={unset}
           onChange={(value) => {
             onChange({ [s.key]: value });
           }}
@@ -53,11 +58,13 @@ function SettingLines({
   setting: s,
   value,
   options,
+  unset,
   onChange,
 }: {
   setting: Setting;
   value: Values[string] | undefined;
   options: PickerOptions;
+  unset: boolean;
   onChange: (value: Values[string]) => void;
 }) {
   const typed = typeof value === "string" ? value : "";
@@ -73,6 +80,19 @@ function SettingLines({
         />
       );
     case "switch":
+      if (unset) {
+        return (
+          <Choice
+            setting={s}
+            choices={["true", "false"]}
+            value={typeof value === "boolean" ? String(value) : ""}
+            unset
+            onChange={(chosen) => {
+              onChange(chosen ? chosen === "true" : "");
+            }}
+          />
+        );
+      }
       return (
         <LabelLine label={s.label} note={s.description}>
           <input
@@ -88,21 +108,13 @@ function SettingLines({
       );
     case "choice":
       return (
-        <LabelLine label={s.label} note={s.description}>
-          <select
-            aria-label={s.label}
-            className={styles.choice}
-            value={typed}
-            onChange={(e) => {
-              onChange(e.target.value);
-            }}
-          >
-            {!s.choices.includes(typed) && <option value={typed} />}
-            {s.choices.map((choice) => (
-              <option key={choice}>{choice}</option>
-            ))}
-          </select>
-        </LabelLine>
+        <Choice
+          setting={s}
+          choices={s.choices}
+          value={typed}
+          unset={unset}
+          onChange={onChange}
+        />
       );
     case "account":
       return (
@@ -129,6 +141,44 @@ function SettingLines({
         />
       );
   }
+}
+
+/** A choice, with "Use default" first when the setting may be unset (or
+ * an empty one when the value is none of the choices). */
+function Choice({
+  setting: s,
+  choices,
+  value,
+  unset,
+  onChange,
+}: {
+  setting: Setting;
+  choices: readonly string[];
+  value: string;
+  unset: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <LabelLine label={s.label} note={s.description}>
+      <select
+        aria-label={s.label}
+        className={styles.choice}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      >
+        {unset ? (
+          <option value="">Use default</option>
+        ) : (
+          !choices.includes(value) && <option value={value} />
+        )}
+        {choices.map((choice) => (
+          <option key={choice}>{choice}</option>
+        ))}
+      </select>
+    </LabelLine>
+  );
 }
 
 /** A mapping, a line per entry (its key, then its value) and a blank line

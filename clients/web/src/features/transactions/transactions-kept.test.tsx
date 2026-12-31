@@ -267,6 +267,77 @@ describe("An edited entry", () => {
     expect(loads).toEqual([]);
   });
 
+  test("edited again after Refresh, while its save is on its way, it shows", async () => {
+    seed();
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    worker.use(
+      http.patch("/api/transactions/:id", async () => {
+        await released;
+      }),
+    );
+    const screen = await renderApp();
+    await screen.getByText("Fine", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Finer");
+    await userEvent.keyboard("{Enter}");
+    await note(screen).getByRole("button", { name: "Refresh" }).click();
+    // Loaded again before the save landed: as the server still has it.
+    await expect
+      .element(screen.getByText("Fine", { exact: true }))
+      .toBeVisible();
+
+    await screen.getByText("Fine", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Finest");
+    await userEvent.keyboard("{Enter}");
+
+    await expect.element(screen.getByText("Finest")).toBeVisible();
+    const lists = requests("GET", /^\/transactions$/);
+    release();
+    await expect.poll(() => ledger.transactions[0]?.payee).toBe("Finest");
+    await expect.element(screen.getByText("Finest")).toBeVisible();
+    expect(lists).toEqual([]);
+  });
+
+  test("it stays where the list on screen has it, whatever another filter saw", async () => {
+    addAccount("Expenses:Food");
+    addAccount("Expenses:Home");
+    addTransaction("2026-03-05", "Alpha", [
+      ["Assets:Bank", "-1"],
+      ["Expenses:Home", "1"],
+    ]);
+    const coop = addTransaction("2026-03-03", "Coop", [
+      ["Assets:Bank", "-2"],
+      ["Expenses:Food", "2"],
+    ]);
+    addTransaction("2026-03-01", "Beta", [
+      ["Assets:Bank", "-3"],
+      ["Expenses:Home", "3"],
+    ]);
+    const screen = await renderApp({ url: "/?account_name=Expenses%3AFood" });
+    await expect.element(screen.getByText("Coop")).toBeVisible();
+    // Redated elsewhere meanwhile.
+    coop.transaction_date = "2026-02-01";
+    ledger.transactions.sort((a, b) =>
+      b.transaction_date.localeCompare(a.transaction_date),
+    );
+    const payees = () =>
+      grid(screen)
+        .getByRole("row", { name: /Alpha|Beta|Coop/ })
+        .elements()
+        .flatMap((row) =>
+          ["Alpha", "Beta", "Coop"].filter((n) => row.textContent.includes(n)),
+        );
+    await filters(screen).getByRole("button", { name: "Clear" }).click();
+    await expect.poll(payees).toEqual(["Alpha", "Beta", "Coop"]);
+
+    await screen.getByText("Coop", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Coop City");
+    await userEvent.keyboard("{Enter}");
+
+    await expect.element(screen.getByText("Coop City")).toBeVisible();
+    expect(payees()).toEqual(["Alpha", "Beta", "Coop"]);
+  });
+
   test("a filter change lets it go", async () => {
     seed();
     const screen = await renderApp({ url: "/?issues=1" });
@@ -514,6 +585,7 @@ describe("An edited entry", () => {
     expect(screen.getByText("Ikea", { exact: true }).elements()).toHaveLength(
       1,
     );
+    await expect.element(firstLine(screen)).toMatchTextContent("Ikea");
   });
 });
 

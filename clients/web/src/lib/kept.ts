@@ -10,7 +10,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 
 type Named = { name: string; etag?: string };
 
@@ -76,10 +76,12 @@ function patched(data: unknown, name: string, entry: Named | null): unknown {
  */
 export function useWritten() {
   const queryClient = useQueryClient();
-  /** `name` as its lists have it. */
+  /** `name` as the lists on screen have it (another filter's, cached,
+   * may be out of date). */
   const listed = (collection: string, name: string) => {
     for (const [, data] of queryClient.getQueriesData({
       queryKey: [collection],
+      type: "active",
     })) {
       const found = find(data, name);
       if (found) return found;
@@ -134,8 +136,10 @@ export function useWritten() {
     /** Shows `entry` as edited (none: deleted) before the server answers;
      * then `saved`, `deleted` or `failed`. */
     saving(collection: string, name: string, entry: Named | null) {
-      update(collection, name, (written) => ({
+      update(collection, name, ({ hidden, ...written }) => ({
         ...written,
+        // Let go meanwhile: it stays where the reloaded list has it.
+        listed: hidden ? listed(collection, name) : written.listed,
         shown: entry,
         pending: written.pending + 1,
       }));
@@ -176,7 +180,11 @@ export function useKept(filters: object) {
     staleTime: Infinity,
   });
   const filterKey = JSON.stringify(filters);
+  // The new entries shown on top (dated past the loaded ones): they stay
+  // there as more pages load.
+  const onTop = useRef(new Set<string>());
   const refresh = useCallback(() => {
+    onTop.current.clear();
     const kept = keptOf(queryClient);
     if (kept.size === 0) return;
     const collections = new Set([...kept.values()].map((w) => w.collection));
@@ -230,7 +238,10 @@ export function useKept(filters: object) {
         for (const [name, { shown, listed }] of written) {
           if (!shown) continue;
           const day = date((listed ?? shown) as T);
-          at.set(name, listed || inView(day) ? day : TOP);
+          if (!listed && (onTop.current.has(name) || !inView(day))) {
+            onTop.current.add(name);
+            at.set(name, TOP);
+          } else at.set(name, day);
         }
         const placeOf = (e: T) => at.get(e.name) ?? date(e);
         // Those still listed where they were stay in place; one listed again

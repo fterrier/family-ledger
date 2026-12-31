@@ -8,6 +8,7 @@ import {
   addTransaction,
   ledger,
 } from "../../testing/mocks/ledger";
+import { apiError } from "../../testing/mocks/handlers";
 import { renderApp, requests, worker } from "../../testing/test-utils";
 
 type Screen = Awaited<ReturnType<typeof renderApp>>;
@@ -207,9 +208,15 @@ describe("An edited entry", () => {
       .toHaveAttribute("title", KEPT);
     const lists = requests("GET", /^\/transactions$/);
 
-    // Back online: its lists load again.
-    onlineManager.setOnline(false);
-    onlineManager.setOnline(true);
+    // Changed elsewhere: Broken's refused save loads the list again.
+    worker.use(
+      http.patch("/api/transactions/:id", () =>
+        apiError(409, "ABORTED", "ETAG_MISMATCH", "Changed elsewhere."),
+      ),
+    );
+    await screen.getByText("Broken", { exact: true }).click();
+    await screen.getByLabelText("Edit payee").fill("Mended");
+    await userEvent.keyboard("{Enter}");
 
     await expect.poll(() => lists.length).toBeGreaterThan(0);
     await expect
@@ -242,7 +249,7 @@ describe("An edited entry", () => {
     expect(lists).toEqual([]);
   });
 
-  test("coming back to the window loads nothing again", async () => {
+  test("coming back to the window, or online, loads nothing again", async () => {
     seed();
     const screen = await renderApp();
     await expect.element(screen.getByText("Fine")).toBeVisible();
@@ -250,6 +257,8 @@ describe("An edited entry", () => {
 
     focusManager.setFocused(false);
     focusManager.setFocused(true);
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
     onTestFinished(() => {
       focusManager.setFocused(undefined);
     });

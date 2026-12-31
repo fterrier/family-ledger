@@ -53,16 +53,7 @@ async function connect(page: Page, url = "/") {
     localStorage.setItem("family-ledger.api-token", token);
     localStorage.setItem("family-ledger.default-currency", "CHF");
   }, TOKEN);
-  // An edit names an account only once the whole list is in: its last page.
-  const accounts = page.waitForResponse(
-    async (response) =>
-      new URL(response.url()).pathname === "/api/accounts" &&
-      response.request().method() === "GET" &&
-      !((await response.json()) as { next_page_token?: string | null })
-        .next_page_token,
-  );
   await page.goto(url);
-  await accounts;
 }
 
 /** Every entry of a collection, page after page (a page holds 100). */

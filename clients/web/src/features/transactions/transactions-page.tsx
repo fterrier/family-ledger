@@ -103,7 +103,8 @@ export function TransactionsPage() {
     issuesView && !!issues && showTransactions,
   );
   const query = issuesView ? byName : pages;
-  const accounts = useAccounts().data ?? NO_ACCOUNTS;
+  const accountsQuery = useAccounts();
+  const accounts = accountsQuery.data ?? NO_ACCOUNTS;
   const balances = useBalanceAssertions().data;
   const attachments = useAttachments().data;
   const save = useSaveTransaction(setError);
@@ -270,8 +271,11 @@ export function TransactionsPage() {
     : undefined;
 
   const accountOptions = useMemo(
-    () => accountOptionsFor(accounts, pickingDate),
-    [accounts, pickingDate],
+    () => ({
+      ...accountOptionsFor(accounts, pickingDate),
+      loading: accountsQuery.isPending,
+    }),
+    [accounts, pickingDate, accountsQuery.isPending],
   );
 
   /** Offers to undo a save: writes the fields in `mask` back as they were

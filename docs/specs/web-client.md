@@ -346,7 +346,8 @@ after a confirmation.
 - **paged loading**: pages fetched with `page_token`, the next one once the
   list is scrolled within 200px of its end (`useLoadMore`, as for prices: the
   list's own scroll events, checked again after each page); every loaded
-  line drawn. Refresh loads a list afresh (its cached pages are from
+  line drawn. A list never loads again on its own (window focus, back
+  online). Refresh loads a list afresh (its cached pages are from
   before the writes)
 - **journal lines** with inline, optimistic editing (see
   [Journal Display Model](#journal-display-model))
@@ -359,7 +360,8 @@ after a confirmation.
   Typing only suggests: `↓`/`↑` or a click put a
   suggestion in the box, and `Enter`/`Tab` save exactly what is in the box (a name
   that is not an account is refused), so nothing is ever picked for the user;
-  accounts closed on the transaction date are listed greyed out, not pickable
+  accounts closed on the transaction date are listed greyed out, not pickable.
+  An account clicked before the account list is in opens once it is
 - (done) **written entries stay** (every list; `lib/kept`): every write
   (inline, a dialog, split, merge, delete, a balance, an attachment, a
   price, an account, a commodity) goes through `useWritten`, which lays the

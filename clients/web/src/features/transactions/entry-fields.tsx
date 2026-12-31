@@ -5,8 +5,10 @@ import type { Account } from "../../lib/ledger";
 import { accountOptionsFor } from "./edit";
 
 /** The accounts the journal's pickers offer: open on the date being edited,
- * and closed on it. */
-export const AccountOptionsContext = createContext<PickerOptions>({
+ * and closed on it; `loading` while they are on their way. */
+export const AccountOptionsContext = createContext<
+  PickerOptions & { loading?: boolean }
+>({
   open: [],
   closed: [],
 });

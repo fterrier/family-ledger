@@ -127,7 +127,10 @@ function Editable({
   children: ReactNode;
 }) {
   const accountOptions = useContext(AccountOptionsContext);
-  if (editing?.field === field) {
+  // An account is checked against the whole list: its input opens once the
+  // list is in.
+  const waiting = field === "account" && accountOptions.loading;
+  if (editing?.field === field && !waiting) {
     return (
       <CellInput
         label={`Edit ${field}`}

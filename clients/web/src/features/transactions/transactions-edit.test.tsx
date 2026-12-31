@@ -143,6 +143,35 @@ describe("Editing", () => {
       .toBeVisible();
   });
 
+  test("an account clicked before the accounts are in opens once they are", async () => {
+    unassignedCoop();
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    worker.use(
+      http.get("/api/accounts", async () => {
+        await released;
+      }),
+    );
+    const screen = await renderApp();
+
+    await rowOf(screen, /Unassigned/)
+      .getByText("Unassigned")
+      .click();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByLabelText("Edit account").query()).toBeNull();
+    release();
+
+    await expect.element(screen.getByLabelText("Edit account")).toHaveFocus();
+    await screen.getByLabelText("Edit account").fill("Expenses:Food");
+    await userEvent.keyboard("{Enter}");
+    await expect
+      .poll(() => postingsOf())
+      .toEqual([
+        ["Assets:Bank", "-20"],
+        ["Expenses:Food", "20"],
+      ]);
+  });
+
   test("an unknown account is refused without saving", async () => {
     unassignedCoop();
     const screen = await renderApp();
